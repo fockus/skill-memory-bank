@@ -4,6 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- MB Team orchestrator rules ship with the skill (`references/team-orchestrator-rules.md`): the guard hook injects them once per orchestrator session as `additionalContext` (`hooks/mb_team_rules.py`); ordinary sessions get nothing, `MB_TEAM_GUARD=off` / `team_guard=off` disable it; a guard state file holding only seen-marks no longer disables env-mode (`MB_ORCHESTRATOR=1`) sessions.
 - MB Team orchestrator guard also denies Bash writes into the project tree outside the bank (`>`/`>>`, `tee`, `sed`/`perl -i`, `cp`/`mv`/`install`/`ln`, `python -c`/here-doc `open(..., 'w')`, `git apply`, `patch`), with the same "delegate it as a track" message; bank, /tmp, ~/.hermes and read-only commands pass (`hooks/mb_team_guard_shell.py`, heuristic, fails open).
 - `mb-team-track` Workflow: a `large` track gets one more Astra review round on the fix diff left after its last round (blocker/major findings go to one fix, then the judge); the judge of a track with `review_rounds` 0 no longer asks for review evidence.
 - MB Team gate fixes: the rules gate prints lines naming another unfinished track's file or a changed file outside the commit as a `not this commit` note instead of refusing; `verdict --decision --paths` adds the judge's commit paths to the verdict digest, so `track set --add-files` with exactly those paths no longer forces a fresh judge.

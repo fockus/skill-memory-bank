@@ -12,6 +12,8 @@ helper of commands/team.md), or always with MB_ORCHESTRATOR=1. For such a sessio
     pointer to `team commit`; the same command again passes (bank or docs commits stay possible).
   - Stop blocks once per change when orchestrator-console.md is older than the newest team.json or
     the board (with an open team), or is over its line cap.
+  - The first allowed tool call of such a session also carries references/team-orchestrator-rules.md as
+    additionalContext (once per session, mb_team_rules.py); an ordinary session gets nothing.
 Opt-out: MB_TEAM_GUARD=off, or `team_guard=off` in <bank>/.mb-config. Any error fails open.
 State: $MB_LOCK_DIR (default /tmp/mb-locks-<uid>)/team-guard/<session>.json — host-local, never in git.
 """
@@ -19,6 +21,7 @@ State: $MB_LOCK_DIR (default /tmp/mb-locks-<uid>)/team-guard/<session>.json — 
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -29,11 +32,16 @@ import sys
 from pathlib import Path
 
 from mb_team_guard_shell import inside, tree_write
+from mb_team_rules import rules_output
 
 SKILL = Path(__file__).resolve().parent.parent
+CMD_START = r"(^|[\n;&|(]\s*)(\w+=\S*\s+)*"  # a command position, after optional VAR=x prefixes
 TEAM_CMD = re.compile(
-    r"mb-team\.sh|(^|[\n;&|(]\s*)team\s+(init|track|next|status|plan|collect|commit|close|prompt)\b"
+    CMD_START
+    + r"(((ba|z)?sh\s+(-\S+\s+)*)?(\S*/)?[\"']?mb-team\.sh(?=[\"'\s;&|)]|$)"
+    r"|team\s+(init|track|next|status|plan|collect|commit|close|prompt)\b)"
 )
+MB_ARG = re.compile(r"--mb(?:\s+|=)(\"[^\"]*\"|'[^']*'|\S+)")
 GIT_COMMIT = re.compile(r"(^|[\n;&|(]\s*)(\S*/)?git((\s+-[Cc]\s+\S+)|(\s+--?[\w-]+(=\S+)?))*\s+commit\b")
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
 
@@ -64,6 +72,17 @@ def state_file(sid: str) -> Path:
     return state_dir() / (re.sub(r"[^A-Za-z0-9_.-]", "_", sid) + ".json")
 
 
+@contextlib.contextmanager
+def locked(sid: str):
+    """Per-session lock: parallel hook calls of one session read-modify-write the state one at a time."""
+    fd = os.open(state_file(sid).with_suffix(".lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def resolve_bank(cwd: str) -> str:
     out = subprocess.run(
         ["bash", "-c", '. "$1"; mb_resolve_path ""', "_", str(SKILL / "scripts" / "_lib.sh")],
@@ -76,8 +95,15 @@ def resolve_bank(cwd: str) -> str:
     return os.path.realpath(bank) if out.returncode == 0 and out.stdout.strip() and os.path.isdir(bank) else ""
 
 
-def register(sid: str, cwd: str) -> None:
-    bank = resolve_bank(cwd)
+def explicit_bank(cmd: str, cwd: str) -> str:
+    """The bank named by `--mb <path>` in the command, when it is an existing directory, else ''."""
+    m = MB_ARG.search(cmd)
+    path = os.path.join(cwd, m.group(1).strip("\"'")) if m else ""
+    return os.path.realpath(path) if path and os.path.isdir(path) else ""
+
+
+def register(sid: str, cwd: str, bank: str = "") -> None:
+    bank = bank or resolve_bank(cwd)
     if not bank:
         return
     top = subprocess.run(
@@ -85,15 +111,18 @@ def register(sid: str, cwd: str) -> None:
     )
     tree = os.path.realpath(top.stdout.strip() if top.returncode == 0 else os.path.dirname(bank))
     path = state_file(sid)
-    old = json.loads(path.read_text()) if path.exists() else {}
-    if old.get("bank") != bank or old.get("tree") != tree:
-        save(path, {**old, "bank": bank, "tree": tree})
+    with locked(sid):
+        old = json.loads(path.read_text()) if path.exists() else {}
+        if old.get("bank") != bank or old.get("tree") != tree:
+            save(path, {**old, "bank": bank, "tree": tree})
 
 
 def orchestrator(payload: dict) -> dict | None:
     sid, cwd = str(payload.get("session_id") or ""), str(payload.get("cwd") or os.getcwd())
     path = state_file(sid) if sid else None
     st = json.loads(path.read_text()) if path and path.exists() else None
+    if st is not None and "bank" not in st:  # a state file that only holds `seen` marks, not a registration
+        st = None
     if st is None and os.environ.get("MB_ORCHESTRATOR") == "1":
         bank = resolve_bank(cwd)
         st = {"bank": bank, "tree": os.path.dirname(bank)} if bank else None
@@ -124,13 +153,14 @@ def deny(reason: str) -> None:
 def once(sid: str, key: str) -> bool:
     """True the first time `key` is seen for this session (and remembers it)."""
     path = state_file(sid)
-    st = json.loads(path.read_text()) if path.exists() else {}
-    seen = st.setdefault("seen", [])
-    if key in seen:
-        return False
-    st["seen"] = (seen + [key])[-200:]
-    save(path, st)
-    return True
+    with locked(sid):
+        st = json.loads(path.read_text()) if path.exists() else {}
+        seen = st.setdefault("seen", [])
+        if key in seen:
+            return False
+        st["seen"] = (seen + [key])[-200:]
+        save(path, st)
+        return True
 
 
 def delegate(subject: str, st: dict) -> str:
@@ -142,20 +172,24 @@ def delegate(subject: str, st: dict) -> str:
     )
 
 
-def on_edit(payload: dict, st: dict) -> None:
+def on_edit(payload: dict, st: dict) -> bool:
+    """True when the edit was denied."""
     ti = payload.get("tool_input") or {}
     target = ti.get("file_path") or ti.get("notebook_path") or ""
     if not target:
-        return
+        return False
     full = os.path.realpath(os.path.join(str(payload.get("cwd") or ""), target))
     if inside(full, st["tree"]) and not inside(full, st["bank"]):
         deny(delegate(target, st))
+        return True
+    return False
 
 
 def on_bash(payload: dict, sid: str) -> None:
     cmd = str((payload.get("tool_input") or {}).get("command") or "")
     if TEAM_CMD.search(cmd) and sid:
-        register(sid, str(payload.get("cwd") or os.getcwd()))
+        cwd = str(payload.get("cwd") or os.getcwd())
+        register(sid, cwd, explicit_bank(cmd, cwd))
     st = orchestrator(payload)
     if not st:
         return
@@ -165,6 +199,8 @@ def on_bash(payload: dict, sid: str) -> None:
     if not GIT_COMMIT.search(cmd) or not once(
         sid or "env", "commit:" + hashlib.sha1(cmd.encode()).hexdigest()[:12]
     ):
+        if out := rules_output(once, sid or "env"):
+            print(out)
         return
     board = subprocess.run(
         ["bash", str(SKILL / "scripts" / "mb-coord.sh"), "active", "--mb", st["bank"]],
@@ -228,7 +264,8 @@ def main() -> None:
     if not st:
         return
     if event == "PreToolUse" and tool in EDIT_TOOLS:
-        on_edit(payload, st)
+        if not on_edit(payload, st) and (out := rules_output(once, sid or "env")):
+            print(out)
     elif event == "Stop" and sid:
         on_stop(payload, sid, st)
 

@@ -155,7 +155,7 @@ def _hook(tmp_path: Path, payload, **env: str) -> subprocess.CompletedProcess:
 def _register(tmp_path: Path, bank: Path, sid: str = "S1") -> None:
     r = _hook(tmp_path, {"hook_event_name": "PreToolUse", "session_id": sid, "cwd": str(bank.parent),
                          "tool_name": "Bash", "tool_input": {"command": f"bash mb-team.sh --mb '{bank}' next"}})
-    assert r.returncode == 0 and r.stdout.strip() in ("", "{}"), r.stdout + r.stderr
+    assert r.returncode == 0 and "permissionDecision" not in r.stdout, r.stdout + r.stderr  # rules context is fine
 
 
 def _edit(bank: Path, path: Path, sid: str = "S1", **extra) -> dict:

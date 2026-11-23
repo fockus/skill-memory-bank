@@ -14,7 +14,7 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 359 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 361 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
@@ -25,8 +25,8 @@ Read this file whole: 359 lines — one Read call, no offset or limit. Sections 
 - L262–L292 · 7. Collect, checkpoint, commit, known red, close
 - L293–L307 · 8. Team review cycles — `review`
 - L308–L323 · 9. Hosts
-- L324–L336 · 10. Safety
-- L337–L359 · Reference
+- L324–L338 · 10. Safety
+- L339–L361 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -332,6 +332,8 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
   files of the tree outside the bank, gets the board and a pointer to `team commit` on its first plain `git commit`
   of each command, and a Stop reminder when the console is older than team.json or the board. Off only on the
   user's request: `MB_TEAM_GUARD=off` or `team_guard=off` in `<bank>/.mb-config`.
+- **Orchestrator rules** (`references/team-orchestrator-rules.md`): the same hook injects them once as context into a
+  session that runs `mb-team.sh`; an ordinary session never gets them.
 - Board entries coordinate, they do not prove identity: fact-check a track's claims against the tree before you act.
 
 ## Reference
