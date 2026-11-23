@@ -1,26 +1,21 @@
-"""MB Team orchestrator rules for the guard hook: the reference text, once per orchestrator session.
-
-`rules_output` returns the PreToolUse JSON carrying references/team-orchestrator-rules.md as
-hookSpecificOutput.additionalContext the first time it is asked for a session, else "". It never raises:
-a missing or unreadable reference means no injection (the guard stays fail-open).
-"""
+"""Claude Code form of the MB Team orchestrator rules: the text and its once-per-session logic live in
+scripts/mb_team_guard_core.py (`rules_text`); this wraps it as PreToolUse `additionalContext`."""
 
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
-RULES = Path(__file__).resolve().parent.parent / "references" / "team-orchestrator-rules.md"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from mb_team_guard_core import RULES, rules_text  # noqa: E402
+
+
+def context_output(text: str) -> str:
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}})
 
 
 def rules_output(once: Callable[[str, str], bool], sid: str, path: Path = RULES) -> str:
-    try:
-        text = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
-    if not text or not once(sid, "rules"):
-        return ""
-    return json.dumps(
-        {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
-    )
+    text = rules_text(once, sid, path)
+    return context_output(text) if text else ""

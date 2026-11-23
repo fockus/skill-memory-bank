@@ -305,6 +305,8 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`; needs a matching verdict), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
 | `mb_team_verdict.py` | `verdict --tracks A --begin\|--decision D [--paths csv]` (judged paths join the digest) behind `mb-team.sh`: stores the judge's decision with the digest (git mode, content, symlink target; `.memory-bank/**` excluded) of the diff it reviewed, which `commit` checks |
 | `mb_team_script_sha.py` | digest of `workflows/mb-team-track.js` with its `SCRIPT_SHA` value blanked (`workflow-args` emits it as `script_sha`); `--refresh` rewrites the constant after an edit |
+| `mb_team_guard_core.py` | Host-neutral MB Team orchestrator guard: `decide(event)` -> allow/deny/context (edit/write/shell in the project tree, raw `git commit`, rules once per session); JSON event on stdin, JSON decision on stdout for non-Python hosts; fail-open |
+| `mb_team_guard_shell.py` | Shell-write heuristic of the guard core: does a command write into the project tree outside any `.memory-bank/` (follows `cd`/`pushd`); `hooks/mb_team_guard_shell.py` re-exports it |
 | `mb_team_config.py` | Reads `team:` from the resolved pipeline: `show`, `resource <name>` (resource JSON; exit 2 invalid, 3 unknown; `console` is built in), `external-review` (cross-model reviewer model, effort, rounds, command) |
 | `mb_team_pipeline.py` | Layered track pipeline resolver with per-field provenance (`resolve`) and prompt-phrase mapping (`parse-prompt`) |
 | `mb_team_vocab.py` | Closed prompt vocabulary for `parse-prompt`: explicit phrases map, anything else becomes a question |
