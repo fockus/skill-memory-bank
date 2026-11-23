@@ -14,19 +14,19 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 351 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 356 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
 - L149–L162 · 3. Plan and confirm — `plan`
-- L163–L209 · 4. The loop — `next`
-- L210–L242 · 5. Track returns — `track set`
-- L243–L257 · 6. Resources — `mb-lock.sh`
-- L258–L286 · 7. Collect, checkpoint, commit, known red, close
-- L287–L301 · 8. Team review cycles — `review`
-- L302–L317 · 9. Hosts
-- L318–L330 · 10. Safety
-- L331–L351 · Reference
+- L163–L211 · 4. The loop — `next`
+- L212–L244 · 5. Track returns — `track set`
+- L245–L259 · 6. Resources — `mb-lock.sh`
+- L260–L290 · 7. Collect, checkpoint, commit, known red, close
+- L291–L305 · 8. Team review cycles — `review`
+- L306–L321 · 9. Hosts
+- L322–L334 · 10. Safety
+- L335–L356 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -175,16 +175,18 @@ you keep the other sections current at every dispatch, return and decision, and 
 
 <!-- mb-team:workflow -->
 ```bash
-team workflow-args --tracks A,B > "$BANK/reports/$TOPIC/workflow-args.json"   # --start fix|judge to resume
+team workflow-args --tracks A,B > "$BANK/reports/$TOPIC/workflow-args.json"   # --start verify|fix|fix-review|judge
 ```
 
 Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"` (installed also as `name:
-"mb-team-track"`) and `args` = that JSON (per track you may add `notes`, or `start: "fix"` with `fixes` and
-`reviewFile`). It runs executor → verifier → cross-model review (`team.external_review`: command, model,
-`max_rounds`, round 2 on the fix diff only) → triage → fix → judge, and every stage books itself with `track set
---note` (re-booking the current status only adds the note). It returns per track `{decision, commit_paths, blocking,
-backlog, orchestrator_checks, reviews, unreviewed_fix}` — run every `orchestrator_checks` item yourself before `team
-commit`; full stage results are in the run's `journal.jsonl`. A fix after the last round is reviewed by the judge. If
+"mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the judge's
+last blocking items). The track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
+commit's rules gate, read-only) → `review_rounds` cross-model rounds (0 for `review: none`; later rounds see only the fix
+diff) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
+`start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
+judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
+run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
+reviews, unreviewed_fix}` — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. If
 Workflow refuses the path, Read the script once first. You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later
 fix is a `--followup` track. Other hosts run the same stages by hand.
 
@@ -268,7 +270,9 @@ declared in `team.resources` (`docs/pipeline-yaml.md` § team); `console` is bui
   `team checkpoint --verify <id>` recomputes the hashes. Restore commands are printed, never run. A configured
   `checkpoint.dir` must be new, empty or marked by `.mb-team-checkpoint`; any other existing dir is refused (exit 2).
 - `team commit --tracks A,B -m <msg> [--yes]` — files = changed ∩ globs of the selected tracks; refuses unfinished
-  tracks, an open BLOCKED/HANDOVER for them and files co-owned by an unfinished unselected track; lists excluded
+  tracks, an open BLOCKED/HANDOVER for them (an unreadable board refuses too) and files co-owned by an unfinished
+  unselected track (a never-dispatched `planned` track that depends on the selected ones does not count: none of its
+  edits exist yet); lists excluded
   foreign files; **asks y/N, default No** (`--yes` only after the user said yes; a preview changes nothing); then runs
   the **rules gate**: `team.rules_gate` from `pipeline.yaml` (e.g. `make lint-new`, 30 min timeout) — a failure blames
   only the tracks whose files its output names, and output naming none of them refuses the commit without sending
@@ -335,7 +339,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `init <topic>` | `--goal G \| --no-goal`, `--plan`, `--tree`, `--mirror`, `--max-parallel`, `--budget`, `--team-review`, `--title`, `--host`, pipeline attributes |
 | `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, pipeline attributes, `--layer` |
 | `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, or pipeline attributes with `--layer` |
-| `workflow-args` | `--tracks A,B`, `--start execute\|fix\|judge` |
+| `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |
 | `next` · `status` | `--json` |
 | `spec-check <spec>` | `--gaps N`, `--report F` |
@@ -344,6 +348,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `review start\|gate\|external\|ingest` | `--cycle N`, `--lenses`, `--range`, `--name`, `--rev`, `--pipeline` |
 | `collect` | `--dry-run`, `--json` |
 | `commit` | `--tracks A,B`, `-m MSG`, `--yes` |
+| `commit-check` | `--tracks A,B` — the refusals and rules gate of `commit`, read-only, unfinished tracks too |
 | `known-red add\|list` | `<test-id> --reason R` |
 | `close` | `--pause` |
 

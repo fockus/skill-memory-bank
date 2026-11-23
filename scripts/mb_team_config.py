@@ -95,6 +95,8 @@ def _merge_fields(base: dict, top: dict) -> dict:
         if lens:
             models["lens"] = lens
         merged["models"] = models
+    if "efforts" in base or "efforts" in top:
+        merged["efforts"] = {**_block(base, "efforts"), **_block(top, "efforts")}
     return merged
 
 

@@ -14,7 +14,10 @@ built-in defaults or the host model profile [default]. `size` itself layers as
 team.default_size [default] -> --team -> --attr / --size -> --prompt.
 
 Keys: size mode work tdd verifier review lenses effort models.executor
-models.verifier models.reviewer models.lead models.lenses models.lens.<name>.
+models.verifier models.reviewer models.lead models.lenses models.lens.<name>;
+presets and overrides also take review_rounds (cross-model rounds of the track
+Workflow, unset = team.external_review.max_rounds) and efforts.<role>
+(verifier fix judge wrapper, defaults EFFORT_DEFAULTS).
 Shorthand: review=lenses:logic,security. Every track runs through /mb work (REQ-001):
 mode=direct and work=light are refused. Model values take a
 slot (premium|mid -> model_profiles[host]), an exact id, or inherit.
@@ -42,6 +45,7 @@ DEFAULTS = {"mode": "work", "work": "orchestrated", "tdd": "required", "verifier
 RANKS = {"tdd": ("optional", "required"),
          "verifier": ("none", "plan-verifier"), "review": ("none", "single", "lenses"),
          "effort": ("low", "medium", "high")}
+EFFORT_DEFAULTS = {"verifier": "high", "fix": "medium", "judge": "high", "wrapper": "low"}
 STEP_ROLE = {"verifier": "verifier", "reviewer": "reviewer", "lead": "reviewer_lead",
              "lenses": "reviewer_logic"}
 
@@ -57,6 +61,9 @@ def flatten(block: dict) -> dict:
                         flat[f"models.lens.{schema.normalize_lens(lens)}"] = model
                 else:
                     flat[f"models.{mkey}"] = mval
+        elif key == "efforts":
+            for role, effort in (value or {}).items():
+                flat[f"efforts.{role}"] = effort
         elif key == "lenses":
             flat["lenses"] = [schema.normalize_lens(v) for v in value]
         else:
@@ -95,7 +102,7 @@ def parse_kv(items: list[str], layer: str, err) -> dict:
         elif key.startswith("models.") and key[7:] in schema.ROLE_MODEL_KEYS:
             flat[key] = value
         else:
-            err(f"{field}: unknown key; allowed size, {', '.join(schema.PIPELINE_KEYS[:-1])}, "
+            err(f"{field}: unknown key; allowed size, {', '.join((*schema.ENUMS, 'lenses'))}, "
                 f"models.{{{','.join(schema.ROLE_MODEL_KEYS)}}}, models.lens.<lens>")
     return flat
 
@@ -163,6 +170,8 @@ def resolve(team: dict, project: dict, bundled: dict, layers: dict, *, host: str
     prov = {k: v for k, v in prov.items() if not k.startswith("models.") or k in keep}
     pipeline = {k: values[k] for k in ("size", "mode", "work", "tdd", "verifier", "review", "lenses", "effort")}
     pipeline["models"] = resolved_models
+    pipeline["review_rounds"] = values.get("review_rounds")
+    pipeline["efforts"] = {r: values.get(f"efforts.{r}", EFFORT_DEFAULTS[r]) for r in schema.EFFORT_ROLES}
     return {"pipeline": pipeline, "provenance": prov, "warnings": warnings}
 
 

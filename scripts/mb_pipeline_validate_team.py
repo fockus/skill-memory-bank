@@ -22,7 +22,11 @@ ENUMS = {
     "effort": ("low", "medium", "high"),
 }
 RETIRED = {"mode": ("direct",), "work": ("light",)}  # AGR-103 / REQ-001
-PIPELINE_KEYS = (*ENUMS, "lenses", "models")
+PIPELINE_KEYS = (*ENUMS, "lenses", "review_rounds", "efforts", "models")
+# Per-role efforts of the mb-team-track Workflow; the executor's is `effort`. wrapper = the codex-reviewer
+# agent that only runs the external reviewer command.
+EFFORT_ROLES = ("verifier", "fix", "judge", "wrapper")
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh")
 ROLE_MODEL_KEYS = ("executor", "verifier", "reviewer", "lead", "lenses")
 SEVERITIES = ("blocker", "major", "medium", "minor")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
@@ -116,12 +120,25 @@ def normalize(team):
     return team
 
 
+def check_efforts(err, field: str, efforts) -> None:
+    for role, value in _mapping(err, field, efforts).items():
+        if role not in EFFORT_ROLES:
+            err(f"{field}.{role}: unknown role; allowed {list(EFFORT_ROLES)}")
+        elif value not in EFFORT_LEVELS:
+            err(f"{field}.{role}: {value!r} not in {list(EFFORT_LEVELS)}")
+
+
 def check_pipeline_fields(err, prefix: str, block) -> None:
     block = _mapping(err, prefix, block)
     _unknown(err, prefix, block, PIPELINE_KEYS)
     for key, value in block.items():
         if key == "models":
             check_models(err, f"{prefix}.models", value)
+        elif key == "efforts":
+            check_efforts(err, f"{prefix}.efforts", value)
+        elif key == "review_rounds":
+            if not _is_int(value):
+                err(f"{prefix}.review_rounds: must be int >= 0")
         elif key in PIPELINE_KEYS:
             check_value(err, f"{prefix}.{key}", key, value)
 

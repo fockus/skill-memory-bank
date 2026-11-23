@@ -300,7 +300,9 @@ team:
       verifier: none        # none | plan-verifier
       review: none          # none | single | lenses
       models: {executor: mid}
-      effort: medium        # low | medium | high
+      effort: medium        # low | medium | high (the executor)
+      review_rounds: 1      # cross-model rounds of the track Workflow when review is not none; unset = external_review.max_rounds
+      efforts: {verifier: high, fix: medium, judge: high, wrapper: low}   # per-role efforts (these are the defaults)
   overrides:                # forced on every track after the preset
     tdd: required
   rules:
@@ -340,7 +342,10 @@ command (`check` non-zero = breached); `maintenance` runs under the lock when pr
 failing track back to `fixing`. The resource `console` is built in (bank scope). `external_review` (`model`, `effort`,
 `max_rounds`, `command` with `{tree} {model} {effort} {prompt} {out}`) drives the cross-model rounds of the
 `mb-team-track` Workflow and the `codex-reviewer` model; an empty model falls back to a codex-cli `roles.reviewer.model`,
-then `model_profiles.codex.premium`. See [commands/team.md](../commands/team.md).
+then `model_profiles.codex.premium`. The Workflow takes its stages from each track's resolved pipeline: `review: none` →
+no cross-model round, otherwise `review_rounds` (capped by `external_review.max_rounds`); the verifier and the judge
+run `team commit-check` (the commit's rules gate); `efforts` sets the verifier, fix, judge and `wrapper` (the
+codex-reviewer agent that only runs the command) efforts, values `low|medium|high|xhigh`. See [commands/team.md](../commands/team.md).
 
 ## qa — acceptance QA inside `/mb work`
 

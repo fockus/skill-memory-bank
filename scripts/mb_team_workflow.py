@@ -2,13 +2,15 @@
 """Args of the mb-team-track Workflow (workflows/mb-team-track.js): `mb-team.sh workflow-args`.
 
 Usage (through mb-team.sh, which adds --mb <bank>):
-  mb_team_workflow.py workflow-args --tracks A,B [--start execute|fix|judge] [--topic T]
+  mb_team_workflow.py workflow-args --tracks A,B [--start execute|verify|fix|fix-review|judge] [--topic T]
 
 Prints one JSON object the orchestrator passes verbatim as the Workflow tool's `args`: the bank,
-tree, skill and topic paths, the bookkeeping command prefix, and per track the executor agent,
-model and effort (the track's resolved pipeline), the verifier, whether the cross-model review
-runs, plus the judge, triage and review settings (team.external_review, model_profiles). A
-workflow script cannot read files, so everything it needs is resolved here.
+tree, skill and topic paths, the bookkeeping and rules-gate command prefixes, team.max_parallel,
+the review settings (team.external_review), and per track — from its resolved pipeline (size
+preset) — the executor, verifier, fix, judge and review-wrapper roles (agent, model, effort) and
+`review_rounds`: 0 when the pipeline says `review: none`, else `review_rounds` (unset = all)
+capped by team.external_review.max_rounds. A workflow script cannot read files, so everything it
+needs is resolved here.
 Exit: 0 ok · 2 bad input.
 """
 
@@ -27,10 +29,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mb_team_state as st  # noqa: E402
 import mb_work_models as models_mod  # noqa: E402
 from mb_team_config import external_review  # noqa: E402
+from mb_team_pipeline import EFFORT_DEFAULTS  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 SKILL = st.HERE.parent
-NO_REVIEW_SIZES = ("trivial", "small")
+STARTS = ("execute", "verify", "fix", "fix-review", "judge")
 
 
 def agent_effort(agent: str) -> str:
@@ -47,6 +50,14 @@ def _model(value: str | None) -> str:
     return "" if not value or value == "inherit" else value
 
 
+def review_rounds(pipe: dict, rv: dict) -> int:
+    """Cross-model rounds of one track: none for `review: none` or no reviewer command."""
+    if pipe.get("review", "none") == "none" or not rv["command"]:
+        return 0
+    wanted = pipe.get("review_rounds")
+    return min(rv["max_rounds"], rv["max_rounds"] if wanted is None else int(wanted))
+
+
 def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     team = st.load(bank, topic)
     by_id = {t["id"]: t for t in team["tracks"]}
@@ -61,47 +72,53 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     command = rv["command"]
     for key, value in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"])):
         command = command.replace("{" + key + "}", shlex.quote(value))
+    rv = {**rv, "command": command}
     tracks = []
     for tid in ids:
         t, pipe = by_id[tid], by_id[tid]["pipeline"] or {}
         models = pipe.get("models") or {}
+        # Tracks resolved before per-role efforts existed carry none: the defaults apply.
+        efforts = {**EFFORT_DEFAULTS, **(pipe.get("efforts") or {})}
+        executor = _model(models.get("executor"))
         verifier = None
         if pipe.get("verifier", "none") != "none":
             verifier = {
                 "agent": pipe["verifier"],
                 "model": _model(models.get("verifier")),
-                "effort": agent_effort(pipe["verifier"]),
+                "effort": efforts["verifier"],
             }
         tracks.append(
             {
                 "id": tid,
                 "start": start,
+                "status": t["status"],
+                "size": pipe.get("size") or t.get("size"),
                 "agent": t["agent"],
-                "model": _model(models.get("executor")),
+                "model": executor,
                 "effort": pipe.get("effort") or agent_effort(t["agent"]),
                 "verifier": verifier,
-                "review": bool(command and rv["max_rounds"])
-                and t.get("size") not in NO_REVIEW_SIZES,
+                "review_rounds": review_rounds(pipe, rv),
+                "fix": {"agent": t["agent"], "model": executor, "effort": efforts["fix"]},
+                "judge": {"agent": "mb-judge", "model": judge_model, "effort": efforts["judge"]},
+                "wrapper": {"agent": "codex-reviewer", "model": judge_model, "effort": efforts["wrapper"]},
                 "prompt": os.path.join(bank, t["prompt"]),
                 "report": os.path.join(bank, t["report"]),
                 "files": t["files"],
             }
         )
     q = shlex.quote
+    team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
     return {
         "topic": topic,
+        "run": st.now().replace("-", "").replace(":", ""),  # prefixes review/fix files: runs never overwrite
         "bank": bank,
         "tree": team["tree"],
         "skill": str(SKILL),
-        "team": f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}",
+        "team": team_cmd,
+        "gate": f"{team_cmd} commit-check --tracks",
         "brief": os.path.join(bank, team["brief"]),
-        "review": {
-            **rv,
-            "command": command,
-            "template": str(SKILL / "workflows" / "mb-team-track.review.md"),
-        },
-        "judge": {"agent": "mb-judge", "model": judge_model, "effort": agent_effort("mb-judge")},
-        "triage": {"model": judge_model, "effort": "high"},
+        "max_parallel": team.get("max_parallel") or cfg["max_parallel"],
+        "review": {**rv, "template": str(SKILL / "workflows" / "mb-team-track.review.md")},
         "tracks": tracks,
     }
 
@@ -112,7 +129,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--mb", required=True)
     parser.add_argument("--topic", default="")
     parser.add_argument("--tracks", required=True)
-    parser.add_argument("--start", choices=("execute", "fix", "judge"), default="execute")
+    parser.add_argument("--start", choices=STARTS, default="execute")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:

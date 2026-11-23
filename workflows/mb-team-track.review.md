@@ -1,6 +1,6 @@
 # Cross-model review prompt template — mb-team-track Workflow
 
-The review runner copies this shape into `<track>-review/round<N>.prompt.md`, filling every `<…>`.
+The review runner copies this shape into `<track>-review/<run>-<start>-round<N>.prompt.md`, filling every `<…>`.
 The external reviewer reads only that prompt file and the repository (read-only).
 
 ---
@@ -13,13 +13,15 @@ safety rule or ships a wrong result; major = needs an unusual-but-plausible cond
 damage; minor = everything else>. Binding decisions: <AGR ids the brief or track prompt cite>.
 Already accepted by the orchestrator, do not re-report: <items, or "none">.
 
-Round 1 — review the track's diff: <tree-relative path of round1.diff>.
-Round 2 — review ONLY <path of round2.diff> (this round's fixes on top of round 1) and whether the round-1
-items <ids> are really fixed; round-1 findings are in <round1 output file> (the last VERDICT block);
-items <ids> are accepted to backlog. Do not re-review round-1 code this round did not touch.
+Track shape (round 1 of a run from the executor or the verifier) — review the track's diff: <tree-relative
+path of the round's .diff>.
+Fix-diff shape (every later round, and a review started on a fix) — review ONLY <path of the round's .diff>
+(the fix on top of already reviewed code) and whether the items it fixes <ids or the judge's blocking items>
+are really fixed; previous findings are in <previous output file> (the last VERDICT block), and the fixer
+rejected items <ids> with the reasons in its report. Do not re-review code this diff does not touch.
 
 You may run read-only commands; do not edit files. Report ONLY real findings, each with severity,
 file:line, a concrete scenario and the smallest fix.
 
-Output: first line `VERDICT: APPROVED` (no blocker or major) or `VERDICT: CHANGES_REQUESTED`; in round 2 one
-line per round-1 item (fixed / not fixed + why); then numbered findings; last line a count by severity.
+Output: first line `VERDICT: APPROVED` (no blocker or major) or `VERDICT: CHANGES_REQUESTED`; in the fix-diff shape
+one line per fixed item (fixed / not fixed + why); then numbered findings; last line a count by severity.

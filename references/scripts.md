@@ -291,7 +291,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_fs_atomic.py` | One atomic file-publish primitive, shared by every writer |
 | `mb_team_state.py` | `team.json` single writer (flock + atomic replace), track status machine, glob ownership and overlap |
 | `mb_team_tracks.py` | `init`, `track add\|set`, `prompt`, `known-red`, `spec-check`, `plan` behind `mb-team.sh` |
-| `mb_team_workflow.py` | `workflow-args --tracks A,B` behind `mb-team.sh`: the JSON args of the `workflows/mb-team-track.js` Workflow (paths, per-track models and efforts, judge, `team.external_review` command) |
+| `mb_team_workflow.py` | `workflow-args --tracks A,B` behind `mb-team.sh`: the JSON args of the `workflows/mb-team-track.js` Workflow (paths, `max_parallel`, the `commit-check` gate, per track the size-driven `review_rounds` and the executor/verifier/fix/judge/wrapper roles, `team.external_review` command) |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |
@@ -302,7 +302,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_contract.py` | Executable stage contracts: `run` (spec/rules/dod items with Eval anchors, `manual:`), `freeze` (red dry run + lock, `--amend`) |
 | `mb_spec_coverage.py` | Per-REQ coverage of a spec: REQ text, covering tasks, naming tests; `task-only`/`uncovered` gaps exit 1 |
 | `mb_team_status.py` | `next` (pure `decide()` over gathered facts) and `status` (team, board, reports, locks, goal, last review) |
-| `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`), `close`, `review-gate` (records `reviews[]`) |
+| `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
 | `mb_team_config.py` | Reads `team:` from the resolved pipeline: `show`, `resource <name>` (resource JSON; exit 2 invalid, 3 unknown; `console` is built in), `external-review` (cross-model reviewer model, effort, rounds, command) |
 | `mb_team_pipeline.py` | Layered track pipeline resolver with per-field provenance (`resolve`) and prompt-phrase mapping (`parse-prompt`) |
 | `mb_team_vocab.py` | Closed prompt vocabulary for `parse-prompt`: explicit phrases map, anything else becomes a question |

@@ -510,6 +510,10 @@ team:
       lenses: [logic, tests, code_rules, security, scalability]
       models: {executor: premium, verifier: mid, lenses: premium, lead: premium}
       effort: high
+  # Presets may also set review_rounds (cross-model rounds of the mb-team-track Workflow when
+  # review is not none; unset = external_review.max_rounds, which caps it) and efforts
+  # {verifier, fix, judge, wrapper} (defaults high, medium, high, low; wrapper = the
+  # codex-reviewer agent that only runs the external command).
   # Team review of the whole package: opt-in, the most expensive path.
   # `medium` is an optional severity level (AGR-097); the bundled limit is 0.
   review:

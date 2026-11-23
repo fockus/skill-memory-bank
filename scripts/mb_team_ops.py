@@ -4,6 +4,7 @@
 Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_ops.py collect [--dry-run] [--json]
   mb_team_ops.py commit --tracks A,B -m MSG [--yes]
+  mb_team_ops.py commit-check --tracks A,B
   mb_team_ops.py checkpoint [label] [--verify <id>]
   mb_team_ops.py close [--pause]
   mb_team_ops.py review-gate --cycle N
@@ -14,6 +15,8 @@ commit: changed (vs HEAD) and untracked files owned by the selected finished tra
 mb_vcs.sh; refuses unfinished tracks, open BLOCKED/HANDOVER for them and files co-owned by an
 unfinished unselected track; runs the rules gate (mb_team_gate.py: team.rules_gate + mb-rules-check.sh),
 a failing track goes back to `fixing`; asks y/N (no TTY and no --yes: does nothing); posts COMMIT. No push.
+commit-check: the same refusals and rules gate, read-only and for unfinished tracks too (the Workflow verifier
+and judge run it, so a GO is never refused at commit); exit 1 when `commit` would refuse.
 checkpoint: mb-team-checkpoint.sh into team.checkpoint.dir (bank-relative, default backups/team),
 then team.checkpoint.extra in the tree. review-gate: mb-team-review.sh gate, recorded in reviews[].
 Exit codes: 0 ok · 1 refused or a step failed · 2 bad input · gate code for review-gate.
@@ -37,22 +40,40 @@ import mb_team_state as st  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 
-def commit_plan(team: dict, board: dict, ids: list[str]) -> tuple[list[str], list[str]]:
-    """(owned files to stage, foreign changed files); TeamError(1) when the commit must be refused."""
+def _planned_dependents(team: dict, ids: list[str]) -> set[str]:
+    """Never-dispatched planned tracks that depend, directly or through other such tracks, on one of ids.
+
+    None of them can start before ids finish, so none of their edits is in the tree yet: refusing the
+    commit over their globs would only deadlock them on their own dependency. A track back in planned
+    after it ran (dispatched_at set) may have edits in the tree, so it still counts."""
+    found: set[str] = set()
+    while new := {t["id"] for t in team["tracks"] if t["status"] == "planned" and not t.get("dispatched_at")
+                  and t["id"] not in found
+                  and set(t.get("deps") or []) & {*ids, *found}}:
+        found |= new
+    return found
+
+
+def commit_plan(team: dict, board: dict, ids: list[str], finished: bool = True) -> tuple[list[str], list[str]]:
+    """(owned files to stage, foreign changed files); TeamError(1) when the commit must be refused.
+
+    finished=False (commit-check) skips the "track is finished" check only."""
     by_id = {t["id"]: t for t in team["tracks"]}
     unknown = [i for i in ids if i not in by_id]
     if unknown or not ids:
         raise TeamError(f"--tracks: unknown {unknown or 'empty'}; tracks {list(by_id)}")
-    problems = [f"track {i} is {by_id[i]['status']}, not finished" for i in ids if by_id[i]["status"] not in st.FINISHED]
+    problems = [f"track {i} is {by_id[i]['status']}, not finished" for i in ids
+                if finished and by_id[i]["status"] not in st.FINISHED]
     for kind in ("blocked", "handover"):
         problems += [f"open {kind.upper()} for {e['track']}: {e['title']}" for e in board.get(f"open_{kind}", [])
                      if e.get("track") in ids]
     changed = [p for p in st.vcs(team, "changed", "HEAD").split("\0") if p]
     changed += [p for p in st.vcs(team, "untracked").split("\0") if p and p not in changed]
     owned = [p for p in changed if any(st.owns(by_id[i], p) for i in ids)]
+    waiting = _planned_dependents(team, ids)
     for p in owned:
         problems += [f"{p} is also owned by unfinished track {t['id']}" for t in team["tracks"]
-                     if t["id"] not in ids and t["status"] not in st.TERMINAL and st.owns(t, p)]
+                     if t["id"] not in (*ids, *waiting) and t["status"] not in st.TERMINAL and st.owns(t, p)]
     if problems:
         raise TeamError("commit refused:\n  " + "\n  ".join(problems), 1)
     if not owned:
@@ -60,14 +81,47 @@ def commit_plan(team: dict, board: dict, ids: list[str]) -> tuple[list[str], lis
     return owned, [p for p in changed if p not in owned]
 
 
-def cmd_commit(args) -> int:
-    bank, topic = args.mb, st.find_topic(args.mb, args.topic)
+def _plan(args, finished: bool) -> tuple[str, str, dict, list[str], list[str], list[str]]:
+    """(bank, topic, team, ids, owned, foreign) of `commit` / `commit-check`; prints the file list."""
+    bank, topic = args.mb, st.find_topic(args.mb, args.topic, closed_too=not finished)
     team = st.load(bank, topic)
     ids = [x.strip() for x in args.tracks.split(",") if x.strip()]
-    board = json.loads(st.run(["bash", st.script("mb-coord.sh"), "tracks", "--json", "--mb", bank]).stdout or "{}")
-    owned, foreign = commit_plan(team, board, ids)
-    by_id = {t["id"]: t for t in team["tracks"]}
+    r = st.run(["bash", st.script("mb-coord.sh"), "tracks", "--json", "--mb", bank])
+    try:
+        board = json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        board = None
+    if not isinstance(board, dict):  # no board read = unknown BLOCKED/HANDOVER entries: refuse, never pass
+        raise TeamError(f"commit refused: cannot read the board (mb-coord.sh tracks rc {r.returncode}): "
+                        f"{(r.stderr or r.stdout).strip()[:200] or 'empty output'}", 1)
+    owned, foreign = commit_plan(team, board, ids, finished)
     print(f"to commit ({len(owned)}):\n" + "".join(f"  {p}\n" for p in owned), end="")
+    return bank, topic, team, ids, owned, foreign
+
+
+def _gate(team: dict, bank: str, ids: list[str], owned: list[str]) -> tuple[dict, str]:
+    """(failures per track, refusal text or "") of the rules gate; warnings go to stderr."""
+    by_id = {t["id"]: t for t in team["tracks"]}
+    failures, refusal, warnings = gate.check(team, bank, {i: [p for p in owned if st.owns(by_id[i], p)] for i in ids})
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    if not (failures or refusal):
+        return failures, ""
+    return failures, ("".join(f"  {tid}:\n" + "".join(f"    {line}\n" for line in lines)
+                              for tid, lines in failures.items()) + "".join(f"  {line}\n" for line in refusal))
+
+
+def cmd_commit_check(args) -> int:
+    bank, _topic, team, ids, owned, _foreign = _plan(args, finished=False)
+    _failures, text = _gate(team, bank, ids, owned)
+    if text:
+        raise TeamError("commit would be refused by the rules gate:\n" + text, 1)
+    print("commit-check: ok")
+    return 0
+
+
+def cmd_commit(args) -> int:
+    bank, topic, team, ids, owned, foreign = _plan(args, finished=True)
     if foreign:
         print(f"foreign, not staged ({len(foreign)}):\n" + "".join(f"  {p}\n" for p in foreign), end="")
     if not args.yes:
@@ -75,15 +129,11 @@ def cmd_commit(args) -> int:
             raise TeamError("no TTY to confirm: rerun with --yes to commit; nothing was staged", 1)
         if input(f"Commit {len(owned)} files? [y/N] ").strip().lower() not in ("y", "yes"):
             raise TeamError("aborted; nothing was staged", 1)
-    failures, refusal, warnings = gate.check(team, bank, {i: [p for p in owned if st.owns(by_id[i], p)] for i in ids})
-    for w in warnings:
-        print(f"warning: {w}", file=sys.stderr)
+    failures, text = _gate(team, bank, ids, owned)
     if failures:
         gate.send_back(bank, topic, list(failures))
-    if failures or refusal:
-        raise TeamError("commit refused by the rules gate" + ("; back to fixing:\n" if failures else ":\n") + "".join(
-            f"  {tid}:\n" + "".join(f"    {line}\n" for line in lines) for tid, lines in failures.items())
-            + "".join(f"  {line}\n" for line in refusal), 1)
+    if text:
+        raise TeamError("commit refused by the rules gate" + ("; back to fixing:\n" if failures else ":\n") + text, 1)
     snapshot = None
     with contextlib.suppress(TeamError):  # no index snapshot: commit without rollback
         snapshot = st.vcs(team, "index-save", "--", *owned)
@@ -191,6 +241,7 @@ def main(argv: list[str]) -> int:
     com.add_argument("--tracks", required=True)
     com.add_argument("-m", required=True)
     com.add_argument("--yes", action="store_true")
+    sub.add_parser("commit-check", parents=[common]).add_argument("--tracks", required=True)
     cp = sub.add_parser("checkpoint", parents=[common])
     cp.add_argument("label", nargs="?", default="")
     cp.add_argument("--verify", default="")
@@ -198,7 +249,8 @@ def main(argv: list[str]) -> int:
     sub.add_parser("review-gate", parents=[common]).add_argument("--cycle", type=int, required=True)
     args = parser.parse_args(argv)
     args.mb = os.path.abspath(args.mb)
-    handler = {"collect": collect.cmd_collect, "commit": cmd_commit, "checkpoint": cmd_checkpoint,
+    handler = {"collect": collect.cmd_collect, "commit": cmd_commit, "commit-check": cmd_commit_check,
+               "checkpoint": cmd_checkpoint,
                "close": cmd_close, "review-gate": cmd_review_gate}[args.cmd]
     try:
         return handler(args)
