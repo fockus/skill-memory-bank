@@ -276,7 +276,7 @@ declared in `team.resources` (`docs/pipeline-yaml.md` § team); `console` is bui
   unselected track (a never-dispatched `planned` track that depends on the selected ones does not count: none of its
   edits exist yet); lists excluded
   foreign files; **asks y/N, default No** (`--yes` only after the user said yes; a preview changes nothing); then runs
-  the **rules gate**: `team.rules_gate` from `pipeline.yaml` (e.g. `make lint-new`, 30 min timeout) — a failure blames
+  the **rules gate**: `team.rules_gate` from `pipeline.yaml` (e.g. `make lint-new`, 30 min timeout) — output lines naming another unfinished track's file or a changed file outside this commit are a `not this commit` note, never a refusal; a failure blames
   only the tracks whose files its output names, and output naming none of them refuses the commit without sending
   anyone back; `mb-rules-check.sh` on each track's existing, non-generated files (`--base <baseline>` only when the
   baseline is a reachable git commit); the track's contract, which must be frozen. A CRITICAL or a red contract item
@@ -350,7 +350,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `review start\|gate\|external\|ingest` | `--cycle N`, `--lenses`, `--range`, `--name`, `--rev`, `--pipeline` |
 | `collect` | `--dry-run`, `--json` |
 | `commit` | `--tracks A,B`, `-m MSG`, `--yes` — needs a GO or GO_WITH_BACKLOG `verdict` matching the diff after the prompt and gate |
-| `verdict` | `--tracks A`, `--begin` (judge start: digest it reviews) then `--decision GO\|GO_WITH_BACKLOG\|NO_GO` (GO only on that digest) — run by the judge; `track set` never writes it |
+| `verdict` | `--tracks A`, `--begin` (judge start: digest it reviews) then `--decision GO\|GO_WITH_BACKLOG\|NO_GO` (GO only on that digest) and `--paths a,b` (the judge's commit paths join the digest, so `track set --add-files` with exactly them keeps the verdict) — run by the judge; `track set` never writes it |
 | `commit-check` | `--tracks A,B` — the refusals and rules gate of `commit`, read-only, unfinished tracks too |
 | `known-red add\|list` | `<test-id> --reason R` |
 | `close` | `--pause` |

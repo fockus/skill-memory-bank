@@ -2,12 +2,14 @@
 """Judge verdict bound to a track's diff: `mb-team.sh verdict`, checked by `team commit`.
 
 Usage (through mb-team.sh, which adds --mb <bank>):
-  mb_team_verdict.py verdict --tracks A[,B] --begin | --decision GO|GO_WITH_BACKLOG|NO_GO [--topic T]
+  mb_team_verdict.py verdict --tracks A[,B] --begin | --decision GO|GO_WITH_BACKLOG|NO_GO [--paths a,b] [--topic T]
 
-Stores {decision, digest, at} as the track's `verdict` in team.json. The digest is sha256 over the
+Stores {decision, digest, at, paths} as the track's `verdict` in team.json. The digest is sha256 over the
 track's commit paths as `commit-check` resolves them (changed vs HEAD plus untracked, owned by the
-track; path + content, a deleted file as deleted, sorted), without `.memory-bank/**`: bank bookkeeping
-(ticking tasks.md) is the orchestrator's and happens after the judge. `team commit` refuses a track
+track) plus the judge's `--paths` (its commit path list; tree-relative); path + content, a deleted file
+as deleted, sorted, without `.memory-bank/**` (bank bookkeeping, ticking tasks.md, is the orchestrator's
+and happens after the judge). Widening the track with exactly the judged paths (`track set --add-files`)
+keeps the digest; any other change to the set or to a file invalidates it. `team commit` refuses a track
 with no verdict, a NO_GO verdict or a digest that no longer matches. Only this command writes it.
 --begin (the judge's first step) drops the verdict and records the digest the judge reviews; a GO is
 recorded only when the diff still has that digest, so a file saved during the judge is never approved.
@@ -43,9 +45,10 @@ def _entry(path: Path) -> str:
     return f"{mode} {hashlib.sha256(path.read_bytes()).hexdigest()}"
 
 
-def digest(team: dict, track: dict, changed: list[str]) -> str:
+def digest(team: dict, track: dict, changed: list[str], paths: tuple[str, ...] | list[str] = ()) -> str:
     h = hashlib.sha256()
-    for p in sorted(p for p in changed if st.owns(track, p) and not p.startswith(BANK_PREFIX)):
+    owned = {p for p in changed if st.owns(track, p)}
+    for p in sorted(p for p in owned | set(paths) if not p.startswith(BANK_PREFIX)):
         h.update(f"{p}\0{_entry(Path(team['tree']) / p)}\0".encode())
     return h.hexdigest()
 
@@ -61,12 +64,24 @@ def problems(team: dict, ids: list[str], changed: list[str]) -> list[str]:
             out.append(f"{t['id']}: judge verdict is NO_GO")
         elif v.get("decision") not in ALLOW:
             out.append(f"{t['id']}: judge verdict {v.get('decision')} is not GO or GO_WITH_BACKLOG")
-        elif v.get("digest") != digest(team, t, changed):
+        elif v.get("digest") != digest(team, t, changed, v.get("paths") or ()):
             out.append(f"{t['id']}: diff changed after the judge: re-run the judge (start: judge)")
     return out
 
 
-def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str) -> int:
+def _judged_paths(csv: str) -> list[str]:
+    """The judge's --paths: tree-relative, normalized, sorted; an absolute or escaping path is bad input."""
+    out = set()
+    for raw in csv.split(","):
+        p = os.path.normpath(raw.strip()) if raw.strip() else ""
+        if p.startswith("/") or p == ".." or p.startswith("../"):
+            raise TeamError(f"--paths: {raw.strip()!r} is not a path inside the tree", 2)
+        if p:
+            out.add(p)
+    return sorted(out)
+
+
+def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = ()) -> int:
     """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing."""
     with st.locked(bank, topic) as team:
         by_id = {t["id"]: t for t in team["tracks"]}
@@ -74,7 +89,8 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str) -> int:
         if unknown or not ids:
             raise TeamError(f"--tracks: unknown {unknown or 'empty'}; tracks {list(by_id)}")
         changed = st.changed(team)
-        now = {tid: digest(team, by_id[tid], changed) for tid in ids}
+        now = {tid: digest(team, by_id[tid], changed) for tid in ids}  # what the judge started on: no --paths
+        final = {tid: digest(team, by_id[tid], changed, paths) for tid in ids}
         if decision in ALLOW:
             refused = [
                 f"{tid}: no judge start: run `verdict --tracks {tid} --begin` when the judge starts"
@@ -93,8 +109,8 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str) -> int:
                 print(f"judge start {tid}: {now[tid][:12]}")
                 continue
             t.pop("judge_start", None)
-            t["verdict"] = {"decision": decision, "digest": now[tid], "at": st.now()}
-            print(f"verdict {tid}: {decision} {now[tid][:12]}")
+            t["verdict"] = {"decision": decision, "digest": final[tid], "at": st.now(), "paths": list(paths)}
+            print(f"verdict {tid}: {decision} {final[tid][:12]}")
     return 0
 
 
@@ -107,12 +123,16 @@ def main(argv: list[str]) -> int:
     step = parser.add_mutually_exclusive_group(required=True)
     step.add_argument("--begin", action="store_true")
     step.add_argument("--decision", choices=DECISIONS)
+    parser.add_argument("--paths", default="", help="the judge's commit path list, csv (with --decision)")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
         ids = [x.strip() for x in args.tracks.split(",") if x.strip()]
+        if args.paths and not args.decision:
+            raise TeamError("--paths goes with --decision, not --begin", 2)
         return cmd_verdict(
-            bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.decision or ""
+            bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.decision or "",
+            _judged_paths(args.paths),
         )
     except TeamError as exc:
         print(f"[team] {exc}", file=sys.stderr)

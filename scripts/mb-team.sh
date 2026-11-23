@@ -6,7 +6,7 @@
 #   init <topic> · track add|set <id> · plan · prompt <id> · known-red · spec-check (mb_team_tracks.py)
 #   next · status (mb_team_status.py) · workflow-args --tracks A,B (mb_team_workflow.py, Workflow args)
 #   collect · commit · commit-check (read-only gate) · checkpoint · close         (mb_team_ops.py)
-#   verdict --tracks A --decision GO|GO_WITH_BACKLOG|NO_GO (mb_team_verdict.py; commit needs it)
+#   verdict --tracks A --decision GO|GO_WITH_BACKLOG|NO_GO [--paths csv] (mb_team_verdict.py; commit needs it)
 #   review gate --cycle N       → mb-team-review.sh gate, recorded in team.json reviews[]
 #   review start|external|ingest … → mb-team-review.sh with --team/--mb
 # `next` only prints actions; it never dispatches. There is no push path.

@@ -2,8 +2,10 @@
 
 `team.rules_gate` (pipeline.yaml) is a shell command run once in the tree, e.g. `make lint-new`, with a timeout.
 A non-zero exit fails only the selected tracks whose changed files its output names (path match on
-boundaries); output that names none of them refuses the commit without sending any track back — the breach
-is elsewhere (another track's files, a red baseline). `mb-rules-check.sh` then runs per track on the files
+boundaries). Lines naming a file of another unfinished track, or a file changed in the tree but not in
+this commit, are a "not this commit" note: a shared tree's in-progress file never blocks it. Output that
+names no selected file and nothing but such files refuses the commit without sending any track back —
+the breach is a red baseline: unattributed `path:line` output or no file at all. `mb-rules-check.sh` then runs per track on the files
 that still exist, with `--base <team baseline>` only when the baseline commit is reachable in a git tree
 (otherwise a pre-existing large file would look newly pushed over the threshold); any CRITICAL fails the
 track, and so does any failing item of the track's contract, or a contract that is not frozen. A failed track
@@ -26,6 +28,8 @@ OUTPUT_TAIL = 40
 # (Go, Kotlin) or a separate test track break that pairing. TDD evidence is plan-verifier's job.
 ADVISORY_RULES = ("tdd/delta",)
 GENERATED_RE = re.compile(r"Code generated|DO NOT EDIT|@generated")
+LOCATION_RE = re.compile(r"[\w./-]+\.\w+:\d+")  # `path:line`, how linters name a file
+TOKEN_RE = re.compile(r"[^\s:'\"()\[\],;]+")
 GATE_TIMEOUT = 1800
 CONTRACT_TIMEOUT = 600
 
@@ -112,18 +116,30 @@ def _names(line: str, path: str) -> bool:
     return re.search(rf"(?:^|[^\w./-]|\./){re.escape(path)}(?![\w/-]|\.\w)", line) is not None
 
 
+def _foreign(team: dict, owned: dict[str, list[str]], rel: list[str]) -> list[bool]:
+    """Per line: does it name a file of another unfinished track, or a changed file not in this commit?"""
+    selected = {f for files in owned.values() for f in files}
+    others = [t for t in team["tracks"] if t["id"] not in owned and t["status"] not in st.TERMINAL]
+    elsewhere = [p for p in st.changed(team) if p not in selected]
+    return [
+        any(_names(r, p) for p in elsewhere)
+        or any(st.owns(t, tok.removeprefix("./")) for t in others for tok in TOKEN_RE.findall(r))
+        for r in rel
+    ]
+
+
 def _gate(
     team: dict, bank: str, owned: dict[str, list[str]]
-) -> tuple[dict[str, list[str]], list[str]]:
-    """(per-track gate findings, refusal lines when the output names no selected track's file)."""
+) -> tuple[dict[str, list[str]], list[str], list[str]]:
+    """(per-track gate findings, refusal lines when nothing selected or only a baseline is named, notes)."""
     gate = st.configs(bank)[2].get("rules_gate")
     if not gate:
-        return {}, []
+        return {}, [], []
     code, out, err = contract.run_shell(gate, team["tree"], GATE_TIMEOUT)
     if code is None:
-        return {}, [f"rules gate `{gate}` timed out after {GATE_TIMEOUT}s"]
+        return {}, [f"rules gate `{gate}` timed out after {GATE_TIMEOUT}s"], []
     if code == 0:
-        return {}, []
+        return {}, [], []
     lines = (out + err).strip().splitlines()
     head = f"rules gate `{gate}` exit {code}:"
     # Linters print absolute paths too (`/abs/tree/a/x.py:3`): match against tree-relative text.
@@ -136,15 +152,21 @@ def _gate(
         for tid, files in owned.items()
     }
     hits = {tid: found for tid, found in hits.items() if found}
+    mine = {ln for found in hits.values() for ln in found}
+    foreign = _foreign(team, owned, rel)
+    notes = [f"not this commit: {ln}" for ln, other in zip(lines, foreign, strict=True) if other and ln not in mine]
     if not hits:
+        baseline = any(not other and LOCATION_RE.search(r) for r, other in zip(rel, foreign, strict=True))
+        if notes and not baseline:
+            return {}, [], notes
         return {}, [
             f"{head} its output names no file of the selected tracks; fix the reported files or the "
             "baseline, then commit again:",
             *(f"  {ln}" for ln in lines[-OUTPUT_TAIL:]),
-        ]
+        ], notes
     return {
         tid: [head, *(f"  {ln}" for ln in found[-OUTPUT_TAIL:])] for tid, found in hits.items()
-    }, []
+    }, [], notes
 
 
 def check(
@@ -154,8 +176,9 @@ def check(
 
     `owned` maps each selected track id to its changed files (deleted ones included).
     """
-    failures, refusal = _gate(team, bank, owned)
-    base, warnings = _base(team)
+    failures, refusal, warnings = _gate(team, bank, owned)
+    base, base_warnings = _base(team)
+    warnings += base_warnings
     by_id = {t["id"]: t for t in team["tracks"]}
     for tid, files in owned.items():
         present = _checked(team["tree"], files)

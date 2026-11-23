@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = 'bf378153049e7ec7742b925635667a6e63c12b61c422c9aa703599c277ba08f1'
+const SCRIPT_SHA = 'e5fb79c154569ffbad94dbf1a3e5c0e704291f2c400e6cdc7298b96389ba417f'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -123,8 +123,8 @@ ${scope}
 Verify yourself: run the track's tests and named contracts and the linter on changed files, then ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking — the commit would refuse this track.
 Give the exact commit path list for this track (no caches, nothing owned by other tracks); a needed file outside the track's globs stays in the list and goes to orchestrator_checks as "widen: track set ${t.id} --add-files <paths>". List in orchestrator_checks every check only the orchestrator may run before the commit (for example a read-only look at live user state the tracks may not touch); empty when none.
-Then record your decision, which binds it to the current diff (\`team commit\` refuses without it), and book it:
-   ${A.team} verdict --tracks ${t.id} --decision <GO|GO_WITH_BACKLOG|NO_GO> && ${book(t, 'done', 'judge <decision>: <one line>')}
+Then record your decision, which binds it to the current diff and to your commit path list (\`team commit\` refuses without it; widening the track with exactly those paths keeps it valid), and book it:
+   ${A.team} verdict --tracks ${t.id} --decision <GO|GO_WITH_BACKLOG|NO_GO> --paths <your commit_paths, comma-separated, tree-relative> && ${book(t, 'done', 'judge <decision>: <one line>')}
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`judge:${t.id}`, 'Judge', t.judge, JUDGE))
 }

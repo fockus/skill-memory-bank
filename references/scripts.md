@@ -297,13 +297,13 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |
 | `mb_team_spec.py` | Wave-end whole-spec verification: team specs, `spec_verify` / `spec-gaps` actions, staleness key |
 | `mb_team_collect.py` | `collect`: progress entries, goal criteria, questions/follow-ups, cross-track duplicate candidates |
-| `mb_team_gate.py` | Rules gate of `team commit`: `team.rules_gate` + `mb-rules-check.sh --base`; failing tracks → `fixing` |
+| `mb_team_gate.py` | Rules gate of `team commit`: `team.rules_gate` + `mb-rules-check.sh --base`; failing tracks → `fixing`; lines naming another track's or a not-committed file are a note |
 | `mb_dup_scan.py` | Language-agnostic duplicate windows across tracks' added lines (stdlib) |
 | `mb_contract.py` | Executable stage contracts: `run` (spec/rules/dod items with Eval anchors, `manual:`), `freeze` (red dry run + lock, `--amend`) |
 | `mb_spec_coverage.py` | Per-REQ coverage of a spec: REQ text, covering tasks, naming tests; `task-only`/`uncovered` gaps exit 1 |
 | `mb_team_status.py` | `next` (pure `decide()` over gathered facts) and `status` (team, board, reports, locks, goal, last review) |
 | `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`; needs a matching verdict), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
-| `mb_team_verdict.py` | `verdict --tracks A --begin\|--decision D` behind `mb-team.sh`: stores the judge's decision with the digest (git mode, content, symlink target; `.memory-bank/**` excluded) of the diff it reviewed, which `commit` checks |
+| `mb_team_verdict.py` | `verdict --tracks A --begin\|--decision D [--paths csv]` (judged paths join the digest) behind `mb-team.sh`: stores the judge's decision with the digest (git mode, content, symlink target; `.memory-bank/**` excluded) of the diff it reviewed, which `commit` checks |
 | `mb_team_script_sha.py` | digest of `workflows/mb-team-track.js` with its `SCRIPT_SHA` value blanked (`workflow-args` emits it as `script_sha`); `--refresh` rewrites the constant after an edit |
 | `mb_team_config.py` | Reads `team:` from the resolved pipeline: `show`, `resource <name>` (resource JSON; exit 2 invalid, 3 unknown; `console` is built in), `external-review` (cross-model reviewer model, effort, rounds, command) |
 | `mb_team_pipeline.py` | Layered track pipeline resolver with per-field provenance (`resolve`) and prompt-phrase mapping (`parse-prompt`) |
