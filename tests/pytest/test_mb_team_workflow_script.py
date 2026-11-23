@@ -16,7 +16,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from mb_team_script_sha import digest  # noqa: E402
 
 # Fake runtime. Scenario flags: strict (every review requests changes), verifyFail, rejectAll (fix keeps nothing),
-# fixBlocked / fixSilent (fix returns BLOCKED / nothing), approvedMinor (round 1 approves with a minor finding).
+# fixBlocked / fixSilent (fix returns BLOCKED / nothing), approvedMinor (round 1 approves with a minor finding),
+# rv {"<round>": review result} overrides one review round.
 _DRIVER = r"""
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8').replace('export const meta', 'const meta');
@@ -34,12 +35,13 @@ const agent = async (prompt, opts) => {
   if (p === 'exec') return {status: 'DONE', summary: 'ok'};
   if (p === 'fix' && sc.fixSilent) return null;
   if (p === 'fix' && sc.fixBlocked) return {status: 'BLOCKED', summary: 'cannot reproduce', kept: [], rejected: []};
+  if (p.startsWith('review')) { rounds[id] = (rounds[id] || 0) + 1; if (sc.rv && sc.rv[rounds[id]]) return sc.rv[rounds[id]]; }
   if (p.startsWith('review') && sc.approvedMinor)
     return {verdict: 'APPROVED', file: '/r1', findings: [{severity: 'minor', where: 'y:2', text: 'nit'}]};
   if (p === 'fix') return sc.rejectAll ? {status: 'DONE', summary: 'none kept', kept: [], rejected: ['bug: not real']}
                                        : {status: 'DONE', summary: 'ok', kept: ['bug'], rejected: []};
   if (p === 'verify') return sc.verifyFail ? {pass: false, issues: ['srp a/x.py 320 lines']} : {pass: true, issues: []};
-  if (p.startsWith('review')) { rounds[id] = (rounds[id] || 0) + 1;
+  if (p.startsWith('review')) {
     return rounds[id] === 1 || sc.strict
       ? {verdict: 'CHANGES_REQUESTED', file: '/r' + rounds[id], findings: [{severity: 'major', where: 'x:1', text: 'bug'}]}
       : {verdict: 'APPROVED', file: '/r2', findings: []}; }
@@ -164,8 +166,8 @@ def test_large_track_round_two_reviews_only_the_fix_diff():
     assert "orchestrator_checks" in out["calls"][-1]["opts"]["schema"]["required"]
 
 
-def test_large_track_fix_after_the_last_round_is_left_to_the_judge():
-    out = _run(strict=True)
+def test_standard_track_fix_after_the_last_round_is_left_to_the_judge():
+    out = _run(_track(size="standard"), strict=True)
     assert _labels(out) == ["exec", "verify", "review-r1", "fix", "review-r2", "fix", "judge"]
     assert "execute-fix2.diff" in _prompt(out, "judge") and out["res"][0]["unreviewed_fix"] is True
 
@@ -202,7 +204,7 @@ def test_role_efforts_and_agents_come_from_the_track():
 
 
 def test_verify_start_skips_the_executor():
-    out = _run(_track(rounds=1, start="verify"))
+    out = _run(_track(rounds=1, size="standard", start="verify"))
     assert _labels(out) == ["verify", "review-r1", "fix", "judge"]
 
 
@@ -219,7 +221,7 @@ def test_fix_start_rejudges_only_the_fix_diff_and_its_previous_blocking_items():
 
 
 def test_fix_review_start_reviews_the_fix_diff_before_the_judge():
-    out = _run(_track(rounds=1, start="fix-review", blocking=["race in save()"]))
+    out = _run(_track(rounds=1, size="standard", start="fix-review", blocking=["race in save()"]))
     assert _labels(out) == ["fix", "review-r1", "fix", "judge"]
     r1 = _prompt(out, "review-r1")
     assert "A-review/R1-fix-review-fix1.diff" in r1 and "git diff --no-index" not in r1

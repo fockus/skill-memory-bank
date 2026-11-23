@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Execute', detail: 'track agent, TDD, track prompt' },
     { title: 'Verify', detail: 'plan-verifier over the DoD plus the team commit rules gate' },
-    { title: 'Review', detail: 'external reviewer, review_rounds from the track pipeline; later rounds on the fix diff only' },
+    { title: 'Review', detail: 'external reviewer, review_rounds from the track pipeline; later rounds on the fix diff only; a large track gets one more on its last fix diff' },
     { title: 'Fix', detail: 'track agent: triages findings under the brief severity scale, failing test first' },
     { title: 'Judge', detail: 'mb-judge: GO / GO_WITH_BACKLOG / NO_GO; a re-judge sees only the fix diff and its previous blocking items' },
   ],
@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = 'e5fb79c154569ffbad94dbf1a3e5c0e704291f2c400e6cdc7298b96389ba417f'
+const SCRIPT_SHA = 'f658b256f01a01e3cf4536a1e9be34c33e8c3e3bf980646ebf9f5f1467c52e62'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -107,15 +107,18 @@ ${numbered(items)}
 Return {status, summary, kept, rejected} — each item as given plus a short reason.`, opts(`fix:${t.id}`, 'Fix', t.fix, FIX))
 }
 
-// ctx: {unreviewed: the last fix diff no reviewer saw, or null; fixDiffs; blocking: the previous judge blocking items}.
+// ctx: {unreviewed: the last fix diff no reviewer saw, or null; fixDiffs; blocking: the previous judge blocking items;
+// size; reviewRounds: the track's review_rounds; reviews: the verdicts of the rounds that ran}.
 const judge = (t, ctx) => {
   const rejudge = ctx.blocking.length > 0 && ctx.fixDiffs.length > 0
   const scope = rejudge
     ? `This is a re-judge after a fix. Look ONLY at the fix diff(s) ${ctx.fixDiffs.join(', ')} and whether each of your previous blocking items is resolved:
 ${numbered(ctx.blocking)}
 Do not re-review the rest of the track: it was judged before. A new problem counts only when the fix diff introduces it.`
-    : `Task and DoD ${t.prompt}, executor report ${t.report}, review evidence of this run in ${stem(t)}-* (verdict blocks are at the END of each .out.md). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.${ctx.unreviewed ? `
-The fix ${ctx.unreviewed} landed after the last allowed review round, so it is unreviewed: review that hunk yourself with the same severity scale.` : ''}`
+    : `Task and DoD ${t.prompt}, executor report ${t.report}, ${ctx.reviewRounds === 0
+      ? `no external review ran for size ${ctx.size} (review_rounds 0) and none is required: judge on the DoD, the tests, the rules gate and the report; never ask for review evidence.`
+      : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; verdict blocks are at the END of each .out.md). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
+The fix ${ctx.unreviewed} is unreviewed (no review round follows it): review that hunk yourself with the same severity scale.` : ''}`
   return agent(`${RULES}
 
 You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, '', 'judge started')}
@@ -149,6 +152,8 @@ async function runTrack(t) {
     fixDiffs.push(`${stem(t)}-${tag}.diff`)
     return fixDiffs[fixDiffs.length - 1]
   }
+  let capped = false // the last allowed round ended in a fix: nothing reviewed it yet
+  let lastFile = null
   const reviewRounds = async (max, firstDiff) => {
     let diff = firstDiff
     let prev = null
@@ -163,7 +168,18 @@ async function runTrack(t) {
       if (/APPROVED/.test(rv.verdict)) break // minor findings only: no extra round, the judge reviews the fix
       diff = fd
       prev = rv.file
+      lastFile = rv.file
+      capped = round === max
     }
+  }
+  // Large tracks only (AGR-102): one more round on exactly the last fix diff; blocker/major findings get ONE fix, minor ones stay for the judge.
+  const lastRound = async () => {
+    const rv = await review(t, reviews.length + 1, t.review_rounds + 1, unreviewed, lastFile)
+    reviews.push(rv ? rv.verdict : 'NONE')
+    if (!rv || /SKIPPED/.test(rv.verdict)) return
+    unreviewed = null
+    const hard = rv.findings.filter((f) => /^(blocker|major)$/i.test(f.severity))
+    if (hard.length) unreviewed = await doFix(hard.map(finding), true, rv.file)
   }
   if (t.start === 'execute') {
     const ex = await execute(t)
@@ -180,8 +196,9 @@ async function runTrack(t) {
     unreviewed = fd
     if (fd && t.start === 'fix-review') await reviewRounds(t.review_rounds || 0, fd)
   }
+  if (!fixBlocked && t.size === 'large' && capped && unreviewed) await lastRound()
   if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: [fixBlocked], reviews }
-  const j = await judge(t, { unreviewed, fixDiffs, blocking }) || { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
+  const j = await judge(t, { unreviewed, fixDiffs, blocking, size: t.size, reviewRounds: t.review_rounds || 0, reviews }) || { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
   log(`${t.id}: judge ${j.decision}`)
   return { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
     orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null }

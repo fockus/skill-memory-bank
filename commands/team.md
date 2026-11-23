@@ -182,7 +182,7 @@ Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"
 "mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the judge's
 last blocking items). The track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
 commit's rules gate, read-only) → `review_rounds` cross-model rounds (0 for `review: none`; later rounds see only the fix
-diff) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
+diff; a `large` track gets one more on its last fix diff, blocker/major findings → one fix) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
 judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
