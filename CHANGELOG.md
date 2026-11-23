@@ -4,6 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- MB Team orchestrator guard also denies Bash writes into the project tree outside the bank (`>`/`>>`, `tee`, `sed`/`perl -i`, `cp`/`mv`/`install`/`ln`, `python -c`/here-doc `open(..., 'w')`, `git apply`, `patch`), with the same "delegate it as a track" message; bank, /tmp, ~/.hermes and read-only commands pass (`hooks/mb_team_guard_shell.py`, heuristic, fails open).
 - `mb-team-track` Workflow: a `large` track gets one more Astra review round on the fix diff left after its last round (blocker/major findings go to one fix, then the judge); the judge of a track with `review_rounds` 0 no longer asks for review evidence.
 - MB Team gate fixes: the rules gate prints lines naming another unfinished track's file or a changed file outside the commit as a `not this commit` note instead of refusing; `verdict --decision --paths` adds the judge's commit paths to the verdict digest, so `track set --add-files` with exactly those paths no longer forces a fresh judge.
 - MB Team guards: `team commit` refuses a track without a judge `team verdict` bound to the diff it reviewed (`verdict --begin` then `--decision`; no verdict, not GO, or any edit, mode or symlink change after the judge start), and the `mb-team-track` Workflow returns `STALE_SCRIPT` without spawning agents when its `SCRIPT_SHA` differs from `workflow-args`' `script_sha` (`scripts/mb_team_script_sha.py --refresh`).

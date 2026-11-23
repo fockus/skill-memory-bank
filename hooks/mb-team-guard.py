@@ -6,6 +6,8 @@ helper of commands/team.md), or always with MB_ORCHESTRATOR=1. For such a sessio
 (a payload with `agent_id` is a subagent and passes):
   - Edit/Write/NotebookEdit of a file inside the project tree but outside the bank is denied:
     the orchestrator delegates code as a track (`team track add <id> --followup …` after close).
+  - A Bash command that writes there (redirection, tee, sed/perl -i, cp/mv/install/ln, python open(...,'w'),
+    here-doc, git apply, patch; heuristic, see mb_team_guard_shell.py) is denied the same way.
   - `git commit` is denied once per distinct command with the board (`mb-coord.sh active`) and a
     pointer to `team commit`; the same command again passes (bank or docs commits stay possible).
   - Stop blocks once per change when orchestrator-console.md is older than the newest team.json or
@@ -25,6 +27,8 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+
+from mb_team_guard_shell import inside, tree_write
 
 SKILL = Path(__file__).resolve().parent.parent
 TEAM_CMD = re.compile(
@@ -129,8 +133,13 @@ def once(sid: str, key: str) -> bool:
     return True
 
 
-def inside(path: str, root: str) -> bool:
-    return path == root or path.startswith(root.rstrip("/") + "/")
+def delegate(subject: str, st: dict) -> str:
+    return (
+        f"MB Team orchestrator: you do not edit code yourself ({subject}) — delegate this as a track "
+        f"(`team track add <id> --followup --task … --dod … --files …` reopens a closed team; run it through "
+        f"the mb-team-track Workflow). Bank files stay editable. Off only on the user's explicit request: "
+        f"team_guard=off in {st['bank']}/.mb-config or MB_TEAM_GUARD=off."
+    )
 
 
 def on_edit(payload: dict, st: dict) -> None:
@@ -140,22 +149,22 @@ def on_edit(payload: dict, st: dict) -> None:
         return
     full = os.path.realpath(os.path.join(str(payload.get("cwd") or ""), target))
     if inside(full, st["tree"]) and not inside(full, st["bank"]):
-        deny(
-            f"MB Team orchestrator: you do not edit code yourself ({target}) — delegate this as a track "
-            f"(`team track add <id> --followup --task … --dod … --files …` reopens a closed team; run it through "
-            f"the mb-team-track Workflow). Bank files stay editable. Off only on the user's explicit request: "
-            f"team_guard=off in {st['bank']}/.mb-config or MB_TEAM_GUARD=off."
-        )
+        deny(delegate(target, st))
 
 
 def on_bash(payload: dict, sid: str) -> None:
     cmd = str((payload.get("tool_input") or {}).get("command") or "")
     if TEAM_CMD.search(cmd) and sid:
         register(sid, str(payload.get("cwd") or os.getcwd()))
-    if not GIT_COMMIT.search(cmd):
-        return
     st = orchestrator(payload)
-    if not st or not once(sid or "env", "commit:" + hashlib.sha1(cmd.encode()).hexdigest()[:12]):
+    if not st:
+        return
+    if hit := tree_write(cmd, str(payload.get("cwd") or os.getcwd()), st["tree"], st["bank"]):
+        deny(delegate(f"shell write to {hit}", st))
+        return
+    if not GIT_COMMIT.search(cmd) or not once(
+        sid or "env", "commit:" + hashlib.sha1(cmd.encode()).hexdigest()[:12]
+    ):
         return
     board = subprocess.run(
         ["bash", str(SKILL / "scripts" / "mb-coord.sh"), "active", "--mb", st["bank"]],
