@@ -134,6 +134,8 @@ def test_REQ_007__failed_commit_leaves_the_index_as_it_was(team: Team) -> None:
     hook = team.proj / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     hook.chmod(0o755)
+    team.ok("verdict", "--tracks", "A", "--begin")  # a GO verdict, so the commit reaches the failing hook
+    team.ok("verdict", "--tracks", "A", "--decision", "GO")
     before = team.git("diff", "--cached", "--name-only").stdout
     r = team.run("commit", "--tracks", "A", "-m", "feat: a", "--yes")
     assert r.returncode == 1, r.stderr

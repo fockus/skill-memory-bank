@@ -12,10 +12,11 @@ Every command takes --mb <bank> and --topic T.
 
 collect: mb_team_collect.py (progress entries, goal criteria, questions, cross-track duplicates).
 commit: changed (vs HEAD) and untracked files owned by the selected finished tracks only, through
-mb_vcs.sh; refuses unfinished tracks, open BLOCKED/HANDOVER for them and files co-owned by an
+mb_vcs.sh; refuses unfinished tracks, tracks without a GO verdict bound to their current diff
+(mb_team_verdict.py), open BLOCKED/HANDOVER for them and files co-owned by an
 unfinished unselected track; runs the rules gate (mb_team_gate.py: team.rules_gate + mb-rules-check.sh),
 a failing track goes back to `fixing`; asks y/N (no TTY and no --yes: does nothing); posts COMMIT. No push.
-commit-check: the same refusals and rules gate, read-only and for unfinished tracks too (the Workflow verifier
+commit-check: the same refusals (but the verdict) and rules gate, read-only and for unfinished tracks too (the Workflow verifier
 and judge run it, so a GO is never refused at commit); exit 1 when `commit` would refuse.
 checkpoint: mb-team-checkpoint.sh into team.checkpoint.dir (bank-relative, default backups/team),
 then team.checkpoint.extra in the tree. review-gate: mb-team-review.sh gate, recorded in reviews[].
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mb_team_collect as collect  # noqa: E402
 import mb_team_gate as gate  # noqa: E402
 import mb_team_state as st  # noqa: E402
+import mb_team_verdict as verdict  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 
@@ -67,8 +69,9 @@ def commit_plan(team: dict, board: dict, ids: list[str], finished: bool = True) 
     for kind in ("blocked", "handover"):
         problems += [f"open {kind.upper()} for {e['track']}: {e['title']}" for e in board.get(f"open_{kind}", [])
                      if e.get("track") in ids]
-    changed = [p for p in st.vcs(team, "changed", "HEAD").split("\0") if p]
-    changed += [p for p in st.vcs(team, "untracked").split("\0") if p and p not in changed]
+    changed = st.changed(team)
+    if finished:  # the judge runs commit-check before its verdict exists
+        problems += verdict.problems(team, ids, changed)
     owned = [p for p in changed if any(st.owns(by_id[i], p) for i in ids)]
     waiting = _planned_dependents(team, ids)
     for p in owned:
@@ -134,6 +137,12 @@ def cmd_commit(args) -> int:
         gate.send_back(bank, topic, list(failures))
     if text:
         raise TeamError("commit refused by the rules gate" + ("; back to fixing:\n" if failures else ":\n") + text, 1)
+    # Re-checked after the prompt and the gate: a track file saved meanwhile was never judged.
+    # ponytail: a save in the ms between this check and `git commit --only` still slips through; closing
+    # it needs a commit from a private index (mb_vcs.sh) built from the digested blobs.
+    late = verdict.problems(st.load(bank, topic), ids, st.changed(team))
+    if late:
+        raise TeamError("commit refused:\n  " + "\n  ".join(late), 1)
     snapshot = None
     with contextlib.suppress(TeamError):  # no index snapshot: commit without rollback
         snapshot = st.vcs(team, "index-save", "--", *owned)

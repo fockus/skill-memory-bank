@@ -188,7 +188,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 
 | Script | Purpose |
 |--------|---------|
-| `mb-team.sh` | `/mb team` dispatcher: `init`, `track add\|set`, `plan`, `prompt`, `next`, `status`, `collect`, `checkpoint`, `commit`, `known-red`, `close`, `review start\|gate\|external\|ingest`. Stateless `next` plus the single writer of `reports/<topic>/team.json`; refuses a cwd inside a bank; no push path |
+| `mb-team.sh` | `/mb team` dispatcher: `init`, `track add\|set`, `plan`, `prompt`, `next`, `status`, `collect`, `checkpoint`, `commit`, `verdict`, `known-red`, `close`, `review start\|gate\|external\|ingest`. Stateless `next` plus the single writer of `reports/<topic>/team.json`; refuses a cwd inside a bank; no push path |
 | `mb-console.sh` | `line <track> <status> <note>` rewrites the track's line in `orchestrator-console.md` under the built-in `console` lock (called by `track set`); `check` exits 1 above 40 lines (`MB_CONSOLE_MAX_LINES`) with a move-history-to-progress.md hint |
 | `mb-team-review.sh` | Team review cycles: `start` (cycle brief), `gate` (exit 0 clean / 1 fixes by owner track / 2 broken input / 3 review off), `external` (outside-reviewer prompt), `ingest` (validate `findings.json` + `prior-closure.json`) |
 | `mb-team-checkpoint.sh` | Checkpoint `create` (binary-safe diff from the baseline, untracked tarball under a size cap, manifest, sha256) and `verify`; restore commands are printed, never run |
@@ -302,7 +302,9 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_contract.py` | Executable stage contracts: `run` (spec/rules/dod items with Eval anchors, `manual:`), `freeze` (red dry run + lock, `--amend`) |
 | `mb_spec_coverage.py` | Per-REQ coverage of a spec: REQ text, covering tasks, naming tests; `task-only`/`uncovered` gaps exit 1 |
 | `mb_team_status.py` | `next` (pure `decide()` over gathered facts) and `status` (team, board, reports, locks, goal, last review) |
-| `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
+| `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`; needs a matching verdict), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
+| `mb_team_verdict.py` | `verdict --tracks A --begin\|--decision D` behind `mb-team.sh`: stores the judge's decision with the digest (git mode, content, symlink target; `.memory-bank/**` excluded) of the diff it reviewed, which `commit` checks |
+| `mb_team_script_sha.py` | digest of `workflows/mb-team-track.js` with its `SCRIPT_SHA` value blanked (`workflow-args` emits it as `script_sha`); `--refresh` rewrites the constant after an edit |
 | `mb_team_config.py` | Reads `team:` from the resolved pipeline: `show`, `resource <name>` (resource JSON; exit 2 invalid, 3 unknown; `console` is built in), `external-review` (cross-model reviewer model, effort, rounds, command) |
 | `mb_team_pipeline.py` | Layered track pipeline resolver with per-field provenance (`resolve`) and prompt-phrase mapping (`parse-prompt`) |
 | `mb_team_vocab.py` | Closed prompt vocabulary for `parse-prompt`: explicit phrases map, anything else becomes a question |

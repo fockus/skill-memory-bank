@@ -14,19 +14,19 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 356 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 359 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
 - L149–L162 · 3. Plan and confirm — `plan`
-- L163–L211 · 4. The loop — `next`
-- L212–L244 · 5. Track returns — `track set`
-- L245–L259 · 6. Resources — `mb-lock.sh`
-- L260–L290 · 7. Collect, checkpoint, commit, known red, close
-- L291–L305 · 8. Team review cycles — `review`
-- L306–L321 · 9. Hosts
-- L322–L334 · 10. Safety
-- L335–L356 · Reference
+- L163–L213 · 4. The loop — `next`
+- L214–L246 · 5. Track returns — `track set`
+- L247–L261 · 6. Resources — `mb-lock.sh`
+- L262–L292 · 7. Collect, checkpoint, commit, known red, close
+- L293–L307 · 8. Team review cycles — `review`
+- L308–L323 · 9. Hosts
+- L324–L336 · 10. Safety
+- L337–L359 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -186,7 +186,9 @@ diff) → fix (it triages the findings itself, kept/rejected in the report) → 
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
 judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
-reviews, unreviewed_fix}` — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. If
+reviews, unreviewed_fix}` — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
+refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
+`script_sha` in the args returns `STALE_SCRIPT` and spawns nothing: relaunch the current workflow. If
 Workflow refuses the path, Read the script once first. You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later
 fix is a `--followup` track. Other hosts run the same stages by hand.
 
@@ -347,7 +349,8 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `checkpoint [label]` | `--verify <id>` |
 | `review start\|gate\|external\|ingest` | `--cycle N`, `--lenses`, `--range`, `--name`, `--rev`, `--pipeline` |
 | `collect` | `--dry-run`, `--json` |
-| `commit` | `--tracks A,B`, `-m MSG`, `--yes` |
+| `commit` | `--tracks A,B`, `-m MSG`, `--yes` — needs a GO or GO_WITH_BACKLOG `verdict` matching the diff after the prompt and gate |
+| `verdict` | `--tracks A`, `--begin` (judge start: digest it reviews) then `--decision GO\|GO_WITH_BACKLOG\|NO_GO` (GO only on that digest) — run by the judge; `track set` never writes it |
 | `commit-check` | `--tracks A,B` — the refusals and rules gate of `commit`, read-only, unfinished tracks too |
 | `known-red add\|list` | `<test-id> --reason R` |
 | `close` | `--pause` |

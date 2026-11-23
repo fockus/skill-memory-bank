@@ -109,6 +109,8 @@ def test_console_check_enforces_the_line_cap(tmp_path):
 def _finish(tmp_path, bank, tid):
     for s in ("dispatched", "returned", "done"):
         _ok(_team(tmp_path, bank, "--topic", "demo", "track", "set", tid, "--status", s))
+    for step in (["--begin"], ["--decision", "GO"]):  # commit needs a judge verdict
+        _ok(_team(tmp_path, bank, "--topic", "demo", "verdict", "--tracks", tid, *step))
 
 
 def test_track_set_same_status_books_without_a_transition(tmp_path):

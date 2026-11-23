@@ -224,3 +224,9 @@ def vcs(team: dict, *args: str, stdin: str | None = None) -> str:
     if r.returncode != 0:
         raise TeamError(f"mb_vcs.sh {args[0]}: {r.stderr.strip()}", 1)
     return r.stdout
+
+
+def changed(team: dict) -> list[str]:
+    """Paths changed vs HEAD plus untracked ones (deleted files included), relative to the tree."""
+    out = [p for p in vcs(team, "changed", "HEAD").split("\0") if p]
+    return out + [p for p in vcs(team, "untracked").split("\0") if p and p not in out]

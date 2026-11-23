@@ -10,7 +10,7 @@ the review settings (team.external_review), and per track — from its resolved 
 preset) — the executor, verifier, fix, judge and review-wrapper roles (agent, model, effort) and
 `review_rounds`: 0 when the pipeline says `review: none`, else `review_rounds` (unset = all)
 capped by team.external_review.max_rounds. A workflow script cannot read files, so everything it
-needs is resolved here.
+needs is resolved here; `script_sha` is the digest of this skill's workflow script.
 Exit: 0 ok · 2 bad input.
 """
 
@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mb_team_script_sha as script_sha  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_work_models as models_mod  # noqa: E402
 from mb_team_config import external_review  # noqa: E402
@@ -118,6 +119,8 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         "gate": f"{team_cmd} commit-check --tracks",
         "brief": os.path.join(bank, team["brief"]),
         "max_parallel": team.get("max_parallel") or cfg["max_parallel"],
+        # The script refuses to run when this differs from its own SCRIPT_SHA (a stale cached copy).
+        "script_sha": script_sha.digest(script_sha.SCRIPT.read_text(encoding="utf-8")),
         "review": {**rv, "template": str(SKILL / "workflows" / "mb-team-track.review.md")},
         "tracks": tracks,
     }

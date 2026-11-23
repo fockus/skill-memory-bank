@@ -13,6 +13,8 @@ export const meta = {
 
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
+// sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
+const SCRIPT_SHA = 'bf378153049e7ec7742b925635667a6e63c12b61c422c9aa703599c277ba08f1'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -116,12 +118,13 @@ Do not re-review the rest of the track: it was judged before. A new problem coun
 The fix ${ctx.unreviewed} landed after the last allowed review round, so it is unreviewed: review that hunk yourself with the same severity scale.` : ''}`
   return agent(`${RULES}
 
-You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, '', 'judge started')}
+You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, '', 'judge started')}
 ${scope}
 Verify yourself: run the track's tests and named contracts and the linter on changed files, then ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking — the commit would refuse this track.
 Give the exact commit path list for this track (no caches, nothing owned by other tracks); a needed file outside the track's globs stays in the list and goes to orchestrator_checks as "widen: track set ${t.id} --add-files <paths>". List in orchestrator_checks every check only the orchestrator may run before the commit (for example a read-only look at live user state the tracks may not touch); empty when none.
-Then run: ${book(t, 'done', 'judge <decision>: <one line>')}
+Then record your decision, which binds it to the current diff (\`team commit\` refuses without it), and book it:
+   ${A.team} verdict --tracks ${t.id} --decision <GO|GO_WITH_BACKLOG|NO_GO> && ${book(t, 'done', 'judge <decision>: <one line>')}
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`judge:${t.id}`, 'Judge', t.judge, JUDGE))
 }
@@ -182,6 +185,12 @@ async function runTrack(t) {
   log(`${t.id}: judge ${j.decision}`)
   return { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
     orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null }
+}
+
+// A stale cached script (Workflow runs the copy from session start) spawns nothing.
+if (A.script_sha !== SCRIPT_SHA) {
+  const why = `args.script_sha ${A.script_sha || '<none>'} != script ${SCRIPT_SHA}: relaunch the current workflow`
+  return A.tracks.map((t) => ({ id: t.id, decision: 'STALE_SCRIPT', blocking: [why] }))
 }
 
 // At most team.max_parallel tracks at once; results keep the order of args.tracks.

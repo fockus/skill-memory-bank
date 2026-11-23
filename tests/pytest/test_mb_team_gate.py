@@ -67,23 +67,15 @@ def _finished_track(tmp_path: Path, gate: str | None, body: str) -> tuple[Path, 
 
 
 def _commit(bank: Path, tree: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPTS / "mb_team_ops.py"),
-            "commit",
-            "--tracks",
-            "A",
-            "-m",
-            "feat: a",
-            "--yes",
-            "--mb",
-            str(bank),
-        ],
-        capture_output=True,
-        text=True,
-        cwd=tree,
-    )
+    return _commit_ids(bank, tree, "A")
+
+
+def _go(bank: Path, ids: str) -> None:
+    """The judge's GO verdict on the current diff: `team commit` refuses a track without one."""
+    for step in (["--begin"], ["--decision", "GO"]):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "mb_team_verdict.py"), "verdict", "--tracks", ids,
+                            *step, "--mb", str(bank)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
 
 
 def test_failing_rules_gate_returns_the_track_to_fixing_and_commits_nothing(tmp_path):
@@ -163,6 +155,7 @@ def _two_tracks(tmp_path: Path, gate: str | None, setup=None) -> tuple[Path, Pat
 
 
 def _commit_ids(bank: Path, tree: Path, ids: str) -> subprocess.CompletedProcess:
+    _go(bank, ids)
     return subprocess.run([sys.executable, str(SCRIPTS / "mb_team_ops.py"), "commit", "--tracks", ids, "-m", "x",
                            "--yes", "--mb", str(bank)], capture_output=True, text=True, cwd=tree)
 
@@ -237,6 +230,7 @@ def test_generated_files_are_not_checked_for_size(tmp_path):
 
 def test_a_preview_without_yes_changes_nothing_even_when_the_gate_fails(tmp_path):
     bank, tree = _two_tracks(tmp_path, "echo 'a/new.txt:1: lint'; exit 1")
+    _go(bank, "A")
     r = subprocess.run([sys.executable, str(SCRIPTS / "mb_team_ops.py"), "commit", "--tracks", "A", "-m", "x",
                         "--mb", str(bank)], capture_output=True, text=True, cwd=tree, stdin=subprocess.DEVNULL)
     assert r.returncode == 1 and "nothing was staged" in r.stderr
@@ -281,6 +275,7 @@ def test_realpath_gate_output_names_the_track_when_the_tree_is_a_symlink(tmp_pat
     t = _team(bank)
     t["tree"] = str(tree)[len("/private"):]
     (bank / "reports" / "demo" / "team.json").write_text(json.dumps(t), encoding="utf-8")
+    _go(bank, "A,B")
     r = subprocess.run([sys.executable, str(SCRIPTS / "mb_team_ops.py"), "commit", "--tracks", "A,B", "-m", "x",
                         "--yes", "--mb", str(bank)], capture_output=True, text=True, cwd=tree,
                        env={**os.environ, "PYTHONHASHSEED": seed})

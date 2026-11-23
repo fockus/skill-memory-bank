@@ -7,10 +7,13 @@ import copy
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / "workflows" / "mb-team-track.js"
+sys.path.insert(0, str(ROOT / "scripts"))
+from mb_team_script_sha import digest  # noqa: E402
 
 # Fake runtime. Scenario flags: strict (every review requests changes), verifyFail, rejectAll (fix keeps nothing),
 # fixBlocked / fixSilent (fix returns BLOCKED / nothing), approvedMinor (round 1 approves with a minor finding).
@@ -79,6 +82,7 @@ _ARGS = {
     "tree": "/t",
     "skill": "/s",
     "max_parallel": 6,
+    "script_sha": digest(WORKFLOW.read_text(encoding="utf-8")),
     "team": "bash /s/scripts/mb-team.sh --mb /b --topic demo",
     "gate": "bash /s/scripts/mb-team.sh --mb /b --topic demo commit-check --tracks",
     "review": {

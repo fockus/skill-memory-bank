@@ -201,18 +201,11 @@ def test_commit_gate_runs_the_track_contract(tmp_path):
         assert _cli(bank, "track", "set", "A", "--status", s).returncode == 0
     (tree / "a").mkdir()
     (tree / "a" / "other.txt").write_text("x\n", encoding="utf-8")
-    commit = [
-        sys.executable,
-        str(SCRIPTS / "mb_team_ops.py"),
-        "commit",
-        "--tracks",
-        "A",
-        "-m",
-        "a",
-        "--yes",
-        "--mb",
-        str(bank),
-    ]
+    commit = [sys.executable, str(SCRIPTS / "mb_team_ops.py"), "commit", "--tracks", "A", "-m", "a", "--yes",
+              "--mb", str(bank)]
+    verdict = [sys.executable, str(SCRIPTS / "mb_team_verdict.py"), "verdict", "--tracks", "A", "--mb", str(bank)]
+    assert all(subprocess.run([*verdict, *s], capture_output=True).returncode == 0  # commit needs it
+               for s in (["--begin"], ["--decision", "GO"]))
     r = subprocess.run(commit, capture_output=True, text=True, cwd=tree)
     assert r.returncode == 1 and "contract" in r.stderr and "a file exists" in r.stderr
     assert _team(bank)["tracks"][0]["status"] == "fixing"
@@ -275,6 +268,9 @@ def test_commit_gate_fails_when_the_lock_is_gone(tmp_path):
     Path(f"{contract}.lock.json").unlink()
     commit = [sys.executable, str(SCRIPTS / "mb_team_ops.py"), "commit", "--tracks", "A", "-m", "a", "--yes",
               "--mb", str(bank)]
+    verdict = [sys.executable, str(SCRIPTS / "mb_team_verdict.py"), "verdict", "--tracks", "A", "--mb", str(bank)]
+    assert all(subprocess.run([*verdict, *s], capture_output=True).returncode == 0  # commit needs it
+               for s in (["--begin"], ["--decision", "GO"]))
     r = subprocess.run(commit, capture_output=True, text=True, cwd=tree)
     assert r.returncode == 1 and "not frozen" in r.stderr
 

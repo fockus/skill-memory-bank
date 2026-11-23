@@ -4,6 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- MB Team guards: `team commit` refuses a track without a judge `team verdict` bound to the diff it reviewed (`verdict --begin` then `--decision`; no verdict, not GO, or any edit, mode or symlink change after the judge start), and the `mb-team-track` Workflow returns `STALE_SCRIPT` without spawning agents when its `SCRIPT_SHA` differs from `workflow-args`' `script_sha` (`scripts/mb_team_script_sha.py --refresh`).
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
 
 ## [5.4.2] — 2026-11-22
