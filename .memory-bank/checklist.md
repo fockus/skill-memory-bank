@@ -46,4 +46,3 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 - ✅ Stage 2 — Preserve graph file identity
 - ⬜ Stage 3 — Native child context and bounded lifecycle wiring
 - ⬜ Stage 4 — Native proof, review and documentation
-
