@@ -15,6 +15,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - MB Team gate fixes: the rules gate prints lines naming another unfinished track's file or a changed file outside the commit as a `not this commit` note instead of refusing; `verdict --decision --paths` adds the judge's commit paths to the verdict digest, so `track set --add-files` with exactly those paths no longer forces a fresh judge.
 - MB Team guards: `team commit` refuses a track without a judge `team verdict` bound to the diff it reviewed (`verdict --begin` then `--decision`; no verdict, not GO, or any edit, mode or symlink change after the judge start), and the `mb-team-track` Workflow returns `STALE_SCRIPT` without spawning agents when its `SCRIPT_SHA` differs from `workflow-args`' `script_sha` (`scripts/mb_team_script_sha.py --refresh`).
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
+- Before tagging v5.5.0: update the Homebrew formula `sha256` to the published sdist.
+
+
+## [5.5.0] — 2026-12-02
+
+- This release also ships the team/coord work listed under Unreleased above (economic track pipeline by size preset, host-neutral orchestrator guard core with its rules injection and shell-write heuristic, Astra round on large tracks, live coordination board with its monthly archive).
+- External-harness coordination on the agents board: `mb-agents.sh register|status|heartbeat|update|peek` drives the Hermes agents-board plugin's bank (`$HERMES_HOME/.memory-bank/agents/`) from Claude Code, Pi, Codex or any harness with no Hermes runtime. External agents register as `kind=session` with `platform=<harness>`, so the plugin's kind guard, scrubbing and no-resurrection semantics stay authoritative; the script imports the plugin's own `registry`/`peek`/`frame` modules, and a missing plugin is exit 3, never a second implementation.
+- `mb-inbox.sh send|read` and `mb-peek.sh` are thin wrappers over the same plugin modules (`inbox`, `peek`, `frame`); `mb_agents_lib.py` resolves and loads the plugin once for both, and `references/scripts.md` documents all three.
+- `references/coordination.md` gains the external-client contract: board schema and statuses, kind semantics and the guard, the 24 h render rule, the leading-newline inbox record format with at-least-once delivery and the reserved `san-` prefix, peek resolution order, the untrusted-data discipline, the plugin runtime dependency, and the registration/heartbeat cadence.
 
 ## [5.4.2] — 2026-11-22
 
