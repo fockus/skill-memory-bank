@@ -177,6 +177,7 @@ A second surface, for sessions that do **not** share a working tree: Claude Code
 | `<hermes_home>/.memory-bank/AGENTS-BOARD.md` | The plugin's rendered table — generated, never hand-edited |
 | `<hermes_home>/.memory-bank/agents/inbox/<key>.md` | One append-only inbox file per recipient |
 | `<hermes_home>/.memory-bank/agents/inbox/<key>.pos` | The reader's byte offset (delivery bookkeeping) |
+| `<hermes_home>/.memory-bank/agents/events.jsonl` | Append-only stale transitions from both Hermes and external writers; Hermes claims pending events on its next write |
 | `<hermes_home>/.memory-bank/agents/.board.lock`, `agents/inbox/.inbox.lock` | `fcntl` locks — every write is read-modify-write under one |
 
 ### Board entry — schema and statuses
@@ -197,7 +198,7 @@ An entry is a JSON object keyed by `agent_id`. The fields an external client rea
 
 `parent_id`, `parent_session_id`, `parent_subagent_id`, `session_id`, `subagent_id`, `profile`, `duration_ms`, `step_path` are Hermes-owned lifecycle fields; an external client leaves them alone (`session_id` is filled by the board itself).
 
-**Status rules.** A `running` entry untouched for **6 h** reads as `stale` (readers compute it; the next write persists it). `stale` means quiet, not finished: a heartbeat revives it to `running`. `completed`/`failed`/`interrupted`/`error` are terminal — a liveness touch never revives one; `register` the same id again to reopen it (which keeps `created_at` and starts a new run).
+**Status rules.** A `running` entry untouched for **6 h** reads as `stale` (readers compute it; the next write persists it). `stale` means quiet, not finished: a heartbeat revives it to `running`. `completed`/`failed`/`interrupted`/`error` are terminal — a liveness touch never revives one; use `register --reopen` with the same id to reopen it (which keeps `created_at` and starts a new run).
 
 ### Kinds and the kind guard
 
@@ -211,11 +212,13 @@ The plugin's guard is authoritative and symmetric: an id already owned by a suba
 
 ### Inbox — record format, delivery, reserved prefix
 
-One record is `\n<iso-ts> <from> -> <text>\n`. The **leading newline is the protocol**: each message is one `os.write` on an `O_APPEND` descriptor, so a writer killed mid-record leaves a torn segment, and the next record's leading newline bounds it — the reader skips the fragment instead of fusing two messages. Text is scrubbed and clipped to 500 chars, the sender to 96 chars and one token.
+The plugin writes bounded UTF-8 records with a completeness check. It still reads completed legacy lines, but all writers must be upgraded together: the old format cannot prove whether a legacy line completed by another old writer was torn. Writers finish partial writes under the inbox lock. The reader skips and counts incomplete or malformed records rather than delivering them. CLI output remains `<iso-ts> <from> -> <text>`; clients should not write the storage format directly. Text is scrubbed and clipped to 500 characters.
 
 The inbox key is the recipient's **session id**; an agent id is resolved through `board.json` when the board knows it and used verbatim otherwise (a message to an unknown id is still delivered). `san-` is **reserved**: an id that had to be sanitized for the filesystem becomes `san-<name>-<digest>`, so two different ids never share an inbox and a crafted raw id cannot name a sanitized one's file. Both `mb-inbox.sh` and the Hermes tool refuse a raw `san-` id, but differently: the CLI exits 2, while the Hermes tool returns the JSON `{"error":"reserved_prefix"}` (a tool result has no exit code).
 
-**Delivery is at-least-once.** Hermes `pre_llm_call` scans the inbox and remembers the byte span; `post_llm_call` commits the position once the turn really finished. A crashed or vetoed turn redelivers on the next turn — duplicates are possible, loss is not. `mb-inbox.sh read <id>` is an explicit read that does **not** move the position; add `--clear-read` once the messages are processed. A quiet reader costs one `stat` plus the position file.
+**Delivery is at-least-once.** Hermes stages the unread span by stable turn ID. It advances the inbox only after a successful provider response to a request that carried that exact inbox block. A preflight failure, veto or crash before confirmation leaves the batch unread.
+
+For external clients, run `mb-inbox.sh read <id>` without flags, process that batch and then run `mb-inbox.sh confirm <token>` with the token printed to stderr as `position-token: <token>`. Confirm advances only the batch already read; messages appended in between remain unread. `--clear-read` consumes immediately in the same command after flushing the printed batch. It is not an acknowledgement for a previous read.
 
 ### Peek — resolution order
 
@@ -226,7 +229,15 @@ The inbox key is the recipient's **session id**; an agent id is resolved through
 3. for `kind=session`, the last user/assistant messages from `<hermes_home>/state.db` (tool-output blobs are never returned);
 4. otherwise an honest `peek_unresolved` error — never an empty answer that looks like "nothing there".
 
-The output is always framed: a constant "untrusted data" notice, a header naming the source, and every content line prefixed with `> ` so it cannot close the frame.
+Paths recorded by the board or a delegation manifest are hints, not authority. Peek admits transcript hints only under `$HERMES_HOME/transcripts/` or `$HERMES_HOME/cache/delegation/live/`; delegation logs and step manifests must be under the latter. The database is the fixed `$HERMES_HOME/state.db`. Symlinks and non-regular files are rejected; reads and output are bounded and text is scrubbed before framing.
+
+The output includes an "untrusted data" notice, a header naming the source, and every content line prefixed with `> ` so it cannot close the frame.
+
+### Hermes tool access and notifications
+
+Hermes can list new plugin toolsets automatically. The plugin checks the calling surface on every tool dispatch: `settings.tools.enabled_platforms` defaults to `[local, tui]` (`local` includes the classic CLI). `agents_msg` with no destination defaults to the caller's own inbox. The model-facing `agents_peek` defaults to the caller's own stored session transcript, without following board path hints. Cross-session inbox reads and peek require `settings.tools.allow_cross_inbox: true` (default: false). A send to a live delegate running under another profile returns `cross_profile_recipient`; a recognized delegate with no verifiable live route is refused. The standalone inbox CLI uses only the profile or bank selected by its caller and does not route between profiles.
+
+Notifications are disabled by default. To enable them, the operator must set both `settings.notify.enabled: true` and a valid `settings.notify.chat_id` for the intended Telegram recipient. Missing or invalid settings never send, including from the notification test CLI. Hermes claims each stale event under the board lock before notifying; a process crash after a claim or a Telegram failure is not retried.
 
 ### Untrusted data discipline
 
@@ -242,23 +253,25 @@ The output is always framed: a constant "untrusted data" notice, a header naming
 
 `scripts/mb-agents.sh`, `scripts/mb-inbox.sh` and `scripts/mb-peek.sh` import the plugin's own modules (`registry.Board`, `inbox`, `peek`, `frame`, `scrub`) through `scripts/mb_agents_lib.py` — one synthetic package over the installed plugin directory. They **do not reimplement** the board, the inbox or the framing: a second implementation would drift, and two banks are worse than none.
 
+Plugin source: [`fockus/hermes-workbench`](https://github.com/fockus/hermes-workbench). Use the reviewed agents-board snapshot that supports `confirm <token>` and `register --reopen`. The repaired plugin is not yet published there; pin its full workbench commit SHA after publication and use that same pin in CI. Do not select an unpinned branch head for verification.
+
 Plugin resolution: `$AGENTS_BOARD_PLUGIN_DIR`, `$HERMES_HOME/plugins/agents-board`, `~/.hermes/plugins/agents-board`, the deployed live plugin directory. A missing or incomplete plugin is a clear message and **exit 3** — never a fallback. The scripts run without the Hermes runtime (no gateway, no hooks), which is exactly how an external harness uses them.
 
 ### Registration and heartbeat cadence
 
 - **Register once** when you start working on the shared bank: `mb-agents.sh register <id> --platform <harness> --project <p> --task "<what you are doing>" [--transcript <file>]`.
 - **Heartbeat every 10–15 minutes** while working (and after a long tool call): `mb-agents.sh heartbeat <id>`. The stale window is 6 h, so even one heartbeat per turn is plenty; without any, your row silently becomes `stale`.
-- **Update the task** when the focus changes materially, and **finish** when done: `mb-agents.sh update <id> --status completed --summary "<result>"`. A finished entry is terminal — do not heartbeat it; register again to reopen.
-- **Read before claiming shared work** (`status --all`), and **read your inbox** at least once per turn; `--clear-read` only after you acted on the messages.
+- **Update the task** when the focus changes materially, and **finish** when done: `mb-agents.sh update <id> --status completed --summary "<result>"`. A finished entry is terminal — do not heartbeat it; use `register --reopen` to reopen.
+- **Read before claiming shared work** (`status --all`), and **read your inbox** at least once per turn. Confirm the printed position token only after processing the batch.
 - Keep ids stable for the life of a session: a new id per turn fragments the board and loses `created_at`.
 
 ### Commands
 
 | Command | Use |
 |---------|-----|
-| `mb-agents.sh register <id> --platform <p> [--project <pr>] --task <t> [--role <r>] [--transcript <path>]` | Create or reopen the entry (session kind, platform = harness) |
+| `mb-agents.sh register <id> --platform <p> [--project <pr>] --task <t> [--role <r>] [--transcript <path>] [--reopen]` | Create an entry or explicitly reopen a terminal one (session kind, platform = harness) |
 | `mb-agents.sh status [--all] [--status <s>] [--platform <p>] [--project <pr>] [--limit N]` | Active rows by default; `--all`/`--status` widen to history |
 | `mb-agents.sh heartbeat <id>` | Liveness touch; revives `stale`, never resurrects a finished entry |
 | `mb-agents.sh update <id> --task <t>` / `--status <completed\|failed\|interrupted\|error> [--summary <s>]` | Change focus or finish; finished entries are refused |
-| `mb-inbox.sh send <id> <text>` / `read <id> [--clear-read]` | The plugin's own inbox CLI, same record format |
+| `mb-inbox.sh send <id> <text>` / `read <id> [--clear-read]` / `confirm <token>` | Send a message, read a batch, or acknowledge the position from a previous read |
 | `mb-peek.sh <id> [--lines N]` | Framed context tail (thin wrapper over `mb-agents.sh peek`) |

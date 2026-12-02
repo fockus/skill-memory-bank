@@ -17,7 +17,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
 - Before tagging v5.5.0: update the Homebrew formula `sha256` to the published sdist.
 
-
 ## [5.5.0] — 2026-12-02
 
 - This release also ships the team/coord work listed under Unreleased above (economic track pipeline by size preset, host-neutral orchestrator guard core with its rules injection and shell-write heuristic, Astra round on large tracks, live coordination board with its monthly archive).

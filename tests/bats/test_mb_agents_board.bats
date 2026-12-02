@@ -58,18 +58,20 @@ PY
 _seed_subagent() {
   python3 - "$BOARD" "$1" "$2" <<'PY'
 import json
+import os
 import sys
+from datetime import datetime, timezone
 
-board_path, agent_id, child = sys.argv[1], sys.argv[2], sys.argv[3]
+board_path, agent_id, child = sys.argv[1:]
+now = datetime.now(timezone.utc).isoformat()
 entry = {
     "agent_id": agent_id, "kind": "subagent", "parent_id": "", "parent_session_id": "",
     "parent_subagent_id": "", "session_id": child, "subagent_id": agent_id, "role": "",
     "task": "child work", "status": "running", "platform": "hermes", "profile": "", "project": "",
-    "created_at": "2026-12-02T00:00:00+00:00", "updated_at": "2026-12-02T06:00:00+00:00",
+    "created_at": now, "updated_at": now,
     "stopped_at": "", "duration_ms": None, "summary": "", "transcript_path": "", "step_path": "",
 }
 board = {"version": 1, "updated_at": "", "agents": {agent_id: entry}}
-import os
 os.makedirs(os.path.dirname(board_path), exist_ok=True)
 with open(board_path, "w", encoding="utf-8") as stream:
     json.dump(board, stream)
@@ -231,7 +233,7 @@ PY
   [ "$(_field claude-1 status)" = "running" ]
 }
 
-@test "agents update: a repeated register reopens the finished entry, keeping created_at" {
+@test "agents register: reopening a finished entry needs --reopen and keeps created_at" {
   need_plugin
   run bash "$AGENTS" register claude-1 --platform claude-code --task "work"
   [ "$status" -eq 0 ]
@@ -239,6 +241,9 @@ PY
   run bash "$AGENTS" update claude-1 --status completed
   [ "$status" -eq 0 ]
   run bash "$AGENTS" register claude-1 --platform claude-code --task "work again"
+  [ "$status" -eq 2 ]
+  [ "$(_field claude-1 status)" = "completed" ]
+  run bash "$AGENTS" register claude-1 --platform claude-code --task "work again" --reopen
   [ "$status" -eq 0 ]
   [ "$(_field claude-1 status)" = "running" ]
   [ "$(_field claude-1 created_at)" = "$created" ]
@@ -264,6 +269,24 @@ PY
   [ -z "$output" ]
 }
 
+@test "inbox: confirm consumes only the batch read, even after a later send" {
+  need_plugin
+  run bash "$INBOX" send claude-1 "first note"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" read claude-1
+  [ "$status" -eq 0 ]
+  token="$(printf '%s\n' "$output" | awk '/^position-token: / {print $2}')"
+  [ -n "$token" ]
+  run bash "$INBOX" send claude-1 "later note"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" confirm "$token"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" read claude-1
+  [ "$status" -eq 0 ]
+  refute_substring "$output" "first note"
+  assert_substring "$output" "later note"
+}
+
 @test "inbox: the reserved san- prefix is refused" {
   need_plugin
   run bash "$INBOX" send san-x hello
@@ -273,9 +296,10 @@ PY
 
 @test "peek: a registered agent's transcript tail is framed as untrusted data" {
   need_plugin
-  printf 'user: do the thing\nassistant: working on it\n' > "$TMPDIR_T/transcript.log"
+  mkdir -p "$HERMES_HOME/transcripts"
+  printf 'user: do the thing\nassistant: working on it\n' > "$HERMES_HOME/transcripts/agent.log"
   run bash "$AGENTS" register codex-1 --platform codex --task "long task" \
-    --transcript "$TMPDIR_T/transcript.log"
+    --transcript "$HERMES_HOME/transcripts/agent.log"
   [ "$status" -eq 0 ]
   run bash "$PEEK" codex-1
   [ "$status" -eq 0 ]

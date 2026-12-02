@@ -7,8 +7,9 @@
 # `san-` reserved prefix is reimplemented here.
 #
 #   mb-inbox.sh send <agent_id> <text>          append one message (scrubbed, clipped to 500 chars)
-#   mb-inbox.sh read <agent_id> [--clear-read]  print unread messages; --clear-read advances the
-#                                               position, without it the messages stay unread
+#   mb-inbox.sh read <agent_id> [--clear-read]  print unread messages and a position token on stderr;
+#                                               --clear-read consumes the printed batch immediately
+#   mb-inbox.sh confirm <token>                acknowledge just the batch named by the token
 #
 # Root resolution: a leading `--agents-dir <dir>` or `--mb <bank>` pair, then $MB_AGENTS_DIR,
 # then $HERMES_HOME/.memory-bank/agents, then ~/.hermes/.memory-bank/agents.

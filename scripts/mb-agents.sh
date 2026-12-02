@@ -76,27 +76,11 @@ def row(values, widths) -> str:
     return " ".join(cells).rstrip()
 
 
-def find_entry(board, ident: str, limit: int):
-    """The board entry an id names, with its effective status (a quiet running entry reads stale)."""
-    for entry in board.query("all", k=limit):
-        if entry.get("agent_id") == ident:
-            return entry
-    return None
-
-
-def require_session(board, ident: str, limit: int):
-    """The entry heartbeat/update may touch: registered, session-kind and not finished."""
-    entry = find_entry(board, ident, limit)
-    if entry is None:
-        fail("agent %r is not on the board; run `register` first" % ident)
-    kind = str(entry.get("kind") or "")
-    if kind != "session":
-        fail("agent %r is a %s entry, not an external session; refusing to convert it"
-             % (ident, kind or "subagent"))
-    status = str(entry.get("status") or "")
-    if status not in ("running", "stale"):
-        fail("agent %r is already %s; `register` again to reopen it" % (ident, status))
-    return entry
+def external_session(board, ident, **fields):
+    try:
+        return board.external_session(ident, **fields)
+    except ValueError as error:
+        fail(str(error))
 
 
 def valid_id(raw: str) -> str:
@@ -123,16 +107,9 @@ def valid_platform(raw: str) -> str:
 def cmd_register(board, args) -> int:
     ident = valid_id(args.agent_id)
     platform = valid_platform(args.platform)
-    # start_session is the authoritative guard: it refuses a key owned by a subagent entry and
-    # an id that is a subagent's child session, so an external agent can never convert one.
-    first = board.start_session(ident, platform=platform, project=args.project, task=args.task)
-    if not first:
-        fail("agent %r is owned by a subagent entry (or its child session); external agents "
-             "may not convert it" % ident)
-    entry = board.start(ident, kind="session", platform=platform, role=args.role,
-                        transcript_path=args.transcript)
-    if not entry:
-        fail("agent %r could not be registered" % ident)
+    entry = external_session(board, ident, action="register", platform=platform, project=args.project,
+                             task=args.task, role=args.role, transcript_path=args.transcript,
+                             reopen=args.reopen)
     parts = ["session", "platform %s" % one_line(entry.get("platform"), 64)]
     if entry.get("project"):
         parts.append("project %s" % one_line(entry.get("project"), 200))
@@ -158,33 +135,24 @@ def cmd_status(board, args, registry) -> int:
     return 0
 
 
-def cmd_heartbeat(board, args, registry) -> int:
+def cmd_heartbeat(board, args) -> int:
     ident = valid_id(args.agent_id)
-    require_session(board, ident, registry.MAX_ENTRIES)
-    entry = board.touch_session(ident)
-    if not entry:
-        fail("heartbeat for %r was refused by the board" % ident)
+    entry = external_session(board, ident, action="heartbeat")
     print("heartbeat %s (%s)" % (ident, entry.get("status")))
     return 0
 
 
-def cmd_update(board, args, registry) -> int:
+def cmd_update(board, args) -> int:
     ident = valid_id(args.agent_id)
     if args.status is None and args.task is None:
         fail("update needs --status and/or --task")
     if args.summary is not None and args.status is None:
         fail("--summary needs --status")
-    require_session(board, ident, registry.MAX_ENTRIES)
+    entry = external_session(board, ident, action="update", task=args.task or "",
+                             status=args.status or "", summary=args.summary or "")
     if args.task is not None:
-        entry = board.start_session(ident, task=args.task)
-        if not entry:
-            fail("task update for %r was refused by the board" % ident)
         print("updated %s task" % ident)
     if args.status is not None:
-        entry = board.stop(agent_id=ident, status=args.status,
-                           summary=args.summary or "", kind="session")
-        if not entry:
-            fail("status update for %r was refused by the board" % ident)
         print("updated %s -> %s" % (ident, entry.get("status")))
     return 0
 
@@ -215,14 +183,15 @@ def build_parser(registry) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     register = commands.add_parser("register", parents=[root],
-                                   help="create or reopen an external agent's board entry")
+                                   help="register an external agent's board entry")
     register.add_argument("agent_id")
     register.add_argument("--platform", required=True,
                           help="the harness, e.g. claude-code, pi, codex")
     register.add_argument("--project", default="", help="the project the agent works on")
     register.add_argument("--task", required=True, help="what the agent is doing")
     register.add_argument("--role", default="", help="an optional role label")
-    register.add_argument("--transcript", default="", help="a transcript file peek may read")
+    register.add_argument("--transcript", default="", help="a transcript path under the Hermes home")
+    register.add_argument("--reopen", action="store_true", help="explicitly reopen a finished session")
     register.set_defaults(func=cmd_register)
 
     status = commands.add_parser("status", parents=[root],
@@ -272,8 +241,6 @@ def main(argv) -> int:
     if args.command == "peek":
         return cmd_peek(board, frame, peek, args)
     if args.command == "status":
-        return args.func(board, args, registry)
-    if args.command in ("heartbeat", "update"):
         return args.func(board, args, registry)
     return args.func(board, args)
 
