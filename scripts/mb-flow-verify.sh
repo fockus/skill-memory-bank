@@ -391,8 +391,7 @@ fi
 # (base64 keeps arbitrary/multiline check output on a single record line).
 # ---------------------------------------------------------------------------
 RECORDS="$(mktemp)"
-# shellcheck disable=SC2064
-trap "rm -f '$RECORDS'" EXIT
+trap 'rm -f "$RECORDS"' EXIT
 
 b64() {
   # Portable single-line base64 (macOS `base64` wraps at 76 cols; -w0 is GNU).
@@ -435,8 +434,7 @@ done
 # Counts go to the severity-gate (the SSOT) which decides pass/fail.
 # ---------------------------------------------------------------------------
 AGG_OUT="$(mktemp)"
-# shellcheck disable=SC2064
-trap "rm -f '$RECORDS' '$AGG_OUT'" EXIT
+trap 'rm -f "$RECORDS" "$AGG_OUT"' EXIT
 MB_PHASE="$PHASE" python3 - "$RECORDS" >"$AGG_OUT" <<'PY'
 import base64
 import json

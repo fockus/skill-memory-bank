@@ -106,7 +106,7 @@ def publish_path(tmp, target, refuse_irregular=False):
         os.replace(tmp, target)
 
 
-def atomic_write(path, text, encoding="utf-8"):
+def atomic_write(path, text, encoding="utf-8", errors="strict"):
     """Publish ``text`` to ``path`` atomically, preserving the file mode.
 
     Writes a sibling temp file in the SAME directory (so ``os.replace`` stays a
@@ -119,7 +119,7 @@ def atomic_write(path, text, encoding="utf-8"):
     directory = os.path.dirname(os.path.abspath(target)) or "."
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".mb-atomic.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding=encoding, newline="") as handle:
+        with os.fdopen(fd, "w", encoding=encoding, errors=errors, newline="") as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())

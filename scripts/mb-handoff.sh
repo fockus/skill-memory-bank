@@ -102,8 +102,8 @@ cmd_actualize() {
     printf '[mb-handoff] could not acquire lock %s within %ss\n' "$lock" "$LOCK_TIMEOUT" >&2
     return 1
   fi
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
 
   local session_id="${MB_SESSION_ID:-null}"
   local created

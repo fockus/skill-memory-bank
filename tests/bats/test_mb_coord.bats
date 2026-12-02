@@ -516,3 +516,95 @@ PY
   run bash "$SCRIPT" active --tail 0 --mb "$BANK"
   assert_substring "$output" 'finished, not closed: wave'
 }
+
+# ── a bank from someone else's repository: symlinks and directory names are untrusted ──
+
+@test "coord compact: a symlink at the old temp path keeps its target, the board is compacted with its mode" {
+  old_board
+  chmod 640 "$BOARD"
+  echo precious > "$TMPDIR_T/outside"
+  ln -s "$TMPDIR_T/outside" "$BOARD.compact.tmp"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --mb "$BANK"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TMPDIR_T/outside")" = precious ]
+  [ ! -L "$BOARD" ]
+  [[ "$(cat "$BOARD")" != *"old noise"* ]]
+  [ "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$BOARD")" = 0o640 ]
+}
+
+# refused <path> — compact fails naming <path>; the board and the lock are as before
+refused() {
+  cp "$BOARD" "$TMPDIR_T/copy"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --mb "$BANK"
+  [ "$status" -ne 0 ] || { echo "not refused: $output"; return 1; }
+  assert_substring "$output" "board is unchanged"
+  assert_substring "$output" "$1"
+  [[ "$output" != *Traceback* && "$output" != *"archived "* ]] || { echo "$output"; return 1; }
+  cmp "$BOARD" "$TMPDIR_T/copy"
+  [ ! -e "$BANK/.coord-append.lock" ]
+}
+
+@test "coord compact: a symlinked archive file is refused before any month is written" {
+  old_board
+  printf '\n## STATUS · 2019-12-01 · A: earlier month\n' >> "$BOARD"
+  mkdir -p "$BANK/archive/coordination"
+  echo precious > "$TMPDIR_T/outside"
+  ln -s "$TMPDIR_T/outside" "$BANK/archive/coordination/2020-01.md"
+  refused "$BANK/archive/coordination/2020-01.md"
+  [ "$(cat "$TMPDIR_T/outside")" = precious ]
+  [ ! -e "$BANK/archive/coordination/2019-12.md" ]
+}
+
+@test "coord compact: a symlinked archive directory is refused at either level" {
+  old_board
+  mkdir "$TMPDIR_T/outside"
+  ln -s "$TMPDIR_T/outside" "$BANK/archive"
+  refused "$BANK/archive"
+  rm "$BANK/archive"; mkdir "$BANK/archive"
+  ln -s "$TMPDIR_T/outside" "$BANK/archive/coordination"
+  refused "$BANK/archive/coordination"
+  [ -z "$(ls -A "$TMPDIR_T/outside")" ]
+}
+
+@test "coord compact: an unwritable archive path fails with a message and keeps the board" {
+  old_board
+  echo 'a file' > "$BANK/archive"
+  refused "$BANK/archive"
+}
+
+@test "coord append: a refused archive keeps the published entry and warns" {
+  old_board
+  mkdir "$TMPDIR_T/outside"
+  ln -s "$TMPDIR_T/outside" "$BANK/archive"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'auto-compact failed; the entry was written'
+  assert_substring "$(cat "$BOARD")" 'E: new entry'
+  assert_substring "$(cat "$BOARD")" 'old noise'
+  [ -z "$(ls -A "$TMPDIR_T/outside")" ]
+}
+
+@test "coord compact: a bank reached through a symlink works" {
+  old_board
+  ln -s "$BANK" "$TMPDIR_T/linked"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --mb "$TMPDIR_T/linked"
+  [ "$status" -eq 0 ]
+  [ -f "$BANK/archive/coordination/2020-01.md" ]
+  [[ "$(cat "$BOARD")" != *"old noise"* ]]
+}
+
+@test "coord append and compact: quotes in the bank path stay data and the lock is released" {
+  local name
+  for name in "it's" "a'; touch marker; '"; do
+    BANK="$TMPDIR_T/$name/.memory-bank"; BOARD="$BANK/COORDINATION.md"
+    mkdir -p "$BANK"
+    cd "$TMPDIR_T/$name"
+    run bash "$SCRIPT" append --type STATUS --title 'E: x' --mb "$BANK"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ ! -e "$BANK/.coord-append.lock" ]
+    run bash "$SCRIPT" compact --mb "$BANK"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ ! -e "$BANK/.coord-append.lock" ]
+    [ ! -e marker ]
+  done
+}

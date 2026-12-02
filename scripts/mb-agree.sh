@@ -964,8 +964,8 @@ main() {
     echo "[mb-agree] could not acquire lock '$lock' within ${LOCK_TIMEOUT}s — no changes were made." >&2
     exit 1
   fi
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
 
   # NOTE: deliberately NOT `if ! cmd; then rc=$?; fi` — `!` rewrites the exit
   # status of the compound command to a plain 0/1 negation, so `$?` inside the

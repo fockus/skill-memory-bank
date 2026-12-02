@@ -22,11 +22,16 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import itertools
 import json
 import os
 import re
 import sys
 from pathlib import Path
+
+# Explicit: `python3 -P` / PYTHONSAFEPATH do not put the script dir on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mb_fs_atomic import atomic_write  # noqa: E402
 
 TAG_RE = re.compile(r"^##\s+(FREEZE|LIFT|HANDOVER|ACK|STATUS|BLOCKED|COMMIT)\s+·\s*(.*)$")
 FREEZE_MARKER_RE = re.compile(r"FREEZE REQUEST|⚠️\s*FREEZE")
@@ -220,42 +225,53 @@ def _movable(entries: list[dict], teams: list[dict], cutoff: dt.date) -> list[di
     ]
 
 
+def _archive(bank: Path, archive_dir: Path, moved: list[dict]) -> None:
+    by_month: dict[Path, list[dict]] = {}
+    for e in moved:
+        by_month.setdefault(archive_dir / e["date"].strftime("%Y-%m.md"), []).append(e)
+    # The bank itself may be a symlink; below it a link could lead the append to any file.
+    # Every path is checked before the first write, so a refused run archives nothing.
+    below_bank = itertools.takewhile(lambda p: p != bank, (archive_dir, *archive_dir.parents))
+    for path in (*below_bank, *by_month):
+        if path.is_symlink():
+            raise OSError("%s is a symlink; replace it with a real file or directory" % path)
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    for path, items in sorted(by_month.items()):
+        with open(path, "a", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+            if fh.tell() == 0:
+                fh.write(
+                    "# COORDINATION archive %s\n\n"
+                    "Moved here by `mb-coord.sh compact`; closed entries only.\n\n" % path.stem
+                )
+            for e in items:
+                body = "".join(e["lines"])
+                fh.write(body if body.endswith("\n") else body + "\n")
+
+
 def compact(board: str, archive_dir: str, keep_days: int, dry: bool, quiet: bool = False) -> int:
     # Byte-exact round trip: no newline translation, undecodable bytes survive.
     text = Path(board).read_bytes().decode("utf-8", "surrogateescape")
-    teams = load_teams(Path(board).parent)
+    bank = Path(board).parent
+    teams = load_teams(bank)
     header, entries = parse(text, teams)
     moved = _movable(entries, teams, dt.date.today() - dt.timedelta(days=keep_days))
     moved_ids = {id(e) for e in moved}
     kept = [e for e in entries if id(e) not in moved_ids]
+    if moved and not dry:
+        rest = "".join(header) + "".join(ln for e in kept for ln in e["lines"])
+        try:
+            # Archive first: a crash between the two writes duplicates entries, never loses them.
+            _archive(bank, Path(archive_dir), moved)
+            atomic_write(board, rest, errors="surrogateescape")
+        except OSError as exc:
+            print("[coord] compact failed, the board is unchanged: %s" % exc, file=sys.stderr)
+            return 1
     size = sum(len("".join(e["lines"]).encode("utf-8", "surrogateescape")) for e in moved)
     if moved or dry or not quiet:
         print(
             "compact: archived %d entries (%d bytes) to %s, kept %d"
             % (len(moved), size, archive_dir, len(kept))
         )
-    if dry or not moved:
-        return 0
-    by_month: dict[str, list[dict]] = {}
-    for e in moved:
-        by_month.setdefault(e["date"].strftime("%Y-%m"), []).append(e)
-    os.makedirs(archive_dir, exist_ok=True)
-    # Archive first: a crash between the two writes duplicates entries, never loses them.
-    for month, items in sorted(by_month.items()):
-        path = os.path.join(archive_dir, month + ".md")
-        with open(path, "a", encoding="utf-8", errors="surrogateescape", newline="") as fh:
-            if fh.tell() == 0:
-                fh.write(
-                    "# COORDINATION archive %s\n\n"
-                    "Moved here by `mb-coord.sh compact`; closed entries only.\n\n" % month
-                )
-            for e in items:
-                body = "".join(e["lines"])
-                fh.write(body if body.endswith("\n") else body + "\n")
-    tmp = board + ".compact.tmp"
-    with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
-        fh.write("".join(header) + "".join(ln for e in kept for ln in e["lines"]))
-    os.replace(tmp, board)
     return 0
 
 

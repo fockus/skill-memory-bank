@@ -135,8 +135,8 @@ sync_flow() {
     printf '[mb-flow-sync] could not acquire lock %s within %ss\n' "$lock" "$LOCK_TIMEOUT" >&2
     return 2
   fi
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
 
   local tmp="$mb/.status.flow.tmp.$$"
   # Render into a temp file; Python handles fence detection, byte-preservation, and

@@ -245,8 +245,8 @@ cmd_append() {
     # exactly the failure this board exists to prevent. The caller must know.
     die "could not acquire append lock '$lock' within ${LOCK_TIMEOUT}s — nothing written"
   fi
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
 
   local tmp=""
   tmp="$(mktemp "$bank/.coord.append.XXXXXX")" || die "mktemp failed in '$bank' — nothing written"
@@ -328,8 +328,8 @@ cmd_compact() {
   lock="$bank/.coord-append.lock"
   token="$(_lock_acquire "$lock" "$LOCK_TIMEOUT" "$LOCK_TTL")" ||
     die "could not acquire append lock '$lock' within ${LOCK_TIMEOUT}s — nothing compacted"
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
   "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
     "$keep_days" $dry
 }

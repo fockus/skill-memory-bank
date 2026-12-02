@@ -187,8 +187,8 @@ main() {
     warn "could not acquire lock '$lock' within ${LOCK_TIMEOUT}s — skipping append (fail-safe, never wedges the loop)"
     exit 0
   fi
-  # shellcheck disable=SC2064
-  trap "_lock_release '$lock' '$token'" EXIT
+  HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
+  trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
 
   local tmp=""
   if ! tmp="$(mktemp "$bank/.progress.append.XXXXXX" 2>/dev/null)"; then
