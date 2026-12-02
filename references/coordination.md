@@ -253,7 +253,7 @@ Notifications are disabled by default. To enable them, the operator must set bot
 
 `scripts/mb-agents.sh`, `scripts/mb-inbox.sh` and `scripts/mb-peek.sh` import the plugin's own modules (`registry.Board`, `inbox`, `peek`, `frame`, `scrub`) through `scripts/mb_agents_lib.py` — one synthetic package over the installed plugin directory. They **do not reimplement** the board, the inbox or the framing: a second implementation would drift, and two banks are worse than none.
 
-Plugin source: [`fockus/hermes-workbench`](https://github.com/fockus/hermes-workbench). Use the reviewed agents-board snapshot that supports `confirm <token>` and `register --reopen`. The repaired plugin is not yet published there; pin its full workbench commit SHA after publication and use that same pin in CI. Do not select an unpinned branch head for verification.
+Plugin source: [`fockus/hermes-workbench @ 24f7f32`](https://github.com/fockus/hermes-workbench/tree/24f7f32) — pin: `fockus/hermes-workbench @ 24f7f32 (plugin-pack/sources/agents-board, plugin v0.4.0; catalog/files.sha256 pinned)`. Use the reviewed agents-board snapshot that supports `confirm <token>` and `register --reopen`. Use that same pin in CI. Do not select an unpinned branch head for verification.
 
 Plugin resolution: `$AGENTS_BOARD_PLUGIN_DIR`, `$HERMES_HOME/plugins/agents-board`, `~/.hermes/plugins/agents-board`, the deployed live plugin directory. A missing or incomplete plugin is a clear message and **exit 3** — never a fallback. The scripts run without the Hermes runtime (no gateway, no hooks), which is exactly how an external harness uses them.
 
