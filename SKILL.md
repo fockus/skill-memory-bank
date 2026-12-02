@@ -213,7 +213,7 @@ When two or more sessions work in the same working tree in parallel (two agent C
 
 ### External harnesses — the agents board
 
-Sessions that do **not** share a working tree (Claude Code, Pi, Codex, any harness) coordinate through the agents-board plugin's bank at `$HERMES_HOME/.memory-bank/agents/`: `mb-agents.sh register` / `status` / `heartbeat` / `update`, `mb-inbox.sh send` / `read`, `mb-peek.sh`. External agents register as `kind=session` with `platform=<harness>`, so the plugin's kind guard, scrubbing and no-resurrection semantics stay authoritative; the scripts import the plugin's own modules, and a missing plugin is exit 3 — never a second implementation.
+Sessions that do **not** share a working tree (Claude Code, Pi, Codex, any harness) coordinate through the agents-board plugin's bank at `$HERMES_HOME/.memory-bank/agents/`: `mb-agents.sh register` / `status` / `heartbeat` / `update`, `mb-inbox.sh send` / `read` / `confirm <token>`, `mb-peek.sh`. `read` prints a `position-token:` for the batch; `confirm <token>` consumes only that batch after processing, while `--clear-read` consumes immediately and is not an acknowledgement for an earlier read. External agents register as `kind=session` with `platform=<harness>`, so the plugin's kind guard, scrubbing and no-resurrection semantics stay authoritative; the scripts import the plugin's own modules, and a missing or too-old plugin is exit 3 — never a second implementation.
 
 - Board schema, statuses, the 24 h render rule, inbox record format and at-least-once delivery, the reserved `san-` prefix, peek resolution, the untrusted-data discipline and the heartbeat cadence: `references/coordination.md` § *External harnesses*.
 

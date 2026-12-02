@@ -27,9 +27,41 @@ from pathlib import Path
 
 EXIT_PLUGIN = 3
 
+# The surface these scripts call. An old plugin may import cleanly and still lack it; the
+# first mutating command would then die with an AttributeError traceback. Check at load time
+# and report a dependency error (exit 3) naming the missing symbol and the supported release.
+REQUIRED_API = {
+    "registry": ("Board.external_session", "Board.start_session", "Board.finish_session",
+                 "STATUSES", "STOP_STATUSES"),
+}
+REQUIRED_TURN_DELIVERY = ("TurnDelivery.stage", "TurnDelivery.request", "TurnDelivery.received")
+PLUGIN_HINT = ("install the current agents-board plugin release from fockus/hermes-workbench "
+               "(the reviewed snapshot with Board.external_session and turn_delivery)")
+
 
 class PluginMissing(RuntimeError):
     """The agents-board plugin is absent or incomplete; the caller reports it and exits 3."""
+
+
+def _resolve(module: types.ModuleType, dotted: str):
+    value = module
+    for part in dotted.split("."):
+        value = getattr(value, part, None)
+        if value is None:
+            return None
+    return value
+
+
+def _require(plugin: Path, loaded: dict[str, types.ModuleType], required: dict[str, tuple[str, ...]]) -> None:
+    missing = []
+    for name, paths in required.items():
+        module = loaded.get(name)
+        if module is None:
+            continue
+        missing.extend("%s.%s" % (name, path) for path in paths if _resolve(module, path) is None)
+    if missing:
+        raise PluginMissing("the agents-board plugin at %s is too old: it lacks %s; %s"
+                            % (plugin, ", ".join(missing), PLUGIN_HINT))
 
 
 def plugin_dir() -> Path:
@@ -78,6 +110,16 @@ def load_modules(plugin: Path, names: Iterable[str]) -> dict[str, types.ModuleTy
             raise PluginMissing("the agents-board plugin at %s could not be loaded: %s"
                                 % (plugin, error)) from error
         loaded[name] = module
+    _require(plugin, loaded, REQUIRED_API)
+    if "registry" in loaded and "turn_delivery" not in loaded:
+        # The turn receipt is part of the contract the reviewed release ships; an older plugin
+        # has no turn_delivery.py at all, so name that too instead of failing on first use.
+        try:
+            loaded["turn_delivery"] = load_modules(plugin, ("turn_delivery",))["turn_delivery"]
+        except PluginMissing as error:
+            raise PluginMissing("the agents-board plugin at %s is too old: it lacks turn_delivery "
+                                "(%s); %s" % (plugin, error, PLUGIN_HINT)) from error
+        _require(plugin, loaded, {"turn_delivery": REQUIRED_TURN_DELIVERY})
     return loaded
 
 
