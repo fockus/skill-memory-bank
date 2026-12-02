@@ -37,7 +37,7 @@
 > Universal coding and process rules.
 > Apply to ALL projects. Project-specific rules belong in the repository root `RULES.MD`.
 
-Before these, read the matching `~/.claude/RULES.md` section: `/mb plan` → `§ Session Pipeline` + `§ Planning chain`; `/mb discuss` / `/mb sdd` → `§ SDD — spec-driven flow`; `/mb work` → `§ /mb work — execution engine`; `/mb verify` / `/mb done` → `§ Session Pipeline`; `/mb graph` / `/mb map` / jq → `§ Code Graph — usage`; `/mb profile` → `§ Rule profiles`; subagents → `§ Subagents`; tests → `§ Tests — Testing Trophy`; ADR → `§ Architecture`.
+Before these, read the matching section of this file: `/mb plan` → `§ Session Pipeline` + `§ Planning chain`; `/mb discuss` / `/mb sdd` → `§ SDD — spec-driven flow`; `/mb work` → `§ /mb work — execution engine`; `/mb verify` / `/mb done` → `§ Session Pipeline`; `/mb graph` / `/mb map` / jq → `§ Code Graph — usage`; `/mb profile` → `§ Rule profiles`; subagents → `§ Subagents`; tests → `§ Tests — Testing Trophy`; ADR → `§ Architecture`.
 
 ---
 

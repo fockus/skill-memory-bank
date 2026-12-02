@@ -9,7 +9,7 @@
 #
 # Usage:
 #   mb-rules.sh render [--target=project|global] [--host=claude|codex|pi|opencode|cursor]
-#                      [--mode=delta|full] [--project=DIR] [--mb=PATH]
+#                      [--mode=delta|full] [--project=DIR] [--mb=PATH] [--rules-ref=PATH]
 #       Print the block to stdout; writes nothing. Project target: delta (default) =
 #       only the project's differences from the user-level rules (AGR-083); full =
 #       every rule. Global target: always full.
@@ -131,7 +131,7 @@ _resolved() { bash "$SCRIPT_DIR/mb-profile.sh" key-rules --json "--project=$1"; 
 # the user-level rules, for files next to a host's global instructions file (AGR-083);
 # full = every rule, for hosts without one (Windsurf, Cline, Kilo rule files).
 render_block() {
-  local target="$1" host="$2" project="$3" bank="$4" mode="${5:-delta}" profile pointer
+  local target="$1" host="$2" project="$3" bank="$4" mode="${5:-delta}" rules_ref="${6:-}" profile pointer
   local -a base=() stamp=()
   if [ "$target" = project ]; then
     profile="$bank/rules-profile.json"
@@ -141,7 +141,7 @@ render_block() {
   else
     # Global files carry the user selection only, always in full.
     profile=/dev/null
-    pointer="Details: \`$(_host_rules "$host")\`."
+    pointer="Details: \`${rules_ref:-$(_host_rules "$host")}\`."
   fi
   _resolved "$profile" \
     | PYTHONSAFEPATH=1 PYTHONPATH="$SCRIPT_DIR/..${PYTHONPATH:+:$PYTHONPATH}" \
@@ -201,6 +201,7 @@ _sync() {
 
 main() {
   local cmd="${1:-}" target=project scope="" host=claude project="$PWD" mb="" mode=delta arg bank
+  local rules_ref=""
   local -a pass=()
   [ $# -gt 0 ] && shift
   for arg in "$@"; do
@@ -208,6 +209,7 @@ main() {
       --target=*)  target="${arg#--target=}" ;;
       --scope=*)   scope="${arg#--scope=}" ;;
       --host=*)    host="${arg#--host=}" ;;
+      --rules-ref=*) rules_ref="${arg#--rules-ref=}" ;;
       --mode=*)    mode="${arg#--mode=}" ;;
       --project=*) project="${arg#--project=}" ;;
       --mb=*)      mb="${arg#--mb=}" ;;
@@ -230,7 +232,7 @@ main() {
   case "$cmd" in
     render)
       case "$target" in
-        project|global) render_block "$target" "$host" "$project" "$bank" "$mode" ;;
+        project|global) render_block "$target" "$host" "$project" "$bank" "$mode" "$rules_ref" ;;
         *) _die "--target must be project or global" ;;
       esac
       ;;

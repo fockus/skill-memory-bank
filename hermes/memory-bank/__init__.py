@@ -21,7 +21,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import soul
+from . import soul, team_guard
 
 logger = logging.getLogger(__name__)
 
@@ -224,22 +224,28 @@ _soul_sync_lock = threading.Lock()
 _soul_syncs: set[Path] = set()  # SOUL.md files whose sync thread started in this process
 
 
-def render_soul_brick() -> str:
+def render_soul_brick(home: Path | None = None) -> str:
     """Key rules + Memory Bank engineering rules, rendered from the skill (single source with Claude Code),
     wrapped in the mb-rules markers. soul-composer takes it as this provider's SOUL brick.
     The language line is dropped: Hermes answers in the user's language (USER.md, SOUL.md).
     Raises when the skill cannot render the rules, so the composer keeps its last good brick (REQ-015)."""
-    key = _script("scripts/mb-rules.sh", "render", "--target=global", check=True)
+    home = home or _hermes_home()
+    rules = SKILL_ROOT / "rules" / "RULES.md"
+    alias = Path("external-skills/memory-bank/rules/RULES.md")
+    # Prefer the installed alias; profiles can instead share a bundle outside their home.
+    rules_ref = str(alias) if (home / alias).resolve() == rules.resolve() else os.path.relpath(rules, home)
+    key = _script("scripts/mb-rules.sh", "render", "--target=global", f"--rules-ref={rules_ref}", check=True)
     if "## Key rules" not in key:
         raise ValueError("memory-bank: mb-rules.sh rendered no Key rules")
     engineering = (SKILL_ROOT / "rules" / "CLAUDE-GLOBAL.md").read_text(encoding="utf-8")
+    engineering = engineering.replace("`~/.claude/RULES.md`", f"`{rules_ref}`")
     body = _LANGUAGE_LINE.sub("", _COMMENT.sub("", key + "\n\n" + engineering)).strip()
     return f"{soul.START.decode()}\n{body}\n{soul.END.decode()}"
 
 
 def _sync_soul_rules(path: Path) -> None:
     """Keep the rules block in SOUL.md current; a busy lock leaves the file to the next session start."""
-    if not soul.sync(path, render_soul_brick):
+    if not soul.sync(path, lambda: render_soul_brick(path.parent)):
         with _soul_sync_lock:
             _soul_syncs.discard(path)
 
@@ -270,4 +276,5 @@ def register(ctx):
     ctx.register_hook("on_session_start", _start_soul_sync)
     ctx.register_hook("post_compaction", _after_compaction)
     ctx.register_hook("on_session_finalize", _on_finalize)
+    team_guard.register(ctx)
     _start_soul_sync()

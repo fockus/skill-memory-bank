@@ -242,14 +242,14 @@ def soul_file(tmp_path, data: bytes, mode=0o644) -> Path:
 
 
 def fixed_render(plugin, monkeypatch, block=FIXED):
-    monkeypatch.setattr(plugin, "render_soul_brick", lambda: block)
+    monkeypatch.setattr(plugin, "render_soul_brick", lambda home: block)
 
 
 def sync_warnings(caplog):
     return [r for r in caplog.records if r.levelno >= logging.WARNING and r.name.startswith(MODULE)]
 
 
-def expected_brick() -> str:
+def expected_brick(home: Path) -> str:
     """The rules block built here, independently of the plugin: the global Key rules plus
     rules/CLAUDE-GLOBAL.md, HTML comments and the language line dropped, inside the mb-rules markers."""
     key = subprocess.run(
@@ -259,7 +259,7 @@ def expected_brick() -> str:
     engineering = (REPO / "rules" / "CLAUDE-GLOBAL.md").read_text(encoding="utf-8")
     text = re.sub(r"<!--.*?-->\n?", "", key + "\n\n" + engineering, flags=re.DOTALL)
     body = "\n".join(line for line in text.split("\n") if "**Language**" not in line).strip()
-    return f"{START}\n{body}\n{END}"
+    return f"{START}\n{body}\n{END}".replace("~/.claude/RULES.md", os.path.relpath(REPO / "rules/RULES.md", home))
 
 
 def test_soul_tests_never_reach_a_profile_bound_by_hermes(bound_live_profile, plugin, tmp_path, monkeypatch):
@@ -292,7 +292,7 @@ def test_global_rules_are_synced_into_soul_not_plugin_sections(plugin, tmp_path)
 
 def test_render_soul_brick_bytes_match_an_independently_built_block(plugin, tmp_path):
     soul = soul_file(tmp_path, b"Intro.\n")
-    expected = expected_brick()
+    expected = expected_brick(soul.parent)
 
     brick = plugin.render_soul_brick()
     start_session(registered(plugin, tmp_path))
@@ -305,7 +305,7 @@ def test_register_returns_before_the_render_and_the_first_prompt_has_the_new_blo
     soul = soul_file(tmp_path, b"Intro.\n")
     calls, release = [], threading.Event()
 
-    def slow_render():
+    def slow_render(home):
         calls.append(1)
         release.wait(10)
         return FIXED
@@ -357,6 +357,36 @@ def test_soul_sync_follows_the_profile_hermes_binds(tmp_path, monkeypatch):
     assert not (tmp_path / "unbound").exists()
 
 
+def test_rule_links_resolve_from_the_bound_profile_even_in_the_sync_thread(tmp_path, monkeypatch):
+    home = tmp_path / "custom location" / "deep profile"
+    home.mkdir(parents=True)
+    (home / "SOUL.md").write_text("Intro.\n")
+    monkeypatch.chdir(tmp_path)
+    bound = contextvars.ContextVar("home", default=tmp_path / "wrong home")
+    fake_hermes_constants(monkeypatch, bound.get)
+    plugin = load_plugin(tmp_path, monkeypatch, pin=False)
+    in_context(bound, home, registered, plugin, tmp_path)
+    for text in ((home / "SOUL.md").read_text(), in_context(bound, home, plugin.render_soul_brick)):
+        targets = re.findall(r"Details: `([^`]+)`", text)
+        assert len(targets) == 2
+        for target in targets:
+            assert not Path(target).is_absolute()
+            assert (home / target).samefile(REPO / "rules/RULES.md")
+
+
+def test_full_rules_refer_to_their_own_sections_without_a_host_install():
+    assert "~/.claude/RULES.md" not in (REPO / "rules/RULES.md").read_text()
+
+
+def test_brick_uses_the_profile_local_alias_when_it_points_to_the_installed_rules(plugin):
+    home = plugin._hermes_home()
+    alias = home / "external-skills/memory-bank/rules"
+    alias.parent.mkdir(parents=True)
+    alias.symlink_to(REPO / "rules", target_is_directory=True)
+    refs = re.findall(r"Details: `([^`]+)`", plugin.render_soul_brick())
+    assert refs == ["external-skills/memory-bank/rules/RULES.md"] * 2
+
+
 def test_failed_sync_thread_start_is_retried_by_the_next_session(plugin, tmp_path, monkeypatch, caplog):
     soul = soul_file(tmp_path, b"Intro.\n")
     fixed_render(plugin, monkeypatch)
@@ -382,7 +412,7 @@ def test_failed_sync_thread_start_is_retried_by_the_next_session(plugin, tmp_pat
 def test_concurrent_session_starts_run_one_sync(plugin, tmp_path, monkeypatch):
     soul_file(tmp_path, b"Intro.\n")
     calls = []
-    monkeypatch.setattr(plugin, "render_soul_brick", lambda: calls.append(1) or FIXED)
+    monkeypatch.setattr(plugin, "render_soul_brick", lambda home: calls.append(1) or FIXED)
 
     class SlowStart(threading.Thread):
         def start(self):
@@ -641,7 +671,7 @@ def test_soul_directory_is_left_alone_without_leaking_a_descriptor(plugin, tmp_p
 def test_soul_changed_while_rendering_is_not_overwritten(plugin, tmp_path, monkeypatch, published):
     soul = soul_file(tmp_path, b"Intro.\n")
 
-    def slow_render():
+    def slow_render(home):
         soul.write_bytes(published)  # another writer lands while mb-rules.sh runs
         return FIXED
 
