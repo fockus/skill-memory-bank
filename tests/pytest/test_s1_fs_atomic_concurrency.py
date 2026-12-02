@@ -93,3 +93,22 @@ def test_publish_waits_for_another_writer_holding_the_directory(tmp_path) -> Non
     assert done.is_set(), "the publish never completed after the lock was freed"
     assert target.read_text(encoding="utf-8") == "NEW\n"
     assert _mode(target) == 0o640
+
+
+def test_publish_sets_the_mode_on_its_own_file_not_on_the_name(tmp_path, monkeypatch) -> None:
+    target, outside = tmp_path / "bank.md", tmp_path / "outside"
+    target.write_text("ORIGINAL\n", encoding="utf-8")
+    os.chmod(target, 0o644)
+    outside.write_text("x", encoding="utf-8")
+    os.chmod(outside, 0o600)
+    real_fsync = os.fsync
+
+    def fsync_then_swap_the_name(fd):  # type: ignore[no-untyped-def]
+        real_fsync(fd)
+        (tmp,) = tmp_path.glob(".mb-atomic.*")
+        tmp.unlink()
+        tmp.symlink_to(outside)
+
+    monkeypatch.setattr(os, "fsync", fsync_then_swap_the_name)
+    atomic_write(target, "NEW\n")
+    assert _mode(outside) == 0o600

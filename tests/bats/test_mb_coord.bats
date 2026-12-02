@@ -572,6 +572,32 @@ refused() {
   refused "$BANK/archive"
 }
 
+@test "coord compact: a hard-linked archive file or a FIFO is refused before any month is written" {
+  old_board
+  printf '\n## STATUS · 2019-12-01 · A: earlier month\n' >> "$BOARD"
+  mkdir -p "$BANK/archive/coordination"
+  local month="$BANK/archive/coordination/2020-01.md"
+  echo precious > "$TMPDIR_T/outside"
+  ln "$TMPDIR_T/outside" "$month"
+  refused "$month"
+  [ "$(cat "$TMPDIR_T/outside")" = precious ]
+  [ ! -s "$BANK/archive/coordination/2019-12.md" ]
+  rm "$month"; mkfifo "$month"
+  # A reader that gives up, so an unguarded open fails the test instead of hanging it.
+  (sleep 5; cat "$month" >/dev/null 2>&1) 3>&- & local reader=$!
+  refused "$month"
+  kill "$reader" 2>/dev/null || true
+  [ ! -s "$BANK/archive/coordination/2019-12.md" ]
+}
+
+@test "coord compact: a new archive file is not more open than the board" {
+  old_board
+  chmod 600 "$BOARD"
+  umask 022
+  MB_COORD_KEEP_LAST=0 bash "$SCRIPT" compact --mb "$BANK" >/dev/null
+  [ "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$BANK/archive/coordination/2020-01.md")" = 0o600 ]
+}
+
 @test "coord append: a refused archive keeps the published entry and warns" {
   old_board
   mkdir "$TMPDIR_T/outside"

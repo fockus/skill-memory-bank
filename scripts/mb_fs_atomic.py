@@ -76,7 +76,7 @@ def _target_mode(path):
         return 0o666 & ~current
 
 
-def publish_path(tmp, target, refuse_irregular=False):
+def publish_path(tmp, target, refuse_irregular=False, fd=None):
     """Rename ``tmp`` over ``target``, carrying the mode ``target`` must have.
 
     The mode is resolved HERE — inside the lock, immediately before the rename —
@@ -89,7 +89,8 @@ def publish_path(tmp, target, refuse_irregular=False):
 
     ``refuse_irregular`` additionally raises when the target exists and is not a
     plain file — a symlink or directory there means the caller is about to
-    publish somewhere it never intended.
+    publish somewhere it never intended. With ``fd``, the temp file's own open
+    descriptor, the mode is set on that file and not on whatever ``tmp`` names.
     """
     tmp = str(tmp)
     target = str(target)
@@ -102,7 +103,7 @@ def publish_path(tmp, target, refuse_irregular=False):
                 st = None
             if st is not None and (stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode)):
                 raise OSError("refusing to publish over a non-regular target")
-        os.chmod(tmp, _target_mode(target))
+        os.chmod(tmp if fd is None else fd, _target_mode(target))
         os.replace(tmp, target)
 
 
@@ -123,7 +124,7 @@ def atomic_write(path, text, encoding="utf-8", errors="strict"):
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        publish_path(tmp, target)
+            publish_path(tmp, target, fd=handle.fileno())
     except BaseException:
         # Best-effort cleanup: the original file is already safe (untouched),
         # so a failure to remove the temp must not mask the real exception.

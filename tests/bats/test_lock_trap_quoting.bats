@@ -20,6 +20,12 @@ teardown() {
   [ -n "${TMPDIR_T:-}" ] && rm -rf "$TMPDIR_T"
 }
 
+failing_mv() {
+  export MV_CALLED="$TMPDIR_T/mv-called"
+  printf '#!/bin/sh\n: > "$MV_CALLED"\nexit 1\n' > "$TMPDIR_T/bin/mv"
+  chmod +x "$TMPDIR_T/bin/mv"
+}
+
 released() {
   [ ! -e "$MARKER" ] || { echo "a directory name ran as code"; return 1; }
   [ ! -e "$1" ] || { echo "lock left behind: $1"; return 1; }
@@ -39,17 +45,19 @@ released() {
 
 # These two release explicitly on success; the trap runs when a command fails midway.
 @test "lock trap: mb-handoff.sh when publishing fails" {
-  printf '#!/bin/sh\nexit 1\n' > "$TMPDIR_T/bin/mv"; chmod +x "$TMPDIR_T/bin/mv"
+  failing_mv
   mkdir -p "$BANK/handoff"; echo old > "$BANK/handoff/latest.md"
   PATH="$TMPDIR_T/bin:$PATH" run bash "$REPO_ROOT/scripts/mb-handoff.sh" --actualize "$BANK"
   [ "$status" -ne 0 ]
+  [ -e "$MV_CALLED" ] || { echo "failed before publishing: $output"; return 1; }
   released "$BANK/handoff/.lock"
 }
 
 @test "lock trap: mb-flow-sync.sh when publishing fails" {
-  printf '#!/bin/sh\nexit 1\n' > "$TMPDIR_T/bin/mv"; chmod +x "$TMPDIR_T/bin/mv"
+  failing_mv
   PATH="$TMPDIR_T/bin:$PATH" run bash "$REPO_ROOT/scripts/mb-flow-sync.sh" --phase build "$BANK"
   [ "$status" -ne 0 ]
+  [ -e "$MV_CALLED" ] || { echo "failed before publishing: $output"; return 1; }
   released "$BANK/.flow.lock"
 }
 

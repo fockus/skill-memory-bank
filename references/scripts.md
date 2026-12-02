@@ -281,6 +281,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_backlog_similar.py` | Out-of-scope title similarity lookup used by `mb-idea.sh` |
 | `mb_bank_lint.py` | CLI engine of `mb-bank-lint.sh`: finding format, ordering, exit code |
 | `mb_coord_board.py` | Board parser behind `mb-coord.sh active` and `compact`: one rule for which entries are still open |
+| `mb_coord_archive.py` | Month archives behind `mb-coord.sh compact`: checks every archive path, then appends and syncs before the board is replaced |
 | `mb_rag_diagnosis.py` | Side-effect-free health check shared by RAG status, retrieval and background updates |
 | `mb_python_placeholder_lines.py` | Placeholder lines of a Python file for `mb-rules-check.sh` and `mb-no-todo.sh`; an ellipsis in type hints, `Protocol` stubs and docstrings is not a placeholder |
 | `mb_bank_lint_backlog.py` | Backlog checks for `mb-bank-lint.sh` (state alphabet, READY brief, WONTFIX reason, parents) |
