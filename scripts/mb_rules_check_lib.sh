@@ -139,6 +139,27 @@ is_placeholder_exempt() {
   return 1
 }
 
+placeholder_matches() {
+    local pattern="$1" file="$2" deny="$3"
+    local out
+    case "$deny" in
+        "$MB_PLACEHOLDER_DENY_DEFAULT"|"$MB_PLACEHOLDER_DENY_DEFAULT,HACK") # mb-rules-check: allow-placeholder
+            ;;
+        *)
+            grep -nE -e "$1" -- "$2" 2>/dev/null || true
+            return 0
+            ;;
+    esac
+    if [[ "$file" == *.py ]]; then
+        local helper="${BASH_SOURCE[0]%/*}/mb_python_placeholder_lines.py"
+        if [[ -f "$helper" ]] && out=$(python3 "$helper" "$file" "$pattern" 2>/dev/null); then
+            [[ -n "$out" ]] && printf '%s\n' "$out"
+            return 0
+        fi
+    fi
+    grep -nE -e "$1" -- "$2" 2>/dev/null || true
+}
+
 # Scan FILES[] for placeholder markers. Populates VIOLATIONS[] with one entry
 # per matching line. Honours MB_PLACEHOLDER_DENY when set. Returns the number of
 # hits via the global PLACEHOLDER_HITS.
@@ -173,7 +194,7 @@ scan_placeholders() {
         "no-placeholders" "CRITICAL" "$f" "$line_no" "$line" \
         "Placeholder marker found in shipped source (deny: $deny)" \
         "no-placeholders" "baseline"
-    done < <(grep -nE "$pattern" "$f" 2>/dev/null || true)
+    done < <(placeholder_matches "$pattern" "$f" "$deny")
   done
 }
 
