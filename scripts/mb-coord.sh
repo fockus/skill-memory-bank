@@ -9,7 +9,7 @@
 #   mb-coord.sh tracks --json [--mb <path>]
 #   mb-coord.sh compact [--keep-days N] [--dry-run] [--mb <path>]
 #
-# Why: `<bank>/COORDINATION.md` is append-only and grows without bound (200 KB /
+# Why: `<bank>/COORDINATION.md` used to grow without bound (200 KB /
 # 2000 lines in this repo). Every agent was told to "read the board" before
 # stages, commits and shared-file edits — i.e. to pay for the whole history to
 # learn the three facts it needs. `active` prints those three facts:
@@ -40,11 +40,12 @@
 # is not a declaration. Legacy freezes are never auto-lifted: prose lifts are
 # not parsed, so append a tagged `## LIFT · … · <scope>` to clear one.
 #
-# compact: closed entries (lifted FREEZE, ACKed HANDOVER/BLOCKED, STATUS, COMMIT)
-# dated more than --keep-days (default 3) ago move verbatim to
-# <bank>/archive/coordination/<YYYY-MM>.md; open items and recent entries stay.
-# `append` runs it itself once the board passes MB_COORD_MAX_BYTES (64 KiB).
-# `active` tags open items older than MB_COORD_STALE_DAYS (7) `[stale Nd]`.
+# The board is live state, not a journal. `append` compacts after every write: open items,
+# the newest STATUS of each unfinished track and the last MB_COORD_KEEP_LAST entries stay,
+# the rest moves verbatim to <bank>/archive/coordination/<YYYY-MM>.md. `active` starts with
+# the running tracks from reports/*/team.json; a finished track has no STATUS, and the
+# contract freeze of a wave ends with its last track. Open items older than
+# MB_COORD_STALE_DAYS (7) are tagged `[stale Nd]`.
 # Board model: scripts/mb_coord_board.py (one parser for active and compact).
 #
 # Exit codes:
@@ -54,8 +55,8 @@
 # Env overrides:
 #   MB_COORD_LOCK_TIMEOUT   seconds to wait for the append lock (default 10)
 #   MB_COORD_LOCK_TTL       seconds before a held lock is stale (default 120)
-#   MB_COORD_MAX_BYTES      board size that triggers auto-compact on append (default 65536)
-#   MB_COORD_KEEP_DAYS      compact keeps entries this many days old (default 3)
+#   MB_COORD_KEEP_LAST      newest entries that always stay on the board (default 10)
+#   MB_COORD_KEEP_DAYS      a session outside /mb team keeps its newest STATUS this long (default 1)
 #   MB_COORD_STALE_DAYS     active marks open items older than this stale (default 7)
 
 set -euo pipefail
@@ -67,8 +68,7 @@ source "$SCRIPT_DIR/_lib.sh"
 
 LOCK_TIMEOUT="${MB_COORD_LOCK_TIMEOUT:-10}"
 LOCK_TTL="${MB_COORD_LOCK_TTL:-120}"
-MAX_BYTES="${MB_COORD_MAX_BYTES:-65536}"
-KEEP_DAYS="${MB_COORD_KEEP_DAYS:-3}"
+KEEP_DAYS="${MB_COORD_KEEP_DAYS:-1}"
 
 usage() {
   sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -259,7 +259,7 @@ cmd_append() {
   else
     # shellcheck disable=SC2016  # backticks are literal markdown code-spans in the board header
     {
-      printf '# COORDINATION (append-only)\n\n'
+      printf '# COORDINATION\n\n'
       printf 'Shared working tree — multiple sessions. Read it with `scripts/mb-coord.sh active`;\n'
       printf 'open the full file only when investigating history.\n'
       printf 'Scoped `git add <paths>` only, never `git add -A`. Do not revert another session'"'"'s WIP.\n'
@@ -285,12 +285,8 @@ cmd_append() {
   }
 
   # The entry is published; compaction is housekeeping and never fails the append.
-  local size
-  size="$(wc -c <"$board" | tr -d ' ')"
-  if [ "$size" -gt "$MAX_BYTES" ]; then
-    "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
-      "$KEEP_DAYS" --quiet >&2 || printf '[coord] warning: auto-compact failed; the entry was written\n' >&2
-  fi
+  "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
+    "$KEEP_DAYS" --quiet >/dev/null || printf '[coord] warning: auto-compact failed; the entry was written\n' >&2
 }
 
 cmd_compact() {

@@ -19,14 +19,14 @@ Protocol for two or more agent sessions (or agent + human) working in the SAME w
 
 ## The board file
 
-`.memory-bank/COORDINATION.md` — a single append-only message board at the bank root. Created on demand (opt-in): the first session that learns about a parallel session creates it. No board = no protocol overhead; nothing changes for single-session projects.
+`.memory-bank/COORDINATION.md` — the live message board at the bank root. Created on demand (opt-in): the first session that learns about a parallel session creates it. No board = no protocol overhead; nothing changes for single-session projects.
 
 ### File layout
 
 ```markdown
 # Cross-session coordination board — <project>
 
-**Protocol:** append-only. Entry heading: `## [FROM → TO] YYYY-MM-DD HH:MM — topic`.
+**Protocol:** writers append, code archives what is over. Entry heading: `## [FROM → TO] YYYY-MM-DD HH:MM — topic`.
 Never edit or delete old entries (same invariant as progress.md).
 **Sessions:** `NAME1` = <plan/track file> · `NAME2` = <plan/track file>
 **Shared-files watchlist:** <files both sessions touch>
@@ -47,7 +47,7 @@ Session names: short, stable, derived from the plan/track (e.g. `GATE1`, `HERMES
 
 ## Reading the board — `scripts/mb-coord.sh active`
 
-The board is append-only for writers. Closed history leaves it through `mb-coord.sh compact`: lifted FREEZEs, ACKed HANDOVER/BLOCKED, STATUS and COMMIT entries older than `--keep-days` (default 3) move verbatim to `<bank>/archive/coordination/<YYYY-MM>.md`; open items always stay. `append` runs it itself once the board passes `MB_COORD_MAX_BYTES` (64 KiB). `active` tags open items older than 7 days `[stale Nd]` — close them with LIFT/ACK, and close a finished wave with `mb-team.sh close`, which lifts its `contract:<topic>`. **Read it with the command, not with `cat`/`Read`:**
+The board shows what is true now; the journal is `<bank>/archive/coordination/<YYYY-MM>.md`. Writers only append, and every `append` then moves history out by code (`mb-coord.sh compact`, verbatim): lifted FREEZEs, ACKed HANDOVER/BLOCKED, COMMITs and every STATUS that a newer one of the same track replaced. Open items, the newest STATUS of each unfinished track and the last 10 entries stay. Who is working on what comes from `reports/*/team.json`, so nobody has to remember to correct an old STATUS: a finished track has none, and `contract:<topic>` stops being frozen with the last track of its wave. A session outside `/mb team` announces itself with `append --type STATUS --track <NAME>`; its newest STATUS stays for a day. Open items older than 7 days are tagged `[stale Nd]`: close them with LIFT/ACK. **Read it with the command, not with `cat`/`Read`:**
 
 ```bash
 scripts/mb-coord.sh active [--tail N] [--mb <path>]
@@ -129,13 +129,13 @@ The board only works if every session knows about it. Two mechanisms:
 1. `/mb context` / `/mb start` mention the board automatically when the file exists.
 2. One-time hookup prompt the owner pastes into the parallel session:
 
-> Coordination with the parallel session now runs through the board `.memory-bank/COORDINATION.md` (append-only). Read it with `scripts/mb-coord.sh active` (never `cat` — it is hundreds of KB), then: check it before starting any stage, before any commit, and before editing shared files; write your statuses, questions and commit hashes there as `[YOURNAME → THEIRNAME]` entries instead of waiting for manual relays.
+> Coordination with the parallel session now runs through the board `.memory-bank/COORDINATION.md`. Read it with `scripts/mb-coord.sh active` (never `cat` — it is hundreds of KB), then: check it before starting any stage, before any commit, and before editing shared files; write your statuses, questions and commit hashes there as `[YOURNAME → THEIRNAME]` entries instead of waiting for manual relays.
 
 ## Relation to other MB files
 
 - `COORDINATION.md` is **cross-session transport**, not memory: decisions that outlive the parallel work go to `progress.md` / ADRs / plans as usual.
 - Do not duplicate plan content on the board — link to the plan and quote only the load-bearing line.
-- When the parallel work ends (both tracks merged/committed), append a final CLOSED entry; the file stays as history (append-only), a new parallel episode continues in the same file.
+- When the parallel work ends (both tracks merged/committed), append a final CLOSED entry; the history is in `archive/coordination/`, a new parallel episode continues in the same file.
 
 ## At a glance (moved from SKILL.md)
 

@@ -263,7 +263,7 @@ EOF
   run bash "$SCRIPT" append --type STATUS --title 'first ever entry' --mb "$BANK"
   [ "$status" -eq 0 ]
 
-  assert_grep -qF -e '# COORDINATION (append-only)' "$BOARD"
+  assert_grep -qF -e '# COORDINATION' "$BOARD"
   assert_grep -qF -e 'mb-coord.sh active' "$BOARD"
   assert_grep -qF -e 'STATUS · ' "$BOARD"
   assert_grep -qF -e 'first ever entry' "$BOARD"
@@ -369,7 +369,7 @@ EOB
   old_board
   before="$(bash "$SCRIPT" active --tail 0 --mb "$BANK")"
 
-  run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
   [ "$status" -eq 0 ]
   assert_substring "$output" 'archived 6'
 
@@ -394,7 +394,7 @@ EOB
 @test "coord compact --dry-run reports and writes nothing" {
   old_board
   cp "$BOARD" "$TMPDIR_T/copy"
-  run bash "$SCRIPT" compact --keep-days 3 --dry-run --mb "$BANK"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --keep-days 3 --dry-run --mb "$BANK"
   [ "$status" -eq 0 ]
   assert_substring "$output" 'archived 6'
   cmp -s "$BOARD" "$TMPDIR_T/copy"
@@ -403,30 +403,22 @@ EOB
 
 @test "coord compact: a second run appends to the month archive and archives nothing new" {
   old_board
-  bash "$SCRIPT" compact --keep-days 3 --mb "$BANK" >/dev/null
-  run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
+  MB_COORD_KEEP_LAST=0 bash "$SCRIPT" compact --keep-days 3 --mb "$BANK" >/dev/null
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
   [ "$status" -eq 0 ]
   assert_substring "$output" 'archived 0'
   [ "$(grep -c '^## ' "$BANK/archive/coordination/2020-01.md")" -eq 6 ]
 }
 
-@test "coord append: a board over MB_COORD_MAX_BYTES is compacted after the write" {
+@test "coord append: compacts on every write, whatever the board size" {
   old_board
-  MB_COORD_MAX_BYTES=100 run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
+  MB_COORD_KEEP_LAST=1 run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
   [ "$status" -eq 0 ]
   board="$(cat "$BOARD")"
   assert_substring "$board" 'E: new entry'
   assert_substring "$board" 'contract:open-wave'
   [[ "$board" != *"old noise"* ]]
   [ -f "$BANK/archive/coordination/2020-01.md" ]
-}
-
-@test "coord append: a board under MB_COORD_MAX_BYTES is not compacted" {
-  old_board
-  run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
-  [ "$status" -eq 0 ]
-  assert_substring "$(cat "$BOARD")" 'old noise'
-  [ ! -d "$BANK/archive" ]
 }
 
 @test "coord active: open items older than MB_COORD_STALE_DAYS are marked stale" {
@@ -440,14 +432,87 @@ EOB
 
 @test "coord append: auto-compact with nothing to archive stays silent" {
   printf '# COORDINATION\n\n## STATUS · %s · A: recent\n' "$(date +%Y-%m-%d)" > "$BOARD"
-  MB_COORD_MAX_BYTES=10 run bash "$SCRIPT" append --type STATUS --title 'E: x' --mb "$BANK"
+  run bash "$SCRIPT" append --type STATUS --title 'E: x' --mb "$BANK"
   [ "$status" -eq 0 ]
   [[ "$output" != *compact* ]]
 }
 
 @test "coord compact: CRLF and undecodable bytes reach the archive unchanged" {
   printf '# COORDINATION\n\n## STATUS · 2020-01-08 · A: old\r\nraw \377 byte\r\n' > "$BOARD"
-  bash "$SCRIPT" compact --mb "$BANK" >/dev/null
+  MB_COORD_KEEP_LAST=0 bash "$SCRIPT" compact --mb "$BANK" >/dev/null
   printf '## STATUS · 2020-01-08 · A: old\r\nraw \377 byte\r\n' > "$TMPDIR_T/want"
   tail -n 2 "$BANK/archive/coordination/2020-01.md" | cmp - "$TMPDIR_T/want"
+}
+
+# ── the board is live state, not a journal ──
+
+# team <topic> <closed> <created> <id:status>... — a minimal team.json
+team_json() {
+  local topic="$1" closed="$2" created="$3"; shift 3
+  mkdir -p "$BANK/reports/$topic"
+  python3 - "$BANK/reports/$topic/team.json" "$closed" "$created" "$@" <<'PY'
+import json, sys
+path, closed, created, *tracks = sys.argv[1:]
+json.dump({"closed": closed == "true", "created": created, "tracks": [
+    dict(zip(("id", "status"), t.split(":")), title="Task " + t.split(":")[0], files=["src/" + t.split(":")[0] + "/**"])
+    for t in tracks]}, open(path, "w"))
+PY
+}
+
+@test "coord compact: only the newest STATUS of a running track stays, whatever its date" {
+  local today; today="$(date +%Y-%m-%d)"
+  team_json wave false 2026-01-01 A:dispatched
+  printf '# COORDINATION\n\n## STATUS · %s · A: first\n\n## STATUS · %s · A: second\n\n## STATUS · %s · A: third\n' \
+    "$today" "$today" "$today" > "$BOARD"
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'archived 2'
+  assert_substring "$(cat "$BOARD")" 'A: third'
+  assert_substring "$(cat "$BANK/archive/coordination/${today%-*}.md")" 'A: first'
+}
+
+@test "coord compact: a track finished in team.json leaves no STATUS, and its wave contract stops being frozen" {
+  local today; today="$(date +%Y-%m-%d)"
+  team_json wave false 2026-01-01 A:done B:done_with_concerns
+  printf '# COORDINATION\n\n## FREEZE · %s · contract:wave\n\n## STATUS · %s · A: working\n' "$today" "$today" > "$BOARD"
+  run bash "$SCRIPT" active --tail 0 --mb "$BANK"
+  assert_substring "$output" 'FREEZE (active): 0'
+  MB_COORD_KEEP_LAST=0 run bash "$SCRIPT" compact --mb "$BANK"
+  assert_substring "$output" 'archived 2 entries'
+  [ "$(grep -c '^## ' "$BOARD")" -eq 0 ]
+}
+
+@test "coord compact: a wave with an unfinished track keeps its contract frozen" {
+  team_json wave false 2026-01-01 A:done B:blocked
+  printf '# COORDINATION\n\n## FREEZE · 2026-01-01 · contract:wave\n' > "$BOARD"
+  MB_COORD_KEEP_LAST=0 bash "$SCRIPT" compact --mb "$BANK" >/dev/null
+  assert_substring "$(cat "$BOARD")" 'contract:wave'
+}
+
+@test "coord compact: the last MB_COORD_KEEP_LAST entries stay so a sender still sees the ACK" {
+  local today; today="$(date +%Y-%m-%d)"
+  printf '# COORDINATION\n\n## HANDOVER · %s · A: item\n\n## ACK · %s · A: item\nthe decision\n' "$today" "$today" > "$BOARD"
+  run bash "$SCRIPT" compact --mb "$BANK"
+  assert_substring "$output" 'archived 0'
+  assert_substring "$(cat "$BOARD")" 'the decision'
+}
+
+@test "coord active: running tracks come from team.json, finished and broken teams do not" {
+  team_json now false 2026-01-02 A:fixing B:done C:blocked
+  team_json old true 2026-01-01 X:dispatched
+  mkdir -p "$BANK/reports/broken"; echo '{' > "$BANK/reports/broken/team.json"
+  printf '# COORDINATION\n' > "$BOARD"
+  run bash "$SCRIPT" active --tail 0 --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'Tracks running: 1'
+  assert_substring "$output" 'now/A fixing · Task A · src/A/**'
+  assert_substring "$output" 'blocked: now/C'
+  [[ "$output" != *"old/X"* ]]
+}
+
+@test "coord active: a wave whose tracks are all finished but not closed is named" {
+  team_json wave false 2026-01-01 A:done
+  printf '# COORDINATION\n' > "$BOARD"
+  run bash "$SCRIPT" active --tail 0 --mb "$BANK"
+  assert_substring "$output" 'finished, not closed: wave'
 }
