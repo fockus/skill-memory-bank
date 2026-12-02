@@ -7,6 +7,7 @@
 #   mb-coord.sh append --type <FREEZE|LIFT|HANDOVER|ACK|STATUS|BLOCKED|COMMIT> --title <t>
 #                      [--track <id>] [--body-file <f>] [--mb <path>]
 #   mb-coord.sh tracks --json [--mb <path>]
+#   mb-coord.sh compact [--keep-days N] [--dry-run] [--mb <path>]
 #
 # Why: `<bank>/COORDINATION.md` is append-only and grows without bound (200 KB /
 # 2000 lines in this repo). Every agent was told to "read the board" before
@@ -39,6 +40,13 @@
 # is not a declaration. Legacy freezes are never auto-lifted: prose lifts are
 # not parsed, so append a tagged `## LIFT · … · <scope>` to clear one.
 #
+# compact: closed entries (lifted FREEZE, ACKed HANDOVER/BLOCKED, STATUS, COMMIT)
+# dated more than --keep-days (default 3) ago move verbatim to
+# <bank>/archive/coordination/<YYYY-MM>.md; open items and recent entries stay.
+# `append` runs it itself once the board passes MB_COORD_MAX_BYTES (64 KiB).
+# `active` tags open items older than MB_COORD_STALE_DAYS (7) `[stale Nd]`.
+# Board model: scripts/mb_coord_board.py (one parser for active and compact).
+#
 # Exit codes:
 #   0  printed (including the fail-open "no board" case)
 #   1  usage error, or an `append` that could not be published (lock/write)
@@ -46,6 +54,9 @@
 # Env overrides:
 #   MB_COORD_LOCK_TIMEOUT   seconds to wait for the append lock (default 10)
 #   MB_COORD_LOCK_TTL       seconds before a held lock is stale (default 120)
+#   MB_COORD_MAX_BYTES      board size that triggers auto-compact on append (default 65536)
+#   MB_COORD_KEEP_DAYS      compact keeps entries this many days old (default 3)
+#   MB_COORD_STALE_DAYS     active marks open items older than this stale (default 7)
 
 set -euo pipefail
 
@@ -56,9 +67,11 @@ source "$SCRIPT_DIR/_lib.sh"
 
 LOCK_TIMEOUT="${MB_COORD_LOCK_TIMEOUT:-10}"
 LOCK_TTL="${MB_COORD_LOCK_TTL:-120}"
+MAX_BYTES="${MB_COORD_MAX_BYTES:-65536}"
+KEEP_DAYS="${MB_COORD_KEEP_DAYS:-3}"
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
 }
 
 die() {
@@ -153,100 +166,7 @@ cmd_active() {
     return 0
   fi
 
-  MB_COORD_BOARD="$board" MB_COORD_TAIL="$tail_n" python3 - <<'PY'
-import os
-import re
-import sys
-
-board = os.environ["MB_COORD_BOARD"]
-tail_n = int(os.environ["MB_COORD_TAIL"])
-
-raw = open(board, "rb").read()
-text = raw.decode("utf-8", "replace")
-lines = text.splitlines()
-
-TAG_RE = re.compile(r"^##\s+(FREEZE|LIFT|HANDOVER|ACK|STATUS|BLOCKED|COMMIT)\s+·\s*(.*)$")
-FREEZE_MARKER_RE = re.compile(r"FREEZE REQUEST|⚠️\s*FREEZE")
-
-entries = []
-for idx, line in enumerate(lines):
-    if line.startswith("## "):
-        entries.append({"heading": line, "start": idx, "body": []})
-    elif entries:
-        entries[-1]["body"].append(line)
-
-
-def scope_of(rest: str) -> str:
-    return rest.rsplit("·", 1)[-1].strip().casefold()
-
-
-def clip(s: str, n: int = 120) -> str:
-    s = s.strip()
-    return s if len(s) <= n else s[: n - 1] + "…"
-
-
-for e in entries:
-    m = TAG_RE.match(e["heading"])
-    if m:
-        e["type"], e["scope"] = m.group(1), scope_of(m.group(2))
-        e["legacy_freeze"] = None
-    else:
-        e["type"], e["scope"] = "STATUS", ""
-        # A declaration is bolded; a mention of someone else's freeze is not.
-        e["legacy_freeze"] = next(
-            (ln for ln in e["body"] if "**" in ln and FREEZE_MARKER_RE.search(ln)), None
-        )
-
-
-def cancelled(entry, canceller_type):
-    """True when a later entry of `canceller_type` carries the same scope."""
-    return any(
-        o["type"] == canceller_type and o["scope"] == entry["scope"] and o["start"] > entry["start"]
-        for o in entries
-    )
-
-
-freezes = []
-for e in entries:
-    if e["legacy_freeze"] is not None:
-        freezes.append(("legacy", e))
-    elif e["type"] == "FREEZE" and not cancelled(e, "LIFT"):
-        freezes.append(("tagged", e))
-
-handovers = [e for e in entries if e["type"] == "HANDOVER" and not cancelled(e, "ACK")]
-blocked = [e for e in entries if e["type"] == "BLOCKED" and not cancelled(e, "ACK")]
-
-out = []
-out.append("FREEZE (active): %d" % len(freezes))
-for kind, e in freezes:
-    prefix = "[legacy] " if kind == "legacy" else ""
-    out.append("- %s%s" % (prefix, clip(e["heading"].lstrip("# "))))
-    if kind == "legacy":
-        out.append("  %s" % clip(e["legacy_freeze"], 160))
-
-out.append("")
-out.append("HANDOVER (no ACK): %d" % len(handovers))
-for e in handovers:
-    out.append("- %s" % clip(e["heading"].lstrip("# ")))
-
-out.append("")
-out.append("BLOCKED (no ACK): %d" % len(blocked))
-for e in blocked:
-    out.append("- %s" % clip(e["heading"].lstrip("# ")))
-
-if tail_n > 0 and entries:
-    shown = entries[-tail_n:]
-    out.append("")
-    out.append("Last %d entries:" % len(shown))
-    out.append("")
-    out.extend(lines[shown[0]["start"]:])
-
-out.append("")
-out.append(
-    "board: %d entries, %d bytes — full file: %s" % (len(entries), len(raw), board)
-)
-sys.stdout.write("\n".join(out).rstrip("\n") + "\n")
-PY
+  "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" active "$board" "$tail_n"
 }
 
 cmd_append() {
@@ -363,6 +283,59 @@ cmd_append() {
     rm -f "$tmp"
     die "mv failed — nothing published"
   }
+
+  # The entry is published; compaction is housekeeping and never fails the append.
+  local size
+  size="$(wc -c <"$board" | tr -d ' ')"
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
+      "$KEEP_DAYS" --quiet >&2 || printf '[coord] warning: auto-compact failed; the entry was written\n' >&2
+  fi
+}
+
+cmd_compact() {
+  local keep_days="$KEEP_DAYS" dry="" mb_arg=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keep-days)
+        keep_days="${2:-}"
+        shift 2
+        ;;
+      --keep-days=*)
+        keep_days="${1#--keep-days=}"
+        shift
+        ;;
+      --dry-run)
+        dry="--dry-run"
+        shift
+        ;;
+      --mb)
+        mb_arg="${2:-}"
+        shift 2
+        ;;
+      --mb=*)
+        mb_arg="${1#--mb=}"
+        shift
+        ;;
+      *) die "unknown arg for compact: $1" ;;
+    esac
+  done
+  case "$keep_days" in '' | *[!0-9]*) die "--keep-days expects a non-negative integer, got: '$keep_days'" ;; esac
+
+  local bank board lock token=""
+  bank="$(mb_resolve_path "$mb_arg")"
+  board="$bank/COORDINATION.md"
+  [ -f "$board" ] || {
+    printf 'no board: %s\n' "$board"
+    return 0
+  }
+  lock="$bank/.coord-append.lock"
+  token="$(_lock_acquire "$lock" "$LOCK_TIMEOUT" "$LOCK_TTL")" ||
+    die "could not acquire append lock '$lock' within ${LOCK_TIMEOUT}s — nothing compacted"
+  # shellcheck disable=SC2064
+  trap "_lock_release '$lock' '$token'" EXIT
+  "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
+    "$keep_days" $dry
 }
 
 cmd_tracks() {
@@ -442,6 +415,7 @@ main() {
     active) cmd_active "$@" ;;
     append) cmd_append "$@" ;;
     tracks) cmd_tracks "$@" ;;
+    compact) cmd_compact "$@" ;;
     -h | --help)
       usage
       exit 0

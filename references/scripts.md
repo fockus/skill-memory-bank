@@ -182,7 +182,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 
 | Script | Purpose |
 |--------|---------|
-| `mb-coord.sh active [--tail N]` / `mb-coord.sh append --type <T> --title <t>` | Read/write the cross-session board `COORDINATION.md` without loading it: `active` prints active FREEZEs (tagged, plus `[legacy]` ones declared in a **bolded** body marker), HANDOVERs with no ACK, the last N entries (default 3) and a `board: <entries>, <bytes>` line — a few hundred bytes instead of hundreds of KB. `append` writes `## <TYPE> · YYYY-MM-DD · <title>` through a locked atomic append. No board → `no board`, exit 0 |
+| `mb-coord.sh active [--tail N]` / `mb-coord.sh append --type <T> --title <t>` | Read/write the cross-session board `COORDINATION.md` without loading it: `active` prints active FREEZEs (tagged, plus `[legacy]` ones declared in a **bolded** body marker), HANDOVERs with no ACK, the last N entries (default 3) and a `board: <entries>, <bytes>` line — a few hundred bytes instead of hundreds of KB. `append` writes `## <TYPE> · YYYY-MM-DD · <title>` through a locked atomic append. `compact [--keep-days N] [--dry-run]` moves closed entries older than N days (default 3) to `archive/coordination/<YYYY-MM>.md`; `append` auto-compacts past 64 KiB. No board → `no board`, exit 0 |
 | `mb-agree.sh` | Single writer for the running list of agreements (`agreements.md`): `add\|defer\|reject\|question\|resolve\|list\|sync` + managed-block sync |
 
 ### Team runs and resource locks
@@ -280,6 +280,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_backlog_migrate.py` | Engine behind `mb-backlog-migrate.sh`: legacy status table, SPEC typing, backup + atomic write |
 | `mb_backlog_similar.py` | Out-of-scope title similarity lookup used by `mb-idea.sh` |
 | `mb_bank_lint.py` | CLI engine of `mb-bank-lint.sh`: finding format, ordering, exit code |
+| `mb_coord_board.py` | Board parser behind `mb-coord.sh active` and `compact`: one rule for which entries are still open |
 | `mb_bank_lint_backlog.py` | Backlog checks for `mb-bank-lint.sh` (state alphabet, READY brief, WONTFIX reason, parents) |
 | `mb_bank_lint_roadmap.py` | Roadmap checks for `mb-bank-lint.sh` (ice, pin, group, blocked_by, orphan groups, sync drift) |
 | `mb_roadmap_group.py` | Group-section rendering + progress aggregation for `mb-roadmap-sync.sh` |
