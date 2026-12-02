@@ -56,3 +56,9 @@ team_return() {
   team track set "$id" --status dispatched >/dev/null
   team track set "$id" --status returned >/dev/null
 }
+
+# Record a GO verdict on the current diff of the tracks (csv); `team commit` needs it.
+team_judge_go() {
+  team verdict --tracks "$1" --begin >/dev/null
+  team verdict --tracks "$1" --decision GO >/dev/null
+}

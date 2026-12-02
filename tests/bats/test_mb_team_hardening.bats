@@ -9,7 +9,7 @@ setup() { team_fixture_setup; SCRIPTS="$REPO/scripts"; }
 @test "commit: a failing hook leaves the index as it was, foreign staging included" {
   team_two_tracks; team_fill_brief demo
   echo a2 >>"$PROJ/a/x.txt"; echo stray >"$PROJ/stray.txt"
-  team_return A; team collect >/dev/null
+  team_return A; team collect >/dev/null; team_judge_go A
   git -C "$PROJ" add stray.txt
   printf '#!/bin/sh\nexit 1\n' >"$PROJ/.git/hooks/pre-commit"; chmod +x "$PROJ/.git/hooks/pre-commit"
   before="$(git -C "$PROJ" diff --cached --name-only)"

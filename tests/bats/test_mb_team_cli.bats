@@ -160,6 +160,7 @@ assert 'stop_human blocked:B' in s['next']
   team collect >/dev/null
   run team checkpoint pre-commit
   [ "$status" -eq 0 ]
+  team_judge_go A,B
   run team commit --tracks A,B -m "feat: a and b" --yes
   [ "$status" -eq 0 ]
   [ "$(git -C "$PROJ" log --format=%s -1)" = "feat: a and b" ]
