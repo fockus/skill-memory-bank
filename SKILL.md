@@ -119,6 +119,7 @@ Fail open: missing graph, stale graph, missing semantic provider, or unavailable
 - `mb-workflow.sh` / `mb-work-resolve.sh` / `mb-work-plan.sh` — resolve the `/mb work` workflow, target, and per-item JSON plan
 - `mb-agree.sh add|question|list …` — single writer for `agreements.md`
 - `mb-coord.sh active` / `append` — read/write the cross-session board without loading it
+- `mb-agents.sh register|status|heartbeat|update|peek` — external-harness coordination on the agents board; `mb-inbox.sh` / `mb-peek.sh` are its inbox and tail front doors
 - `mb-idea.sh` / `mb-adr.sh` — capture an idea (`I-NNN`) in `backlog.md` or an ADR (`ADR-NNN`) in `adr.md`
 - `mb-profile.sh` — rule profiles (`init`, `show`, `validate`, `set`)
 - `mb-drift.sh` / `mb-done-gates.sh` — deterministic drift checkers; mandatory `/mb done` gates
@@ -210,6 +211,12 @@ When two or more sessions work in the same working tree in parallel (two agent C
 - **Read it with `scripts/mb-coord.sh active`**, never `cat` — the board is append-only and reaches hundreds of KB; the command prints active FREEZEs, HANDOVERs with no ACK, the last 3 entries and a totals line. Write entries with `mb-coord.sh append --type <T> --title <t>`.
 - Full protocol (entry conventions, race handling, trust rules, hookup prompt for a new session): `references/coordination.md`.
 
+### External harnesses — the agents board
+
+Sessions that do **not** share a working tree (Claude Code, Pi, Codex, any harness) coordinate through the agents-board plugin's bank at `$HERMES_HOME/.memory-bank/agents/`: `mb-agents.sh register` / `status` / `heartbeat` / `update`, `mb-inbox.sh send` / `read`, `mb-peek.sh`. External agents register as `kind=session` with `platform=<harness>`, so the plugin's kind guard, scrubbing and no-resurrection semantics stay authoritative; the scripts import the plugin's own modules, and a missing plugin is exit 3 — never a second implementation.
+
+- Board schema, statuses, the 24 h render rule, inbox record format and at-least-once delivery, the reserved `san-` prefix, peek resolution, the untrusted-data discipline and the heartbeat cadence: `references/coordination.md` § *External harnesses*.
+
 ---
 
 ## Running list of agreements — `.memory-bank/agreements.md`
@@ -244,7 +251,7 @@ sees every active agreement without being reminded.
 - Code graph cookbook (jq library, `graph.json` schema, intelligence layer, semantic-search routing): `references/code-graph.md`
 - Workflow (session lifecycle): `references/workflow.md`
 - Session memory (cross-chat capture, `/mb recall`, session-doctor): `references/session-memory.md`
-- Cross-session coordination board (`COORDINATION.md` protocol): `references/coordination.md`
+- Cross-session coordination — the `COORDINATION.md` board and the external-harness agents board: `references/coordination.md`
 - Running list of agreements (`agreements.md` protocol, statuses, anti-examples): `references/agreements.md`
 - Command file template: `references/command-template.md`
 - Hooks (per-host wiring + lifecycle): `references/hooks.md`

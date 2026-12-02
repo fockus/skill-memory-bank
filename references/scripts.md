@@ -183,6 +183,9 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | Script | Purpose |
 |--------|---------|
 | `mb-coord.sh active [--tail N]` / `mb-coord.sh append --type <T> --title <t>` | Read/write the cross-session board `COORDINATION.md` without loading it: `active` prints active FREEZEs (tagged, plus `[legacy]` ones declared in a **bolded** body marker), HANDOVERs with no ACK, the last N entries (default 3) and a `board: <entries>, <bytes>` line — a few hundred bytes instead of hundreds of KB. `append` writes `## <TYPE> · YYYY-MM-DD · <title>` through a locked atomic append. `active` starts with the running tracks from `reports/*/team.json`. `compact [--keep-days N] [--dry-run]` moves everything that is no longer current into `archive/coordination/<YYYY-MM>.md`; `append` does it after every write. No board → `no board`, exit 0 |
+| `mb-agents.sh register\|status\|heartbeat\|update\|peek` | External-harness coordination on the agents-board plugin's bank (`$HERMES_HOME/.memory-bank/agents/`): register as `kind=session` with `platform=<harness>`, list active/all rows with filters, heartbeat the liveness touch (never resurrects a finished entry), change the task or finish with a summary, and print a framed peek. Imports the plugin's own `registry`/`peek`/`frame` modules — a missing plugin is exit 3, never a reimplementation |
+| `mb-inbox.sh send\|read` | Thin wrapper over the plugin's own `inbox` module: `send <id> <text>` appends one scrubbed record; `read <id> [--clear-read]` prints unread messages and advances the position only with `--clear-read` |
+| `mb-peek.sh <agent_id> [--lines N]` | Thin wrapper over `mb-agents.sh peek`: the framed (untrusted-data) tail of another agent's context |
 | `mb-agree.sh` | Single writer for the running list of agreements (`agreements.md`): `add\|defer\|reject\|question\|resolve\|list\|sync` + managed-block sync |
 
 ### Team runs and resource locks
@@ -222,6 +225,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_rules_check_stack.sh` | Stack-aware and FSD checks for `mb-rules-check.sh` |
 | `mb_rules_check_arch.sh` | Architecture-preset import checks (preset `check` block: clean, modular-monolith, microservices, ddd, hexagonal, mobile-udf) for `mb-rules-check.sh` |
 | `mb_work_models.py` | Per-role model resolver for `mb-work-plan.sh` (cost tiers × host `model_profiles`, AGR-074) and the `cost`/`cost_tiers`/`model_profiles`/`hosts` schema for `mb-pipeline-validate.sh` |
+| `mb_agents_lib.py` | Plugin discovery and loader behind `mb-agents.sh` / `mb-inbox.sh`: one synthetic package over the installed agents-board plugin; missing or broken plugin → exit 3 |
 | `mb_config_hosts.py` | Host templates for `mb-pipeline.sh init --host` (`/mb config init`) and the role → model matrix of `mb-pipeline.sh matrix` (`/mb config show`), AGR-074 |
 | `mb_work_adapt.py` | ADaPT-lite for `/mb work`: `adapt:` config + schema, `complexity_escalation` parsing (`parse`), sub-items in run state behind `mb-work-state.sh split`/`sub-done`/`adapt-check` and the `done` gate (`references/adapt.md`) |
 | `mb_work_adapt_block.py` | ADaPT input parsing split out of `mb_work_adapt.py`: `complexity_escalation` block and scope-guard path matching |
@@ -282,7 +286,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_bank_lint.py` | CLI engine of `mb-bank-lint.sh`: finding format, ordering, exit code |
 | `mb_coord_board.py` | Board parser behind `mb-coord.sh active` and `compact`: one rule for which entries are still open |
 | `mb_coord_archive.py` | Month archives behind `mb-coord.sh compact`: checks every archive path, then appends and syncs before the board is replaced |
-| `mb_rag_diagnosis.py` | Side-effect-free health check shared by RAG status, retrieval and background updates |
+| `mb_rag_diagnosis.py` | Side-effect-free health check shared by RAG status, retrieval and background updates: symlink-safe private-store paths, provider probing and corpus inventory |
 | `mb_python_placeholder_lines.py` | Placeholder lines of a Python file for `mb-rules-check.sh` and `mb-no-todo.sh`; an ellipsis in type hints, `Protocol` stubs and docstrings is not a placeholder |
 | `mb_bank_lint_backlog.py` | Backlog checks for `mb-bank-lint.sh` (state alphabet, READY brief, WONTFIX reason, parents) |
 | `mb_bank_lint_roadmap.py` | Roadmap checks for `mb-bank-lint.sh` (ice, pin, group, blocked_by, orphan groups, sync drift) |
