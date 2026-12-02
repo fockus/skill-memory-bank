@@ -168,25 +168,31 @@ def _spans(tree: ast.Module, data: bytes, line_starts: list[int]) -> list[tuple[
     spans: list[tuple[int, int, int]] = []
     bindings = _safe_bindings(tree)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Tuple):
-            if len(node.slice.elts) == 2:
-                name = _resolved(node.value, bindings)
-                first, second = node.slice.elts
-                target = None
-                if name in TUPLES and _is_ellipsis(second):
-                    target = second
-                elif name in CALLABLES and _is_ellipsis(first):
-                    target = first
-                if target is not None and (span := _span(target)) is not None:
-                    spans.append(span)
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Tuple)
+            and len(node.slice.elts) == 2
+        ):
+            name = _resolved(node.value, bindings)
+            first, second = node.slice.elts
+            target = None
+            if name in TUPLES and _is_ellipsis(second):
+                target = second
+            elif name in CALLABLES and _is_ellipsis(first):
+                target = first
+            if target is not None and (span := _span(target)) is not None:
+                spans.append(span)
         if isinstance(node, ast.ClassDef) and any(_resolved(b, bindings) in PROTOCOLS for b in node.bases):
             for member in node.body:
                 if not isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) or len(member.body) != 1:
                     continue
                 expr = member.body[0]
-                if isinstance(expr, ast.Expr) and _is_ellipsis(expr.value):
-                    if (span := _span(expr.value)) is not None:
-                        spans.append(span)
+                if (
+                    isinstance(expr, ast.Expr)
+                    and _is_ellipsis(expr.value)
+                    and (span := _span(expr.value)) is not None
+                ):
+                    spans.append(span)
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             for stmt in node.body[:1]:
                 if (
