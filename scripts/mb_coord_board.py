@@ -237,7 +237,7 @@ def compact(board: str, archive_dir: str, keep_days: int, dry: bool, quiet: bool
         rest = "".join(header) + "".join(ln for e in kept for ln in e["lines"])
         try:
             # Archive first: a crash between the two writes duplicates entries, never loses them.
-            archive(Path(board), Path(archive_dir), moved)
+            archive(Path(board).parent, Path(archive_dir), moved)
             atomic_write(board, rest, errors="surrogateescape")
         except OSError as exc:
             print("[coord] compact failed, the board is unchanged: %s" % exc, file=sys.stderr)

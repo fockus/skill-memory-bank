@@ -1,8 +1,9 @@
-"""mb_coord_board.compact: the archive is on disk before the board loses the entries."""
+"""mb_coord_board.compact: the archive is checked and on disk before the board loses the entries."""
 
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -70,3 +71,42 @@ def test_compact_keeps_the_board_when_the_archive_cannot_be_synced(
     assert _compact(board) == 1
     assert board.read_text(encoding="utf-8") == BOARD
     assert "board is unchanged: disk error" in capsys.readouterr().err
+
+
+def test_compact_syncs_no_directory_when_every_month_file_exists(board, monkeypatch):
+    archive = board.parent / "archive/coordination"
+    archive.mkdir(parents=True)
+    for month in ("2020-01.md", "2020-02.md"):
+        (archive / month).write_text("# month\n", encoding="utf-8")
+    synced: set[int] = set()
+    monkeypatch.setattr(os, "fsync", lambda fd: synced.add(os.fstat(fd).st_ino))
+    assert _compact(board) == 0
+    assert (archive / "2020-01.md").stat().st_ino in synced
+    assert not synced & {p.stat().st_ino for p in (archive, archive.parent, board.parent)}
+
+
+@pytest.mark.parametrize("kind", ["hard link", "fifo"])
+def test_compact_refuses_an_irregular_month_before_writing_the_valid_one(board, tmp_path, kind):
+    archive = board.parent / "archive/coordination"
+    archive.mkdir(parents=True)
+    outside, bad = tmp_path / "outside", archive / "2020-02.md"
+    outside.write_text("precious", encoding="utf-8")
+    valid = archive / "2020-01.md"  # first in board order
+    valid.write_text("# month\n", encoding="utf-8")
+    if kind == "fifo":
+        os.mkfifo(bad)
+    else:
+        os.link(outside, bad)
+    # A subprocess: an open that blocks on the FIFO ends in TimeoutExpired, not in a hung suite.
+    result = subprocess.run(
+        [sys.executable, mb_coord_board.__file__, "compact", str(board), str(archive), "1"],
+        env={**os.environ, "MB_COORD_KEEP_LAST": "0"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 1
+    assert "board is unchanged" in result.stderr
+    assert board.read_text(encoding="utf-8") == BOARD
+    assert valid.read_text(encoding="utf-8") == "# month\n"
+    assert outside.read_text(encoding="utf-8") == "precious"
