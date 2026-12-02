@@ -329,3 +329,125 @@ assert len(d["open_handover"])==1 and d["open_handover"][0]["track"]=="A"
   [ "$status" -eq 0 ]
   [ "$output" = '{"tracks":{},"open_blocked":[],"open_handover":[]}' ]
 }
+
+# ── compaction: the board keeps open items + recent entries; the rest goes to archive/coordination/ ──
+
+old_board() {
+  local today; today="$(date +%Y-%m-%d)"
+  cat > "$BOARD" <<EOB
+# COORDINATION (append-only)
+
+Header line kept.
+
+## FREEZE · 2020-01-01 · contract:done-wave
+## LIFT · 2020-01-02 · contract:done-wave
+
+## FREEZE · 2020-01-03 · contract:open-wave
+still frozen
+
+## HANDOVER · 2020-01-04 · A: acked-item
+## ACK · 2020-01-05 · A: acked-item
+
+## HANDOVER · 2020-01-06 · B: waiting-item
+
+## BLOCKED · 2020-01-07 · C: owner-proof
+
+## STATUS · 2020-01-08 · A: old noise
+noise body
+
+## 2020-01-09 — legacy plain entry
+legacy body
+
+## 2020-01-10 — legacy freeze
+**⚠️ FREEZE** scripts/x.sh
+
+## STATUS · $today · D: fresh status
+EOB
+}
+
+@test "coord compact: archives closed and stale-dated entries, keeps open items, recent entries and the header" {
+  old_board
+  before="$(bash "$SCRIPT" active --tail 0 --mb "$BANK")"
+
+  run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'archived 6'
+
+  board="$(cat "$BOARD")"
+  assert_substring "$board" 'Header line kept.'
+  for kept in 'contract:open-wave' 'B: waiting-item' 'C: owner-proof' 'legacy freeze' 'D: fresh status'; do
+    assert_substring "$board" "$kept"
+  done
+  for gone in 'contract:done-wave' 'acked-item' 'old noise' 'legacy plain entry'; do
+    [[ "$board" != *"$gone"* ]] || { echo "still on board: $gone"; return 1; }
+  done
+
+  archive="$(cat "$BANK/archive/coordination/2020-01.md")"
+  for moved in '## FREEZE · 2020-01-01 · contract:done-wave' 'A: acked-item' 'noise body' 'legacy body'; do
+    assert_substring "$archive" "$moved"
+  done
+
+  after="$(bash "$SCRIPT" active --tail 0 --mb "$BANK")"
+  [ "${before%%board:*}" = "${after%%board:*}" ] || { diff <(echo "$before") <(echo "$after"); return 1; }
+}
+
+@test "coord compact --dry-run reports and writes nothing" {
+  old_board
+  cp "$BOARD" "$TMPDIR_T/copy"
+  run bash "$SCRIPT" compact --keep-days 3 --dry-run --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'archived 6'
+  cmp -s "$BOARD" "$TMPDIR_T/copy"
+  [ ! -d "$BANK/archive" ]
+}
+
+@test "coord compact: a second run appends to the month archive and archives nothing new" {
+  old_board
+  bash "$SCRIPT" compact --keep-days 3 --mb "$BANK" >/dev/null
+  run bash "$SCRIPT" compact --keep-days 3 --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'archived 0'
+  [ "$(grep -c '^## ' "$BANK/archive/coordination/2020-01.md")" -eq 6 ]
+}
+
+@test "coord append: a board over MB_COORD_MAX_BYTES is compacted after the write" {
+  old_board
+  MB_COORD_MAX_BYTES=100 run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
+  [ "$status" -eq 0 ]
+  board="$(cat "$BOARD")"
+  assert_substring "$board" 'E: new entry'
+  assert_substring "$board" 'contract:open-wave'
+  [[ "$board" != *"old noise"* ]]
+  [ -f "$BANK/archive/coordination/2020-01.md" ]
+}
+
+@test "coord append: a board under MB_COORD_MAX_BYTES is not compacted" {
+  old_board
+  run bash "$SCRIPT" append --type STATUS --title 'E: new entry' --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$(cat "$BOARD")" 'old noise'
+  [ ! -d "$BANK/archive" ]
+}
+
+@test "coord active: open items older than MB_COORD_STALE_DAYS are marked stale" {
+  old_board
+  run bash "$SCRIPT" active --tail 0 --mb "$BANK"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" 'contract:open-wave [stale'
+  assert_substring "$output" 'B: waiting-item [stale'
+  assert_substring "$output" 'stale: 4 open item(s) older than 7d'
+}
+
+@test "coord append: auto-compact with nothing to archive stays silent" {
+  printf '# COORDINATION\n\n## STATUS · %s · A: recent\n' "$(date +%Y-%m-%d)" > "$BOARD"
+  MB_COORD_MAX_BYTES=10 run bash "$SCRIPT" append --type STATUS --title 'E: x' --mb "$BANK"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *compact* ]]
+}
+
+@test "coord compact: CRLF and undecodable bytes reach the archive unchanged" {
+  printf '# COORDINATION\n\n## STATUS · 2020-01-08 · A: old\r\nraw \377 byte\r\n' > "$BOARD"
+  bash "$SCRIPT" compact --mb "$BANK" >/dev/null
+  printf '## STATUS · 2020-01-08 · A: old\r\nraw \377 byte\r\n' > "$TMPDIR_T/want"
+  tail -n 2 "$BANK/archive/coordination/2020-01.md" | cmp - "$TMPDIR_T/want"
+}

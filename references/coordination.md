@@ -47,7 +47,7 @@ Session names: short, stable, derived from the plan/track (e.g. `GATE1`, `HERMES
 
 ## Reading the board — `scripts/mb-coord.sh active`
 
-The board is append-only and never truncated, so it grows without bound (200 KB / 2000 lines in this repo after a few parallel episodes). **Read it with the command, not with `cat`/`Read`:**
+The board is append-only for writers. Closed history leaves it through `mb-coord.sh compact`: lifted FREEZEs, ACKed HANDOVER/BLOCKED, STATUS and COMMIT entries older than `--keep-days` (default 3) move verbatim to `<bank>/archive/coordination/<YYYY-MM>.md`; open items always stay. `append` runs it itself once the board passes `MB_COORD_MAX_BYTES` (64 KiB). `active` tags open items older than 7 days `[stale Nd]` — close them with LIFT/ACK, and close a finished wave with `mb-team.sh close`, which lifts its `contract:<topic>`. **Read it with the command, not with `cat`/`Read`:**
 
 ```bash
 scripts/mb-coord.sh active [--tail N] [--mb <path>]

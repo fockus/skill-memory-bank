@@ -4,7 +4,7 @@ Loaded by `commands/mb.md` when the first word of `$ARGUMENTS` routes here. `$SK
 
 ## Router entries
 
-- `coord <active\|append> [args]` — Read/write the cross-session coordination board without loading it. `active [--tail N]` prints active FREEZEs, HANDOVERs with no ACK, the last N entries (default 3) and a totals line — a few hundred bytes instead of a 200 KB append-only file; `append --type <FREEZE\|LIFT\|HANDOVER\|ACK\|STATUS> --title <t> [--body-file <f>]` writes a canonically tagged entry through a locked atomic append. No board → `no board`, exit 0.
+- `coord <active\|append> [args]` — Read/write the cross-session coordination board without loading it. `active [--tail N]` prints active FREEZEs, HANDOVERs with no ACK, the last N entries (default 3) and a totals line — a few hundred bytes instead of a 200 KB append-only file; `append --type <FREEZE\|LIFT\|HANDOVER\|ACK\|STATUS> --title <t> [--body-file <f>]` writes a canonically tagged entry through a locked atomic append. `compact [--keep-days N] [--dry-run]` archives closed entries older than N days (default 3) into `archive/coordination/<YYYY-MM>.md`; `append` does it automatically past 64 KiB. No board → `no board`, exit 0.
 
 ### coord <active|append> [args]
 
