@@ -1,0 +1,103 @@
+name: plugin-contract
+
+# The external-client contract needs the *pinned* agents-board plugin, not an installed one:
+# scripts/mb-agents.sh, mb-inbox.sh and mb-peek.sh import the plugin's own modules. This job
+# clones fockus/hermes-workbench at the commit recorded in references/coordination.md (the
+# plugin lock), points AGENTS_BOARD_PLUGIN_DIR at plugin-pack/sources/agents-board and proves
+# the headless contract: the compat test and the doc counts must execute (never skip), the
+# coordination pytest and bats suites must pass, and scripts/*.sh must stay shellcheck-clean.
+# AGR-014: this is the CI job the 5.5.0 compat test deferred to owner approval.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
+      - "references/coordination.md"   # the plugin lock pin
+      - "VERSION"
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/**"
+      - "references/coordination.md"
+      - "VERSION"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-contract:
+    name: plugin contract (pinned agents-board)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-tests
+        with:
+          python-version: "3.12"
+
+      - name: Read the pinned workbench commit from the plugin lock
+        id: pin
+        run: |
+          pin="$(grep -oE 'fockus/hermes-workbench @ [0-9a-f]{40}' references/coordination.md | head -n 1)"
+          test -n "$pin" || { echo "no full workbench commit pin in references/coordination.md" >&2; exit 1; }
+          echo "sha=${pin##* }" >> "$GITHUB_OUTPUT"
+
+      - name: Clone the pinned workbench tree
+        env:
+          SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          git clone --depth 1 https://github.com/fockus/hermes-workbench.git "$RUNNER_TEMP/workbench"
+          cd "$RUNNER_TEMP/workbench"
+          # A pinned commit is not always the branch head: fetch that object, shallow when the
+          # server allows it, full otherwise, then prove the checkout is exactly the pin.
+          git fetch --depth 1 origin "$SHA" || git fetch origin "$SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test -f "$RUNNER_TEMP/workbench/plugin-pack/sources/agents-board/registry.py"
+          echo "plugin dir: $RUNNER_TEMP/workbench/plugin-pack/sources/agents-board"
+
+      - name: External contract must execute, not skip
+        env:
+          AGENTS_BOARD_PLUGIN_DIR: ${{ runner.temp }}/workbench/plugin-pack/sources/agents-board
+        run: |
+          python -m pytest -q -rs \
+            tests/pytest/test_mb_agents_lib_compat.py \
+            tests/pytest/test_doc_counts.py | tee "$RUNNER_TEMP/contract.txt"
+          if grep -q 'skipped' "$RUNNER_TEMP/contract.txt"; then
+            echo "a contract test skipped: the pinned plugin did not load" >&2
+            exit 1
+          fi
+
+      - name: Coordination pytest (headless)
+        env:
+          AGENTS_BOARD_PLUGIN_DIR: ${{ runner.temp }}/workbench/plugin-pack/sources/agents-board
+        run: |
+          python -m pytest -q -rs \
+            tests/pytest/test_mb_coord_board_durability.py \
+            tests/pytest/test_mb_coord_docs.py \
+            tests/pytest/test_mb_work_agents.py \
+            tests/pytest/test_status_drift.py
+
+      - name: Coordination bats
+        env:
+          AGENTS_BOARD_PLUGIN_DIR: ${{ runner.temp }}/workbench/plugin-pack/sources/agents-board
+        run: |
+          bats --timing \
+            tests/bats/test_mb_coord.bats \
+            tests/bats/test_mb_agents_board.bats \
+            tests/bats/test_mb_heartbeat.bats \
+            tests/bats/test_mb_notify_send.bats
+
+      - name: Shellcheck
+        run: shellcheck -x --source-path=SCRIPTDIR scripts/*.sh
