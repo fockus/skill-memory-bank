@@ -38,12 +38,13 @@ working directory cannot shadow a stdlib module.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,7 +69,7 @@ def _parse_iso(value: str) -> datetime:
     """Parse an ISO timestamp, treating a naive one as UTC (the inbox always writes UTC)."""
     moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
+        moment = moment.replace(tzinfo=UTC)
     return moment
 
 
@@ -184,14 +185,12 @@ def write_state(path: Path, digest: str, now: datetime) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             json.dump({"signature": digest,
-                       "digested_at": now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")},
+                       "digested_at": now.astimezone(UTC).isoformat().replace("+00:00", "Z")},
                       stream)
         os.replace(temporary, path)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(temporary)
-        except OSError:
-            pass
         raise
 
 
@@ -212,9 +211,9 @@ def main(argv: list[str]) -> int:
                         help="age threshold before a row is digested (default: 5)")
     args = parser.parse_args(argv)
 
-    now = _parse_iso(args.now) if args.now else datetime.now(timezone.utc)
+    now = _parse_iso(args.now) if args.now else datetime.now(UTC)
     if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
+        now = now.replace(tzinfo=UTC)
 
     try:
         modules = load_modules(plugin_dir(), ("scrub", "registry", "inbox", "notify"))
