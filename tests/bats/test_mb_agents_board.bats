@@ -43,6 +43,16 @@ need_plugin() {
   [ -f "$PLUGIN/registry.py" ] || skip "agents-board plugin not installed (runtime dependency)"
 }
 
+# _stat_key <file> — mtime:size, GNU stat first, BSD/macOS fallback.
+_stat_key() {
+  stat -c '%Y:%s' "$1" 2>/dev/null || stat -f '%m:%z' "$1"
+}
+
+# _stat_size <file> — byte size, GNU stat first, BSD/macOS fallback.
+_stat_size() {
+  stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
+}
+
 # _field <agent_id> <field> — one board entry's stored field, or an empty line.
 _field() {
   python3 - "$BOARD" "$1" "$2" <<'PY'
@@ -292,6 +302,113 @@ PY
   run bash "$INBOX" send san-x hello
   [ "$status" -eq 2 ]
   assert_substring "$output" "reserved prefix"
+}
+
+@test "inbox pending: reports unread bytes and oldest timestamp without consuming" {
+  need_plugin
+  run bash "$AGENTS" register claude-1 --platform claude-code --task "listening"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" send claude-1 "already consumed"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" read claude-1 --clear-read
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" send claude-1 "first pending"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" send claude-1 "second pending"
+  [ "$status" -eq 0 ]
+  INBOX_FILE="$HERMES_HOME/.memory-bank/agents/inbox/claude-1.md"
+  POS_FILE="$HERMES_HOME/.memory-bank/agents/inbox/claude-1.pos"
+  QPOS_FILE="$HERMES_HOME/.memory-bank/agents/inbox/claude-1.qpos"
+  snapshot "$POS_FILE" "$TMPDIR_T/pos.before"
+  POS_MTIME="$(_stat_key "$POS_FILE")"
+  [ ! -e "$QPOS_FILE" ] || { snapshot "$QPOS_FILE" "$TMPDIR_T/qpos.before"; }
+
+  run bash "$INBOX" pending
+  [ "$status" -eq 0 ]
+  assert_substring "$output" "claude-1"
+  assert_substring "$output" "unread"
+  assert_substring "$output" "oldest"
+
+  run bash "$INBOX" pending --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert len(rows) == 1, rows
+row = rows[0]
+assert row["agent"] == "claude-1", row
+assert row["unread_bytes"] > 0, row
+assert row["oldest_pending_line_iso"].endswith("+00:00"), row
+'
+  refute_substring "$output" "first pending"
+  refute_substring "$output" "second pending"
+
+  assert_unchanged "$POS_FILE" "$TMPDIR_T/pos.before"
+  [ "$POS_MTIME" = "$(_stat_key "$POS_FILE")" ]
+  [ ! -e "$QPOS_FILE" ] || assert_unchanged "$QPOS_FILE" "$TMPDIR_T/qpos.before"
+  [ "$(_stat_size "$INBOX_FILE")" -gt 0 ]
+}
+
+@test "inbox pending: a quarantined prefix is skipped, not counted as unread" {
+  need_plugin
+  run bash "$INBOX" send claude-1 "consumed before damage"
+  [ "$status" -eq 0 ]
+  run bash "$INBOX" read claude-1 --clear-read
+  [ "$status" -eq 0 ]
+  INBOX_DIR="$HERMES_HOME/.memory-bank/agents/inbox"
+  printf 'damaged line that is not a record\n' >> "$INBOX_DIR/claude-1.md"
+  run bash "$INBOX" read claude-1
+  [ "$status" -eq 0 ]
+  [ -f "$INBOX_DIR/claude-1.qpos" ]
+  run bash "$INBOX" send claude-1 "after the damaged prefix"
+  [ "$status" -eq 0 ]
+  snapshot "$INBOX_DIR/claude-1.qpos" "$TMPDIR_T/qpos2.before"
+
+  run bash "$INBOX" pending --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert len(rows) == 1, rows
+assert rows[0]["agent"] == "claude-1", rows
+assert 0 < rows[0]["unread_bytes"] < 4096, rows
+'
+  assert_unchanged "$INBOX_DIR/claude-1.qpos" "$TMPDIR_T/qpos2.before"
+}
+
+@test "inbox pending: an empty inbox is [] in JSON and a quiet human line" {
+  need_plugin
+  run bash "$INBOX" pending
+  [ "$status" -eq 0 ]
+  assert_substring "$output" "no unread"
+  run bash "$INBOX" pending --json
+  [ "$status" -eq 0 ]
+  [ "$output" = "[]" ]
+}
+
+@test "inbox pending: a usage error is exit 2" {
+  need_plugin
+  run bash "$INBOX" pending --bogus
+  [ "$status" -eq 2 ]
+}
+
+@test "agents status: --json prints the same rows as machine-readable JSON" {
+  need_plugin
+  run bash "$AGENTS" register claude-1 --platform claude-code --task "json row"
+  [ "$status" -eq 0 ]
+  run bash "$AGENTS" status --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert isinstance(rows, list) and rows, rows
+row = next(item for item in rows if item["agent_id"] == "claude-1")
+assert row["status"] == "running", row
+assert row["platform"] == "claude-code", row
+'
+  run bash "$AGENTS" status --json --platform codex
+  [ "$status" -eq 0 ]
+  [ "$output" = "[]" ]
 }
 
 @test "peek: a registered agent's transcript tail is framed as untrusted data" {

@@ -35,10 +35,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-exec "${MB_PYTHON:-python3}" -B - "$SCRIPT_DIR" "$@" <<'PY'
+exec "${MB_PYTHON:-python3}" -B -P - "$SCRIPT_DIR" "$@" <<'PY'
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 sys.path.insert(0, sys.argv[1])
@@ -121,6 +122,9 @@ def cmd_status(board, args, registry) -> int:
     scope = "all" if (args.all_entries or args.want_status) else "active"
     entries = board.query(scope, status=args.want_status, platform=args.platform,
                           project=args.project, k=args.limit)
+    if getattr(args, "json", False):
+        print(json.dumps(entries, ensure_ascii=False))
+        return 0
     print(row(["AGENT", "KIND", "STATUS", "PLATFORM", "PROJECT", "TASK"],
               [28, 8, 11, 14, 18, 0]))
     for entry in entries:
@@ -203,6 +207,8 @@ def build_parser(registry) -> argparse.ArgumentParser:
     status.add_argument("--platform", default=None)
     status.add_argument("--project", default=None)
     status.add_argument("--limit", type=int, default=20)
+    status.add_argument("--json", action="store_true",
+                        help="print the same rows as a JSON array (board entries verbatim)")
     status.set_defaults(func=cmd_status)
 
     heartbeat = commands.add_parser("heartbeat", parents=[root],
