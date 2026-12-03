@@ -56,6 +56,23 @@ def test_the_loader_names_the_missing_api_instead_of_an_attribute_error(tmp_path
     assert "hermes-workbench" in message
 
 
+def live_plugin_available() -> bool:
+    """The positive contract needs a real installed plugin, not a fixture.
+
+    CI runners have no agents-board plugin until the job that installs the pinned
+    release lands (owner approval pending); skip there instead of failing.
+    """
+    return (load_lib().plugin_dir() / "registry.py").is_file()
+
+
+@pytest.mark.skipif(
+    not live_plugin_available(),
+    reason=(
+        "live plugin not installed — set AGENTS_BOARD_PLUGIN_DIR or run in the environment "
+        "with the agents-board plugin; the CI job that installs the pinned plugin is pending "
+        "owner approval"
+    ),
+)
 def test_the_loader_accepts_the_current_plugin():
     lib = load_lib()
     loaded = lib.load_modules(lib.plugin_dir(), ("scrub", "registry", "peek", "frame"))
