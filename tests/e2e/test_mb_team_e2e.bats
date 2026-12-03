@@ -25,6 +25,7 @@ setup() { team_fixture_setup; }
 
   # A foreign file the user staged earlier must stay staged and out of the team commit.
   echo stray >"$PROJ/stray.txt"; git -C "$PROJ" add stray.txt
+  team_judge_go A,B
   run team commit --tracks A,B -m "feat: a and b" --yes
   [ "$status" -eq 0 ]
   [ "$(git -C "$PROJ" log --format=%s -1)" = "feat: a and b" ]
@@ -155,6 +156,7 @@ PY
   printf '#!/bin/sh\nexit 1\n' >"$PROJ/.git/hooks/pre-commit"; chmod +x "$PROJ/.git/hooks/pre-commit"
   echo stray >"$PROJ/stray.txt"; git -C "$PROJ" add stray.txt
   before="$(git -C "$PROJ" diff --cached --name-status)"
+  team_judge_go A
   run team commit --tracks A -m "feat: a" --yes
   [ "$status" -eq 1 ]
   [ "$(git -C "$PROJ" diff --cached --name-status)" = "$before" ]
