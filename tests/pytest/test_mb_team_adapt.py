@@ -266,3 +266,14 @@ def test_a_reports_link_to_another_bank_is_refused(tmp_path):
         r = _run(one, *args)
         assert r.returncode == 2 and "link out of the bank" in r.stderr
     assert (two / "reports" / "demo" / "team.json").read_text(encoding="utf-8") == before
+
+
+def test_split_resolves_the_stop_and_clear_refuses_the_split_parent(tmp_path):
+    bank = _dispatched(tmp_path)
+    assert _run(bank, "adapt", "record", "S", "--from", str(_report(bank, BLOCK))).returncode == 0
+    assert _run(bank, "adapt", "split", "S").returncode == 0
+    parent = _team(bank)["tracks"][0]
+    assert "adapt" not in parent and parent["adapt_history"][0]["resolved"] == "split"
+    r = _run(bank, "adapt", "clear", "S", "--note", "x")
+    assert r.returncode == 1 and "no active ADaPT stop" in r.stderr
+    assert _team(bank)["tracks"][0]["status"] == "cancelled"

@@ -92,6 +92,11 @@ def clear(bank: str, topic: str, tid: str, note: str) -> dict:
         track = next((t for t in team["tracks"] if t["id"] == tid), None)
         if track is None or not track.get("adapt"):
             raise TeamError(f"track {tid}: no active ADaPT stop", 1)
+        if track.get("split_into") or track["status"] in st.TERMINAL:
+            raise TeamError(
+                f"track {tid} is {track['status']} (split into {track.get('split_into')}): nothing to clear",
+                1,
+            )
         track.setdefault("adapt_history", []).append(
             {**track.pop("adapt"), "cleared": note, "cleared_at": st.now()}
         )
@@ -157,6 +162,10 @@ def split(bank: str, topic: str, tid: str, source: str, tier: str) -> list[str]:
             st.resolve_track(bank, team, child)  # raises before anything is written
             children.append(child)
         parent["status"], parent["split_into"] = "cancelled", ids
+        if parent.get("adapt"):  # the split resolves the stop
+            parent.setdefault("adapt_history", []).append(
+                {**parent.pop("adapt"), "resolved": "split", "resolved_at": st.now()}
+            )
         for t in team["tracks"]:  # a track that waited for the parent now waits for all its parts
             if tid in (t.get("deps") or []) and t["id"] not in ids:
                 t["deps"] = [d for d in t["deps"] if d != tid] + ids

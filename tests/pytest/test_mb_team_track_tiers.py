@@ -39,7 +39,7 @@ _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
-    "  if (p === 'adapt') return sc.adaptFail ? {status: 'BLOCKED', summary: 'board refused'} : {status: 'DONE', summary: 'booked'};\n"
+    "  if (p === 'adapt') return sc.adaptFail ? {status: sc.adaptStatus || 'BLOCKED', summary: 'board refused'} : {status: 'DONE', summary: 'booked'};\n"
     "  if (p === 'exec' && sc.adaptExec) return {status: 'ADAPT', summary: 'too big',\n"
     "    proposed_subitems: [{title: 'core', files: ['f/core.py']}, {title: 'docs', files: ['f/docs.md']}]};\n"
     "  if (p === 'exec') return",
@@ -495,8 +495,14 @@ def test_args_asking_for_mbpipe2_roles_spawn_no_agent():
         _tiered("medium", verifier={**_tiered("medium")["verifier"], "combined": True}),
         _tiered("medium", escalate={**_tiered("medium")["escalate"], "on_no_go": True}),
         _tiered("medium", escalate={**_tiered("medium")["escalate"], "blocker_rounds": 2}),
+        _tiered("medium", escalating="bash x tier escalate A --from simple --reason NO_GO && "),
     ):
         out = _run(track)
         assert out["calls"] == [], out["calls"]
         res = out["res"][0]
         assert res["decision"] == "BAD_ARGS" and "comes in MBPIPE-2" in res["blocking"][0]
+
+
+def test_only_an_exact_done_confirms_the_adapt_record():
+    res = _run(_tiered("medium"), adaptExec=True, adaptFail=True, adaptStatus="NOT_DONE")["res"][0]
+    assert res["decision"] == "BLOCKED" and "adapt record failed" in res["blocking"][0]

@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '635b5023cc5326d0fbc0815d220dcddcc46a3cc74ce5ad4aecd8743f8a3f075f'
+const SCRIPT_SHA = '9323eb33416451477b8fdfef3639adb85fabe51041a8ad5e1d5864f3ef563929'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -96,7 +96,7 @@ You are the executor of MB Team track ${t.id}.
 Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATUS))
 
 // An ADaPT decision stands only when its record landed in team.json and on the board.
-const adaptBooked = (r) => !!(r && /DONE/.test(r.status))
+const adaptBooked = (r) => !!(r && r.status === 'DONE')
 const bookAdapt = (t, reason, action, src) => agent(`${RULES}
 
 Book the ADaPT stop of MB Team track ${t.id} (${reason}; reaction ${action}). Run exactly:
@@ -263,7 +263,7 @@ const finding = (f) => `${f.severity}${f.where ? ' ' + f.where : ''}: ${f.text}`
 // hand-made args with a fresh script_sha are checked here, before the first agent.
 const notYet = (t) => (t.provider || (t.fix && t.fix.provider) ? 'an external executor/fix'
   : t.verifier && t.verifier.combined ? 'the combined pass'
-  : t.escalate && (t.escalate.on_no_go || t.escalate.blocker_rounds) ? 'automatic escalation' : null)
+  : t.escalating || (t.escalate && (t.escalate.on_no_go || t.escalate.blocker_rounds)) ? 'automatic escalation' : null)
 
 // The full stage results live in the run's journal.jsonl; the return value stays short for the notification.
 async function runTrack(t) {
