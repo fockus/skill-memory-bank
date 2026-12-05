@@ -173,13 +173,14 @@ main() {
 
   local bank
   bank="$(mb_resolve_path "$mb_arg")"
+  MB_U="$(mb_user_dir "$bank")"
 
   if ! mkdir -p "$bank" 2>/dev/null; then
     warn "cannot create bank dir '$bank' — skipping append (fail-safe)"
     exit 0
   fi
 
-  local progress="$bank/progress.md"
+  local progress="$MB_U/progress.md"
   local lock="$bank/.work-progress.lock"
 
   local token=""

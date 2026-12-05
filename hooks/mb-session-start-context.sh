@@ -37,6 +37,7 @@ if [ -z "$MB" ] || [ ! -d "$MB" ]; then
   echo '{}'
   exit 0
 fi
+MB_U="$(mb_hook_user_dir "$MB" 2>/dev/null || printf %s "$MB")"
 
 CONTEXT="[MEMORY BANK: ACTIVE]\n\n"
 
@@ -82,19 +83,19 @@ if [ -f "$CAP_SH" ]; then
   fi
 fi
 
-if [ -f "$MB/status.md" ]; then
-  CONTEXT+="## status.md\n$(public_source "$MB/status.md" | head -30)\n\n"
+if [ -f "$MB_U/status.md" ]; then
+  CONTEXT+="## status.md\n$(public_source "$MB_U/status.md" | head -30)\n\n"
 fi
 
-if [ -f "$MB/checklist.md" ]; then
-  unfinished=$(public_source "$MB/checklist.md" | grep -E '^- \[ \]' | head -10 || true)
+if [ -f "$MB_U/checklist.md" ]; then
+  unfinished=$(public_source "$MB_U/checklist.md" | grep -E '^- \[ \]' | head -10 || true)
   if [ -n "$unfinished" ]; then
     CONTEXT+="## checklist (unfinished)\n${unfinished}\n\n"
   fi
 fi
 
-if [ -f "$MB/roadmap.md" ]; then
-  roadmap_hint=$(public_source "$MB/roadmap.md" | grep -E '^(## Now|## Next|_None\.)' | head -5 || true)
+if [ -f "$MB_U/roadmap.md" ]; then
+  roadmap_hint=$(public_source "$MB_U/roadmap.md" | grep -E '^(## Now|## Next|_None\.)' | head -5 || true)
   if [ -n "$roadmap_hint" ]; then
     CONTEXT+="## roadmap\n${roadmap_hint}\n\n"
   fi
@@ -130,8 +131,8 @@ if [ -f "$HANDOFF_LATEST" ]; then
   # lexicographically descending (`sort -r`) and take the first to get the MAX.
   # A heading may carry a trailing parenthetical, e.g. `## 2026-06-07 (topic)`.
   last_progress_epoch=0
-  if [ -f "$MB/progress.md" ]; then
-    last_date=$(public_source "$MB/progress.md" | grep -oE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' \
+  if [ -f "$MB_U/progress.md" ]; then
+    last_date=$(public_source "$MB_U/progress.md" | grep -oE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' \
       | sed -E 's/^## //' | sort -r | head -1 || true)
     if [ -n "$last_date" ]; then
       # BSD date (-j -f) then GNU date (-d); fall back to 0 on parse failure.

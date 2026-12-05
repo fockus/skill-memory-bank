@@ -111,8 +111,9 @@ if [ -z "$SID" ]; then
 fi
 
 MB_PATH="$(mb_resolve_path "${2:-}")"
+MB_U="$(mb_user_dir "$MB_PATH")"
 SESSION_DIR="$MB_PATH/session"
-PROGRESS="$MB_PATH/progress.md"
+PROGRESS="$MB_U/progress.md"
 
 # ── Resolve the session file ─────────────────────────────────────────────────
 # Accept a date prefix (2026-06-11), an 8-char session id (431491af), or any

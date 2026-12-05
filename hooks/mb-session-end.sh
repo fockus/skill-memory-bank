@@ -42,6 +42,7 @@ fi
 . "$HOOK_DIR/lib/session-common.sh"
 
 MB="$(sc_resolve_mb "$CWD")"
+MB_U="$(sc_user_dir "$MB" 2>/dev/null || printf %s "$MB")"
 [ -n "$MB" ] || exit 0
 [ -n "$SID" ] || exit 0
 
@@ -89,8 +90,8 @@ trap 'sc_unlock "$LOCK"' EXIT INT TERM
 
 # existing note titles (dedup signal for the judge)
 titles=""
-if [ -d "$MB/notes" ]; then
-  titles="$(grep -rh '^# ' "$MB/notes"/*.md 2>/dev/null | sed 's/^# //' | head -50)"
+if [ -d "$MB_U/notes" ]; then
+  titles="$(grep -rh '^# ' "$MB_U/notes"/*.md 2>/dev/null | sed 's/^# //' | head -50)"
 fi
 
 JUDGE_PROMPT="You are a strict judge deciding whether this Claude Code session produced durable, reusable knowledge worth a Memory Bank note. Qualify ONLY for: a new reusable pattern; a non-trivial architectural decision with rationale; a gotcha that saves future time; a non-trivial bug fix with a non-obvious root cause; an important project convention/config. Exclude routine edits, renames, formatting, trivial answers/translations, and anything already covered by these existing note titles:
@@ -135,7 +136,7 @@ count="$(printf '%s' "$notes_json" | "$JQ" 'length' 2>/dev/null || echo 0)"
 
 linklist="$MB/session/.links.$$"
 : > "$linklist"
-mkdir -p "$MB/notes"
+mkdir -p "$MB_U/notes"
 i=0
 while [ "$i" -lt "$count" ]; do
   title="$(printf '%s' "$notes_json" | "$JQ" -r ".[$i].title // empty")"
@@ -147,7 +148,7 @@ while [ "$i" -lt "$count" ]; do
     slug="$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' \
       | tr -s '-' | sed 's/^-*//; s/-*$//' | cut -c1-50 | sed 's/-*$//')"
     [ -n "$slug" ] || slug="note"
-    notefile="$MB/notes/$(date +%Y-%m-%d)_$(date +%H%M)_${slug}.md"
+    notefile="$MB_U/notes/$(date +%Y-%m-%d)_$(date +%H%M)_${slug}.md"
     [ -e "$notefile" ] && notefile="${notefile%.md}-$i.md"
     {
       printf -- '---\ntype: note\ntags: [session-memory]\nimportance: medium\nsource: session-memory\n---\n\n'

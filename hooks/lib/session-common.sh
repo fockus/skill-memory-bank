@@ -14,6 +14,15 @@ sc_resolve_mb() (
   MB_AGENT="$agent" mb_hook_resolve_mb_path "$dir" || true
 )
 
+# Personal dir of the current user (<mb>/users/<nick> in a multi-user bank), else <mb>.
+sc_user_dir() (
+  local hook_dir
+  hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || { printf '%s\n' "$1"; exit 0; }
+  # shellcheck source=hooks/_skill_root.sh
+  . "$hook_dir/_skill_root.sh" || { printf '%s\n' "$1"; exit 0; }
+  HOOK_DIR="$hook_dir" mb_hook_user_dir "$1"
+)
+
 # Build the per-session file path: <mb>/session/<date>_<hhmm>_<sid8>.md
 sc_session_file() {
   local mb="$1" sid="$2" date="$3" hhmm="$4"

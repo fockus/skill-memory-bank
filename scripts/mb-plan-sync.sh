@@ -27,15 +27,16 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 PLAN_FILE="${1:?Usage: mb-plan-sync.sh <plan-file> [mb_path]}"
 MB_PATH=$(mb_resolve_path "${2:-}")
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 if [ ! -f "$PLAN_FILE" ]; then
   echo "[error] Plan not found: $PLAN_FILE" >&2
   exit 1
 fi
 
-CHECKLIST="$MB_PATH/checklist.md"
-PLAN_MD="$MB_PATH/roadmap.md"
-STATUS_MD="$MB_PATH/status.md"
+CHECKLIST="$MB_U/checklist.md"
+PLAN_MD="$MB_U/roadmap.md"
+STATUS_MD="$MB_U/status.md"
 
 [ -f "$CHECKLIST" ] || { echo "[error] checklist.md not found: $CHECKLIST" >&2; exit 1; }
 [ -f "$PLAN_MD" ]   || { echo "[error] roadmap.md not found: $PLAN_MD" >&2; exit 1; }

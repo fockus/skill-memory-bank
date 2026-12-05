@@ -55,7 +55,8 @@ if [ ! -d "$MB_PATH_RAW" ]; then
   exit 1
 fi
 MB_PATH=$(cd "$MB_PATH_RAW" && pwd)
-CHECKLIST="$MB_PATH/checklist.md"
+MB_U="$(mb_user_dir "$MB_PATH")"
+CHECKLIST="$MB_U/checklist.md"
 
 if [ ! -f "$CHECKLIST" ]; then
   echo "[info] no checklist.md at $CHECKLIST — nothing to prune"
@@ -75,7 +76,7 @@ _resolve_cap() {
   printf '%s\n' "$raw"
 }
 CAP=$(_resolve_cap)
-PLANS_DIR="$MB_PATH/plans"
+PLANS_DIR="$MB_U/plans"
 TODAY=$(date +%Y-%m-%d)
 
 CANDIDATES=$(python3 "$CHECKLIST_V2" plan --checklist "$CHECKLIST" --plans-dir "$PLANS_DIR")
@@ -96,7 +97,7 @@ fi
 # Archive each candidate BEFORE it leaves the checklist: append, then verify the
 # full archived text is on disk. An unconfirmed append (lock held, write error)
 # drops the candidate — the block stays in the checklist rather than vanishing.
-PROGRESS="$MB_PATH/progress.md"
+PROGRESS="$MB_U/progress.md"
 DROP_ARGS=()
 
 # Is this exact archive entry (heading + body) already in progress.md? The
@@ -131,4 +132,5 @@ python3 "$CHECKLIST_V2" apply --checklist "$CHECKLIST" --plans-dir "$PLANS_DIR" 
   --cap "$CAP" "${DROP_ARGS[@]+"${DROP_ARGS[@]}"}"
 rc=$?
 set -e
+mb_users_rebuild "$MB_PATH" || echo "[warn] mb-users build failed (non-fatal)" >&2
 exit "$rc"

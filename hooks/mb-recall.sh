@@ -82,6 +82,8 @@ fi
 targets=()
 [ -d "$MB/session" ] && targets+=("$MB/session")
 [ -d "$MB/notes" ] && targets+=("$MB/notes")
+MB_U="$(sc_user_dir "$MB" 2>/dev/null || true)"
+[ -n "$MB_U" ] && [ "$MB_U" != "$MB" ] && [ -d "$MB_U/notes" ] && targets+=("$MB_U/notes")
 if [ "${#targets[@]}" -eq 0 ]; then
   echo "no session/ or notes/ to search"
   exit 0

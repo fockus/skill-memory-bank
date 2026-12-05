@@ -80,6 +80,7 @@ MB_PATH="$(mb_resolve_path "$MB_ARG")"
 # arg) would otherwise be re-resolved against the repo root and silently plan the
 # wrong directory.
 MB_PATH="$(mb_normalize_path "$MB_PATH")"
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 # ── Pass 1: deterministic plan (Python module, stdlib only) ──────────────────
 # Emits one tab-separated directive per line; nothing else goes to stdout. Kinds:
@@ -115,9 +116,9 @@ fi
 
 # ── --apply: perform the writes/moves ────────────────────────────────────────
 ARCHIVE_DIR="$MB_PATH/session/archive"
-PROGRESS="$MB_PATH/progress.md"
+PROGRESS="$MB_U/progress.md"
 PROGRESS_ARCHIVE="$MB_PATH/progress-archive.md"
-NOTES_DIR="$MB_PATH/notes"
+NOTES_DIR="$MB_U/notes"
 mkdir -p "$ARCHIVE_DIR" "$NOTES_DIR"
 
 POINTER_TEXT=""

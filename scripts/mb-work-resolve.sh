@@ -132,16 +132,18 @@ case "${#positional[@]}" in
 esac
 
 BANK=$(mb_resolve_path "$MB_ARG")
+MB_U="$(mb_user_dir "$BANK")"
 
 # ── Form 5: empty target ────────────────────────────────────────────
 if [ -z "$TARGET" ]; then
-  links=$(list_active_plan_links_portable "$BANK" || true)
+  # Roadmap links are relative to the roadmap's dir (users/<nick>/ in a multi-user bank).
+  links=$(list_active_plan_links_portable "$MB_U" | awk -v p="${MB_U#"$BANK"}" 'NF { sub(/^\//, "", p); print (p == "" ? "" : p "/") $0 }' || true)
   count=0
   if [ -n "$links" ]; then
     count=$(printf '%s\n' "$links" | grep -c .)
   fi
   if [ "$count" -eq 0 ]; then
-    echo "[work-resolve] no active plan in $BANK/roadmap.md" >&2
+    echo "[work-resolve] no active plan in $MB_U/roadmap.md" >&2
     exit 1
   fi
 
@@ -275,7 +277,7 @@ if [ -f "$TARGET" ]; then
 fi
 
 # ── Form 2: substring search in plans/ (excluding done/) ────────────
-plans_dir="$BANK/plans"
+plans_dir="$MB_U/plans"
 if [ -d "$plans_dir" ]; then
   # Match the file name only: a parent directory (e.g. TMPDIR) may contain the target.
   matches=$(find "$plans_dir" -maxdepth 1 -type f -name '*.md' 2>/dev/null | T="$TARGET" awk -F/ 'index($NF, ENVIRON["T"])' || true)

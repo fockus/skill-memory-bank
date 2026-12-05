@@ -8,6 +8,7 @@ set -euo pipefail
 source "$(dirname "$0")/_lib.sh"
 
 MB_PATH=$(mb_resolve_path "${1:-}")
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 if [[ ! -d "$MB_PATH" ]]; then
   echo "[MEMORY BANK: INACTIVE] Directory $MB_PATH not found" >&2
@@ -43,26 +44,26 @@ done
 echo ""
 
 # Notes
-if [[ -d "$MB_PATH/notes" ]]; then
-  count=$(find "$MB_PATH/notes" -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
+if [[ -d "$MB_U/notes" ]]; then
+  count=$(find "$MB_U/notes" -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
   echo "## Notes ($count)"
-  find "$MB_PATH/notes" -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
+  find "$MB_U/notes" -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
     echo "  $(basename "$f")"
   done
   echo ""
 fi
 
 # Plans
-if [[ -d "$MB_PATH/plans" ]]; then
-  active=$(find "$MB_PATH/plans" -maxdepth 1 -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
+if [[ -d "$MB_U/plans" ]]; then
+  active=$(find "$MB_U/plans" -maxdepth 1 -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
   done_count=0
-  [[ -d "$MB_PATH/plans/done" ]] && done_count=$(find "$MB_PATH/plans/done" -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$MB_U/plans/done" ]] && done_count=$(find "$MB_U/plans/done" -name "*.md" -type f 2>/dev/null | wc -l | tr -d ' ')
   echo "## Plans (active: $active, done: $done_count)"
-  find "$MB_PATH/plans" -maxdepth 1 -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
+  find "$MB_U/plans" -maxdepth 1 -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
     echo "  [active] $(basename "$f")"
   done
-  if [[ -d "$MB_PATH/plans/done" ]]; then
-    find "$MB_PATH/plans/done" -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
+  if [[ -d "$MB_U/plans/done" ]]; then
+    find "$MB_U/plans/done" -name "*.md" -type f 2>/dev/null | sort -r | while IFS= read -r f; do
       echo "  [done]   $(basename "$f")"
     done
   fi

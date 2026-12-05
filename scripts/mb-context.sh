@@ -35,6 +35,7 @@ while [[ "${1:-}" == --* ]]; do
 done
 
 MB_PATH=$(mb_resolve_path "${1:-}")
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 if [[ ! -d "$MB_PATH" ]]; then
   echo "[MEMORY BANK: INACTIVE] Directory $MB_PATH not found"
@@ -140,7 +141,11 @@ echo ""
 
 # Core files
 for file in status.md roadmap.md checklist.md research.md; do
-  filepath="$MB_PATH/$file"
+  filepath="$MB_PATH/$file" label="$file"
+  case "$file" in
+    research.md) ;;
+    *) filepath="$MB_U/$file"; label="${filepath#"$MB_PATH"/}" ;;
+  esac
   if [[ -L "$filepath" ]]; then
     echo "[context] skip symlink: $filepath" >&2
     continue
@@ -150,11 +155,15 @@ for file in status.md roadmap.md checklist.md research.md; do
       echo "[context] skip out-of-bank file: $filepath" >&2
       continue
     }
-    echo "--- $file ---"
+    echo "--- $label ---"
     _emit_core_file "$file" "$safe"
     echo ""
   fi
 done
+if mb_users_enabled "$MB_PATH"; then
+  echo "Team view (built by mb-users.sh build, read on demand): status.md roadmap.md checklist.md"
+  echo ""
+fi
 
 # Glossary pointer (C10): one line iff `<bank>/glossary.md` is a regular file.
 # Read-only: the file content is never concatenated (NFR-001 token economy);
@@ -167,8 +176,8 @@ if [[ -f "$glossary_path" && ! -L "$glossary_path" ]]; then
 fi
 
 # Active plans (not in `done/`)
-if [[ -d "$MB_PATH/plans" ]]; then
-  active_plans=$(find "$MB_PATH/plans" -maxdepth 1 -name "*.md" -type f ! -type l 2>/dev/null | sort -r | head -3)
+if [[ -d "$MB_U/plans" ]]; then
+  active_plans=$(find "$MB_U/plans" -maxdepth 1 -name "*.md" -type f ! -type l 2>/dev/null | sort -r | head -3)
   if [[ -n "$active_plans" ]]; then
     echo "--- Active plans ---"
     while IFS= read -r plan; do
@@ -257,8 +266,8 @@ if [[ -d "$MB_PATH/codebase" ]]; then
 fi
 
 # Latest note
-if [[ -d "$MB_PATH/notes" ]]; then
-  latest_note=$(find "$MB_PATH/notes" -name "*.md" -type f 2>/dev/null | sort -r | head -1)
+if [[ -d "$MB_U/notes" ]]; then
+  latest_note=$(find "$MB_U/notes" -name "*.md" -type f 2>/dev/null | sort -r | head -1)
   if [[ -n "$latest_note" ]]; then
     echo "--- Latest note: $(basename "$latest_note") ---"
     cat "$latest_note"

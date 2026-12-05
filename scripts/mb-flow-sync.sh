@@ -125,7 +125,7 @@ sync_flow() {
     printf '[mb-flow-sync] refusing to write the mb-flow fence from a fan-out branch context (MB_FANOUT_BRANCH_INDEX=%s) — the fence is initiator-only, written once serially (open-Q2/DoD#3)\n' "$MB_FANOUT_BRANCH_INDEX" >&2
     return 1
   fi
-  local status_file="$mb/status.md"
+  local status_file="$MB_U/status.md"
   local lock="$mb/.flow.lock"
 
   mkdir -p "$mb"
@@ -558,6 +558,7 @@ main() {
 
   local mb
   mb="$(mb_resolve_path "$mb_arg")"
+  MB_U="$(mb_user_dir "$mb")"
   if [ ! -d "$mb" ]; then
     printf '[mb-flow-sync] .memory-bank not found at: %s\n' "$mb" >&2
     return 1

@@ -72,7 +72,8 @@ if [ -z "$TYPE" ] || [ -z "$TOPIC" ]; then
 fi
 
 MB_PATH=$(mb_resolve_path "$MB_ARG")
-PLANS_DIR="$MB_PATH/plans"
+MB_U="$(mb_user_dir "$MB_PATH")"
+PLANS_DIR="$MB_U/plans"
 
 case "$TIER" in ""|small|standard|large|extra) ;; *) echo "[error] --tier must be small|standard|large|extra" >&2; exit 1 ;; esac
 

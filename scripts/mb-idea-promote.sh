@@ -32,6 +32,7 @@ source "$SCRIPT_DIR/_lib.sh"
 ID="${1:?Usage: mb-idea-promote.sh <I-NNN> <type> [mb_path]}"
 TYPE="${2:?Usage: mb-idea-promote.sh <I-NNN> <type> [mb_path]}"
 MB_PATH=$(mb_resolve_path "${3:-}")
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 case "$TYPE" in
   feature|fix|refactor|experiment) ;;
@@ -86,7 +87,7 @@ partial() {  # $1 = backlog_updated
 }
 
 finish_sync() {
-  "$SCRIPT_DIR/mb-plan-sync.sh" "$MB_PATH/plans/$plan_basename" "$MB_PATH" >/dev/null || partial true
+  "$SCRIPT_DIR/mb-plan-sync.sh" "$MB_U/plans/$plan_basename" "$MB_PATH" >/dev/null || partial true
 }
 
 case "$status" in
@@ -97,11 +98,11 @@ case "$status" in
   IN-PROGRESS)
     # Heal a previous partial run (backlog written, sync missing); else refuse.
     plan_basename=$(printf '%s' "$plan_link" | sed -n 's/.*(plans\/\([^)]*\)).*/\1/p')
-    if [ -n "$plan_basename" ] && [ -f "$MB_PATH/plans/$plan_basename" ] \
-       && ! grep -qF "$plan_basename" "$MB_PATH/roadmap.md" 2>/dev/null; then
+    if [ -n "$plan_basename" ] && [ -f "$MB_U/plans/$plan_basename" ] \
+       && ! grep -qF "$plan_basename" "$MB_U/roadmap.md" 2>/dev/null; then
       finish_sync
       echo "[promote] $ID → $plan_basename (sync completed)"
-      printf '%s\n' "$MB_PATH/plans/$plan_basename"
+      printf '%s\n' "$MB_U/plans/$plan_basename"
       exit 0
     fi
     echo "[error] Idea $ID is already IN-PROGRESS" >&2; exit 2 ;;
@@ -128,7 +129,7 @@ if [ -z "$plan_basename" ]; then
   plan_path=$("$SCRIPT_DIR/mb-plan.sh" "$TYPE" "$title" "$MB_PATH")
   plan_basename=$(basename "$plan_path")
 fi
-plan_path="$MB_PATH/plans/$plan_basename"
+plan_path="$MB_U/plans/$plan_basename"
 
 [ "${MB_PROMOTE_FAULT:-}" = "after_plan" ] && partial false
 mb_backlog_transition_locked "$BACKLOG" "$ID" IN-PROGRESS \

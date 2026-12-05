@@ -43,6 +43,7 @@ if [ ! -d "$MB_PATH_RAW" ]; then
   exit 1
 fi
 MB_PATH=$(cd "$MB_PATH_RAW" && pwd)
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 mtime_days() {
   local f="$1" now mtime
@@ -86,20 +87,20 @@ plan_done_signal() {
   if [[ "$rel" == plans/done/* ]]; then
     echo "in_done_dir"; return 0
   fi
-  if [ -f "$MB_PATH/checklist.md" ] \
-     && grep -E '(✅|\[x\])' "$MB_PATH/checklist.md" 2>/dev/null | grep -qF "$basename"; then
+  if [ -f "$MB_U/checklist.md" ] \
+     && grep -E '(✅|\[x\])' "$MB_U/checklist.md" 2>/dev/null | grep -qF "$basename"; then
     echo "checklist_done"; return 0
   fi
   local f
-  for f in "$MB_PATH/progress.md" "$MB_PATH/status.md"; do
+  for f in "$MB_U/progress.md" "$MB_U/status.md"; do
     [ -f "$f" ] || continue
     if grep -E 'completed|done|closed|shipped' "$f" 2>/dev/null \
        | grep -qF "$basename"; then
       echo "progress_done"; return 0
     fi
   done
-  if [ -f "$MB_PATH/checklist.md" ] \
-     && grep -E '(⬜|\[ \])' "$MB_PATH/checklist.md" 2>/dev/null | grep -qF "$basename"; then
+  if [ -f "$MB_U/checklist.md" ] \
+     && grep -E '(⬜|\[ \])' "$MB_U/checklist.md" 2>/dev/null | grep -qF "$basename"; then
     echo "checklist_todo"; return 1
   fi
   return 1
@@ -143,15 +144,15 @@ note_compress_body() {
 }
 
 collect_plan_candidates() {
-  if [ -d "$MB_PATH/plans/done" ]; then
+  if [ -d "$MB_U/plans/done" ]; then
     while IFS= read -r -d '' f; do
       local age rel
       age=$(mtime_days "$f")
       rel="${f#"$MB_PATH"/}"
       [ "$age" -gt "$PLAN_AGE_DAYS" ] && printf '%s\tin_done_dir\t%s\n' "$rel" "$age"
-    done < <(find "$MB_PATH/plans/done" -type f -name '*.md' -print0 2>/dev/null)
+    done < <(find "$MB_U/plans/done" -type f -name '*.md' -print0 2>/dev/null)
   fi
-  if [ -d "$MB_PATH/plans" ]; then
+  if [ -d "$MB_U/plans" ]; then
     while IFS= read -r -d '' f; do
       local age rel reason
       age=$(mtime_days "$f")
@@ -163,12 +164,12 @@ collect_plan_candidates() {
           printf '%s\t%s\t%s\n' "$rel" "$reason" "$age"
         fi
       fi
-    done < <(find "$MB_PATH/plans" -maxdepth 1 -type f -name '*.md' -print0 2>/dev/null)
+    done < <(find "$MB_U/plans" -maxdepth 1 -type f -name '*.md' -print0 2>/dev/null)
   fi
 }
 
 collect_active_plan_warnings() {
-  [ -d "$MB_PATH/plans" ] || return 0
+  [ -d "$MB_U/plans" ] || return 0
   while IFS= read -r -d '' f; do
     local age rel signal
     age=$(mtime_days "$f")
@@ -180,11 +181,11 @@ collect_active_plan_warnings() {
        && [ "$signal" != "in_done_dir" ]; then
       printf '%s\t%s\n' "$rel" "$age"
     fi
-  done < <(find "$MB_PATH/plans" -maxdepth 1 -type f -name '*.md' -print0 2>/dev/null)
+  done < <(find "$MB_U/plans" -maxdepth 1 -type f -name '*.md' -print0 2>/dev/null)
 }
 
 collect_note_candidates() {
-  [ -d "$MB_PATH/notes" ] || return 0
+  [ -d "$MB_U/notes" ] || return 0
   while IFS= read -r -d '' f; do
     local rel age imp
     rel="${f#"$MB_PATH"/}"
@@ -198,7 +199,7 @@ collect_note_candidates() {
     [ "$imp" = "low" ] || continue
     note_referenced "$rel" && continue
     printf '%s\tlow_age_unref\t%s\n' "$rel" "$age"
-  done < <(find "$MB_PATH/notes" -type f -name '*.md' -print0 2>/dev/null)
+  done < <(find "$MB_U/notes" -type f -name '*.md' -print0 2>/dev/null)
 }
 
 # Stale session logs: session/*.md older than SESSION_AGE_DAYS, excluding the
@@ -245,7 +246,7 @@ apply_plan_archive() {
 }
 
 apply_note_archive() {
-  local rel="$1" f="$MB_PATH/$1" archive_dir="$MB_PATH/notes/archive" base dest
+  local rel="$1" f="$MB_PATH/$1" archive_dir="$MB_U/notes/archive" base dest
   [ -f "$f" ] || return 0
   mkdir -p "$archive_dir"
   base=$(basename "$rel")

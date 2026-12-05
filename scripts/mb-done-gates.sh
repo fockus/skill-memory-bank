@@ -57,6 +57,7 @@ case "$OUT" in
 esac
 
 MB="$(mb_resolve_path "$MB_ARG")"
+MB_U="$(mb_user_dir "$MB")"
 
 # ---- config (pipeline.yaml:done_gates) --------------------------------------
 
@@ -381,7 +382,7 @@ FAILURE_JSON="$TMP_DIR/done-gate-failure-$TS.json"
   printf ']}\n'
 } > "$FAILURE_JSON"
 
-PROGRESS="$MB/progress.md"
+PROGRESS="$MB_U/progress.md"
 TODAY="$(date +%Y-%m-%d)"
 [[ -f "$PROGRESS" ]] || printf '# Progress\n' > "$PROGRESS"
 

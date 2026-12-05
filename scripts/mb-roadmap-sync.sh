@@ -48,13 +48,14 @@ for arg in "$@"; do
 done
 
 MB_PATH=$(mb_resolve_path "$MB_ARG")
+MB_U="$(mb_user_dir "$MB_PATH")"
 [ -d "$MB_PATH" ] || {
 	echo "[error] .memory-bank not found at: $MB_PATH" >&2
 	exit 1
 }
 
-ROADMAP="$MB_PATH/roadmap.md"
-PLANS_DIR="$MB_PATH/plans"
+ROADMAP="$MB_U/roadmap.md"
+PLANS_DIR="$MB_U/plans"
 
 [ -f "$ROADMAP" ] || {
 	echo "[error] roadmap.md not found: $ROADMAP" >&2
@@ -347,3 +348,4 @@ if new_text != roadmap_text:
 
 print(f"[roadmap-sync] plans={len(plans)} now={len(now_plans)} next={len(next_plans)} parallel={len(parallel_plans)} paused={len(paused_plans)} specs={len(linked_specs_set)}")
 PY
+mb_users_rebuild "$MB_PATH" || echo "[warn] mb-users build failed (non-fatal)" >&2

@@ -146,3 +146,17 @@ mb_hook_resolve_mb_path() {
 
   return 1
 }
+
+# Personal dir of the current user in a multi-user bank (<mb>/users/<nick>),
+# else <mb>. Fail-open for hooks: an unknown user falls back to <mb>.
+mb_hook_user_dir() {
+  local mb="$1" scripts
+  if [ -n "$mb" ] && [ -d "$mb/users" ]; then
+    scripts="$(mb_skill_scripts_dir "${HOOK_DIR:-$(dirname "${BASH_SOURCE[0]}")}" 2>/dev/null || true)"
+    if [ -f "$scripts/_lib_users.sh" ]; then
+      # shellcheck source=/dev/null
+      ( . "$scripts/_lib_users.sh" && mb_user_dir "$mb" ) 2>/dev/null && return 0
+    fi
+  fi
+  printf '%s\n' "$mb"
+}

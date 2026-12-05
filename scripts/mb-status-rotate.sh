@@ -64,8 +64,9 @@ if [ ! -d "$MB_PATH_RAW" ]; then
   exit 1
 fi
 MB_PATH=$(cd "$MB_PATH_RAW" && pwd)
-STATUS="$MB_PATH/status.md"
-PROGRESS="$MB_PATH/progress.md"
+MB_U="$(mb_user_dir "$MB_PATH")"
+STATUS="$MB_U/status.md"
+PROGRESS="$MB_U/progress.md"
 
 if [ ! -f "$STATUS" ]; then
   echo "[info] no status.md at $STATUS — nothing to rotate"
@@ -152,3 +153,4 @@ cp -p "$STATUS" "$TMP"
 cat "$WORK/status-new.txt" > "$TMP"
 mv -f "$TMP" "$STATUS"
 echo "[apply] archived $COUNT section(s) to progress.md; wrote $STATUS (backup: .status.md.bak.$TS)"
+mb_users_rebuild "$MB_PATH" || echo "[warn] mb-users build failed (non-fatal)" >&2

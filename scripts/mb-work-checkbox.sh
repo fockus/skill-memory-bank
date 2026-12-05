@@ -90,6 +90,7 @@ cmd_flip() {
 
 	local bank
 	bank=$(mb_resolve_path "$mb_arg")
+	MB_U="$(mb_user_dir "$bank")"
 	local state
 	state=$(mbw_state_slot "$bank" "$run_id")
 	if [ ! -f "$state" ]; then
@@ -195,13 +196,14 @@ PY
 	# Mirror the flip into the plan's checklist.md v2 block. The plan-file flip
 	# above is the gate; the checklist is a view, so a missing block or a broken
 	# mirror warns and never fails the loop.
-	local checklist="$bank/checklist.md"
+	local checklist="$MB_U/checklist.md"
 	if [ -f "$checklist" ]; then
 		python3 "$SCRIPT_DIR/mb-checklist-v2.py" flip --checklist "$checklist" \
 			--plan-basename "$(basename "$file")" --stage "$item_no" 2>/dev/null \
 			|| echo "[checkbox] no checklist block for item $item_no — mirror skipped" >&2
 	fi
 	echo "[checkbox] flipped item $item_no in $file"
+	mb_users_rebuild "$bank" || echo "[warn] mb-users build failed (non-fatal)" >&2
 }
 
 main() {

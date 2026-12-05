@@ -71,6 +71,7 @@ if [ ! -d "$MB_PATH_RAW" ]; then
   exit 2
 fi
 MB_PATH=$(cd "$MB_PATH_RAW" && pwd)
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 # Kill-switch: env wins, then the per-bank `.mb-config` toggle.
 _cap_disabled() {
@@ -94,7 +95,7 @@ fi
 # Counting + cap resolution live in python (line arithmetic and precedence in
 # bash is where these scripts historically go wrong); bash stays the CLI.
 _report() {
-  MB_CC_PATH="$MB_PATH" MB_CC_JSON="$JSON" python3 - <<'PY'
+  MB_CC_PATH="$MB_PATH" MB_CC_USER="$MB_U" MB_CC_JSON="$JSON" python3 - <<'PY'
 import json
 import os
 
@@ -121,7 +122,7 @@ def cap(env_name: str, config_key: str, default: int) -> int:
 
 
 def lines(name: str) -> int:
-    path = os.path.join(mb, name)
+    path = os.path.join(os.environ.get("MB_CC_USER") or mb, name)
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             return len(fh.read().splitlines())

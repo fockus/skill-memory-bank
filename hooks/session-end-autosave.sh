@@ -80,7 +80,7 @@ touch "$AUTO_LOCK"
 trap 'rm -f "$AUTO_LOCK"' EXIT INT TERM
 
 # ═══ progress.md ═══
-PROGRESS="$MB/progress.md"
+PROGRESS="$(mb_hook_user_dir "$MB" 2>/dev/null || printf %s "$MB")/progress.md"
 [ -f "$PROGRESS" ] || exit 0   # do not create it here — that is /mb init's job
 
 SID=$(printf '%s' "$INPUT" | jq -r '.session_id // "unknown"' 2>/dev/null || echo "unknown")

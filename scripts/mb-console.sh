@@ -23,13 +23,15 @@ done
 bank="$(mb_resolve_path "$mb")"
 [ -d "$bank" ] || { echo "mb-console: no Memory Bank at $bank" >&2; exit 2; }
 bank="$(cd "$bank" && pwd)"
+# The console is personal in a multi-user bank (users/<nick>/orchestrator-console.md).
+udir="$(mb_user_dir "$bank")"
 
 case "${args[0]}" in
   line)
     [ "${#args[@]}" -eq 4 ] || { echo "mb-console: line <track> <status> <note>" >&2; exit 2; }
     exec bash "$SCRIPT_DIR/mb-lock.sh" run console --owner "console:${args[1]}" --wait 60 --mb "$bank" -- \
-      python3 "$SCRIPT_DIR/mb_team_console.py" line "$bank" "${args[1]}" "${args[2]}" "${args[3]}"
+      python3 "$SCRIPT_DIR/mb_team_console.py" line "$udir" "${args[1]}" "${args[2]}" "${args[3]}"
     ;;
-  check) exec python3 "$SCRIPT_DIR/mb_team_console.py" check "$bank" ;;
+  check) exec python3 "$SCRIPT_DIR/mb_team_console.py" check "$udir" ;;
   *) echo "mb-console: unknown subcommand '${args[0]}'" >&2; exit 2 ;;
 esac

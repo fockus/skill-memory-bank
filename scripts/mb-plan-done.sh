@@ -25,6 +25,7 @@ source "$(dirname "$0")/_lib.sh"
 
 PLAN_FILE="${1:?Usage: mb-plan-done.sh <plan-file> [mb_path]}"
 MB_PATH=$(mb_resolve_path "${2:-}")
+MB_U="$(mb_user_dir "$MB_PATH")"
 LIMIT="${MB_RECENT_DONE_LIMIT:-10}"
 
 if [ ! -f "$PLAN_FILE" ]; then
@@ -32,7 +33,7 @@ if [ ! -f "$PLAN_FILE" ]; then
   exit 1
 fi
 
-PLANS_DIR="$MB_PATH/plans"
+PLANS_DIR="$MB_U/plans"
 DONE_DIR="$PLANS_DIR/done"
 
 abs_plan=$(cd "$(dirname "$PLAN_FILE")" && pwd)/$(basename "$PLAN_FILE")
@@ -48,9 +49,9 @@ if [ -n "$abs_done" ] && [[ "$abs_plan" == "$abs_done"/* ]]; then
   exit 3
 fi
 
-CHECKLIST="$MB_PATH/checklist.md"
-PLAN_MD="$MB_PATH/roadmap.md"
-STATUS_MD="$MB_PATH/status.md"
+CHECKLIST="$MB_U/checklist.md"
+PLAN_MD="$MB_U/roadmap.md"
+STATUS_MD="$MB_U/status.md"
 BACKLOG_MD="$MB_PATH/backlog.md"
 BASENAME=$(basename "$PLAN_FILE")
 TODAY=$(date +%Y-%m-%d)
@@ -281,7 +282,7 @@ fi
 # Regenerate index.json only if a note/lesson changed since last index (idempotent — no churn on clean reruns).
 if [ -f "$SCRIPT_DIR/mb-index-json.py" ]; then
   _idx="$MB_PATH/index.json"
-  if [ ! -f "$_idx" ] || [ -n "$(find "$MB_PATH/notes" "$MB_PATH/lessons.md" -type f -newer "$_idx" 2>/dev/null | head -1)" ]; then
+  if [ ! -f "$_idx" ] || [ -n "$(find "$MB_U/notes" "$MB_PATH/lessons.md" -type f -newer "$_idx" 2>/dev/null | head -1)" ]; then
     python3 "$SCRIPT_DIR/mb-index-json.py" "$MB_PATH" >/dev/null 2>&1 \
       || echo "[warn] mb-index-json.py failed (non-fatal)" >&2
   fi
@@ -290,3 +291,4 @@ fi
 if [ -x "$SCRIPT_DIR/mb-drift.sh" ]; then
   "$SCRIPT_DIR/mb-drift.sh" "$(dirname "$MB_PATH")" >/dev/null || true
 fi
+mb_users_rebuild "$MB_PATH" || echo "[warn] mb-users build failed (non-fatal)" >&2

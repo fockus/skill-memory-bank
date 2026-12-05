@@ -46,6 +46,20 @@ TOOLS = {
 }
 
 
+def user_dir(bank: Path) -> Path:
+    """users/<nick> of a multi-user bank (resolved by scripts/_lib_users.sh), else the bank."""
+    if not (bank / "users").is_dir():
+        return bank
+    lib = SKILL / "scripts" / "_lib_users.sh"
+    res = subprocess.run(
+        ["bash", "-c", '. "$1" && mb_user_dir "$2"', "_", str(lib), str(bank)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    out = res.stdout.strip()
+    return Path(out) if res.returncode == 0 and out else bank
+
 def to_event(payload: dict) -> dict:
     ti = payload.get("tool_input") or {}
     return {
@@ -90,7 +104,7 @@ def on_stop(payload: dict, sid: str, st: dict) -> None:
         and (bank / "COORDINATION.md").exists()
     ):
         changes.append((bank / "COORDINATION.md").stat().st_mtime)
-    console = bank / "orchestrator-console.md"
+    console = user_dir(bank) / "orchestrator-console.md"
     newest = max(changes)
     why = []
     if not console.exists() or console.stat().st_mtime < newest:

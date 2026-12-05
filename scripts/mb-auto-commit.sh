@@ -66,6 +66,7 @@ if [ ! -d "$MB_PATH_RAW" ]; then
   exit 0
 fi
 MB_PATH=$(cd "$MB_PATH_RAW" && pwd)
+MB_U="$(mb_user_dir "$MB_PATH")"
 
 REPO_ROOT=$(git -C "$MB_PATH" rev-parse --show-toplevel 2>/dev/null || echo "")
 if [ -z "$REPO_ROOT" ]; then
@@ -136,7 +137,7 @@ if [ "$outside_dirty" -eq 1 ]; then
 fi
 
 # Build commit subject from progress.md last `### ` heading.
-PROGRESS_FILE="$MB_PATH/progress.md"
+PROGRESS_FILE="$MB_U/progress.md"
 heading=""
 if [ -f "$PROGRESS_FILE" ]; then
   heading=$(awk '

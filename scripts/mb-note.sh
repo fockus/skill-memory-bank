@@ -11,7 +11,8 @@ source "$(dirname "$0")/_lib.sh"
 
 TOPIC="${1:?Usage: mb-note.sh <topic> [mb_path]}"
 MB_PATH=$(mb_resolve_path "${2:-}")
-NOTES_DIR="$MB_PATH/notes"
+MB_U="$(mb_user_dir "$MB_PATH")"
+NOTES_DIR="$MB_U/notes"
 
 SAFE_TOPIC=$(mb_sanitize_topic "$TOPIC")
 
