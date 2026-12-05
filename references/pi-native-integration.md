@@ -2,6 +2,17 @@
 
 Stage 1 replaces the opted-in subagent extension's prompt-only router with native handlers. Installation/package wiring remains Stage 5; do not copy this extension alone into the host (its sibling helpers are required).
 
+## Contents
+
+- [Boundary ports (contract-first)](#boundary-ports-contract-first)
+- [Work invocation and recovery](#work-invocation-and-recovery)
+- [Supervising long role runs (scripts/mb-supervise.sh)](#supervising-long-role-runs-scriptsmb-supervisesh)
+- [Opt-in managed startup and current acceptance boundary](#opt-in-managed-startup-and-current-acceptance-boundary)
+- [Session memory (Stage 2)](#session-memory-stage-2)
+- [GraphRAG and vectors (Stage 3)](#graphrag-and-vectors-stage-3)
+- [Guard hooks (Stage 4)](#guard-hooks-stage-4)
+- [Managed entrypoint install (Stage 5)](#managed-entrypoint-install-stage-5)
+
 ## Boundary ports (contract-first)
 
 - Command host: `registerCommand(name, {description, handler(args, ctx)})`, `sendMessage(message, options)`, `sendUserMessage(text)`.

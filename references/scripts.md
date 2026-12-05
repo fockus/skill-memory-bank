@@ -115,6 +115,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | `mb-work-range.sh` | Emit per-stage indices (plan mode) or per-sprint paths |
 | `mb-work-plan.sh` | Emit per-stage execution plan as JSON Lines (spec §8) |
 | `mb-work-budget.sh` | Token budget tracker for `/mb work --budget` |
+| `mb-supervise.sh --out DIR [--idle-seconds N] [--max-seconds N] [--warn-at S,...] -- <command>` | Runs a role command without a wall-clock cut-off: kills only a stalled process tree (no CPU or output growth for `--idle-seconds`, exit 124), an explicit `--max-seconds` cap exits 125; writes stdout/stderr logs, `heartbeat.json` and `supervisor.log` in `--out` ([pi-native-integration.md](pi-native-integration.md)) |
 | `mb-work-protected-check.sh` | Match files against `pipeline.yaml:protected_paths` |
 | `mb-work-review-parse.sh` | Validate reviewer output for `/mb work` review-loop |
 | `mb-work-severity-gate.sh` | Apply `pipeline.yaml:severity_gate` to review counts |
