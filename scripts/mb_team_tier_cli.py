@@ -22,11 +22,41 @@ import mb_team_state as st  # noqa: E402
 from mb_team_tiers import next_tier, suggest  # noqa: E402
 
 
+def _post(bank: str, tid: str, event: dict) -> None:
+    """Board entry of one escalation; its stable id makes a repeated post a no-op."""
+    board = Path(bank) / "COORDINATION.md"
+    if board.is_file() and f"[{event['id']}]" in board.read_text(encoding="utf-8"):
+        return
+    title = (
+        f"{tid} escalated: tier {event['from']} -> {event['to']}: {event['reason']} [{event['id']}]"
+    )
+    r = st.run(
+        [
+            "bash",
+            st.script("mb-coord.sh"),
+            "append",
+            "--type",
+            "STATUS",
+            "--title",
+            title,
+            "--track",
+            tid,
+            "--mb",
+            bank,
+        ]
+    )
+    if r.returncode != 0:
+        raise st.TeamError(
+            f"board entry not posted ({r.stderr.strip()}); rerun the same command", 1
+        )
+
+
 def escalate(bank: str, topic: str, tiers: dict, args) -> dict:
-    """One step up `order`, idempotent with --from; the board entry is retried until posted."""
+    """One step up `order`, all under the team lock: the tier, the event and its board entry land together
+    (a failed post writes nothing). Idempotent with --from; the event id dedups the board entry."""
     reason = " ".join(args.reason.split())[:200]
     if not reason:
-        raise st.TeamError("tier escalate: --reason is required (e.g. 'NO_GO', '2 blocker rounds')")
+        raise st.TeamError("tier escalate: --reason is required (e.g. 'NO_GO', 'blocker_rounds')")
     with st.locked(bank, topic) as team:
         track = next((t for t in team["tracks"] if t["id"] == args.id), None)
         if track is None:
@@ -35,50 +65,39 @@ def escalate(bank: str, topic: str, tiers: dict, args) -> dict:
         done = [e for e in events if args.src and e["from"] == args.src and e["to"] == cur]
         if args.src and cur != args.src and not done:
             raise st.TeamError(f"track {args.id}: tier is {cur}, not {args.src}", 1)
-        if not done:
+        if done:
+            event = done[-1]
+        else:
             new = next_tier(tiers, cur) if cur else None
             if not new:
                 raise st.TeamError(
                     f"track {args.id}: tier {cur or '<none>'} has no next tier in {tiers.get('order')}",
                     1,
                 )
-            events.append(
-                {"from": cur, "to": new, "reason": reason, "at": st.now(), "posted": False}
-            )
+            event = {
+                "id": f"{args.id}-esc{len(events) + 1}",
+                "from": cur,
+                "to": new,
+                "reason": reason,
+                "at": st.now(),
+            }
+            events.append(event)
             track["tier"] = new
-        pending = [e for e in events if not e["posted"]]
-        event = events[-1] if not done else done[-1]
-    for e in pending:
-        r = st.run(
-            [
-                "bash",
-                st.script("mb-coord.sh"),
-                "append",
-                "--type",
-                "STATUS",
-                "--title",
-                f"{args.id} escalated: tier {e['from']} -> {e['to']}: {e['reason']}",
-                "--track",
-                args.id,
-                "--mb",
-                bank,
-            ]
-        )
-        if r.returncode != 0:
-            raise st.TeamError(
-                f"board entry not posted ({r.stderr.strip()}); rerun the same command", 1
-            )
-        with st.locked(bank, topic) as team:
-            track = next(t for t in team["tracks"] if t["id"] == args.id)
-            for saved in track["escalations"]:
-                if saved["at"] == e["at"] and saved["to"] == e["to"]:
-                    saved["posted"] = True
+            drop_acceptance(track)
+        _post(bank, args.id, event)
     return {
         "id": args.id,
         "from": event["from"],
         "to": event["to"],
+        "event": event["id"],
         "next": f"workflow-args --tracks {args.id} --start fix",
     }
+
+
+def drop_acceptance(track: dict) -> None:
+    """A new tier needs its own review and verdict: the old ones no longer allow a commit."""
+    track.pop("verdict", None)
+    track.pop("judge_start", None)
 
 
 def main(argv: list[str]) -> int:

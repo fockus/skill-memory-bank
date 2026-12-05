@@ -78,7 +78,10 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
         "model": ex["model"],
         "effort": ex["effort"],
         "command": ex["command"],
+        "cmd_template": ex.get("cmd_template", ""),
+        "cmd_values": ex.get("cmd_values", {}),
         "provider": ex["provider"],  # the backend: external Pi when set, else a Claude agent
+        "agent": ex.get("agent") or t["agent"],  # a tier may name the Claude executor agent
         "verifier": verifier,
         "fix": r["fix"],
         "judge": r["judge"],
@@ -97,6 +100,8 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
 def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     team = st.load(bank, topic)
     by_id = {t["id"]: t for t in team["tracks"]}
+    if not st.TOPIC_RE.fullmatch(topic):
+        raise TeamError(f"topic '{topic}' must match {st.TOPIC_RE.pattern}")
     bad = [i for i in ids if not st.ID_RE.fullmatch(i)]
     if bad:
         raise TeamError(f"--tracks: invalid track ids {bad}; ids match {st.ID_RE.pattern}")
@@ -108,9 +113,8 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     cost = models_mod.resolve_cost(project, bundled, host)
     judge_model = _model(models_mod.resolve_model("judge", project, bundled, host, cost)[0])
     rv = external_review(project, bundled, cfg)
-    values = {"tree": team["tree"], "model": rv["model"], "effort": rv["effort"]}
-    command = tiers_mod.fill(rv["command"], {k: shlex.quote(v) for k, v in values.items()})
-    rv = {**rv, "command": command}
+    values = {k: shlex.quote(v) for k, v in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"]))}
+    rv = {**rv, "command": tiers_mod.fill(rv["command"], values), "cmd_template": rv["command"], "cmd_values": values}
     q = shlex.quote
     team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
     template = str(SKILL / "workflows" / "mb-team-track.review.md")
@@ -118,10 +122,12 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     for tid in ids:
         t, pipe = by_id[tid], by_id[tid]["pipeline"] or {}
         root = os.path.realpath(bank)
-        for key in ("prompt", "report"):
-            path = os.path.realpath(os.path.join(bank, t[key]))
+        # the Workflow writes its artifacts to reports/<topic>/<id>-review: symlinks resolved, all inside the bank
+        for key, rel in (("prompt", t["prompt"]), ("report", t["report"]),
+                         ("review dir", os.path.join("reports", topic, f"{tid}-review"))):
+            path = os.path.realpath(os.path.join(bank, rel))
             if os.path.commonpath([root, path]) != root:
-                raise TeamError(f"track {tid}: {key} {t[key]} leaves the bank")
+                raise TeamError(f"track {tid}: {key} {rel} leaves the bank")
         models = pipe.get("models") or {}
         # Tracks resolved before per-role efforts existed carry none: the defaults apply.
         efforts = {**EFFORT_DEFAULTS, **(pipe.get("efforts") or {})}

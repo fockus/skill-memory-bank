@@ -290,12 +290,85 @@ def test_escalate_fails_loudly_when_the_board_refuses_and_a_retry_posts(tmp_path
     finally:
         board.chmod(0o644)
     assert r.returncode == 1 and "rerun the same command" in r.stderr
-    assert _team(bank)["tracks"][0]["escalations"][0]["posted"] is False
+    # all or nothing: a failed post leaves the tier and the event unwritten
+    assert _team(bank)["tracks"][0]["tier"] == "simple" and not _team(bank)["tracks"][0].get(
+        "escalations"
+    )
     assert (
         _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO").returncode == 0
     )
     assert _team(bank)["tracks"][0]["tier"] == "medium"
     assert board.read_text(encoding="utf-8").count("S escalated: tier simple -> medium") == 1
+    assert "[S-esc1]" in board.read_text(encoding="utf-8")
+
+
+def test_a_posted_event_is_never_posted_twice(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    board = bank / "COORDINATION.md"
+    # the board already has the entry (a crash after the post, before team.json was written)
+    board.write_text(
+        "# board\n\n## STATUS · S escalated: tier simple -> medium: NO_GO [S-esc1]\n",
+        encoding="utf-8",
+    )
+    assert (
+        _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO").returncode == 0
+    )
+    assert board.read_text(encoding="utf-8").count("[S-esc1]") == 1
+    assert _team(bank)["tracks"][0]["tier"] == "medium"
+
+
+def test_order_naming_an_undefined_level_is_refused(tmp_path):
+    err = _show_errors(tmp_path, "    order: [simple, ghost]\n")
+    assert "team.tiers.order: ['ghost'] have no team.tiers.levels entry" in err
+
+
+def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    (bank.parent / "s").mkdir()
+    (bank.parent / "s" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    for step in (
+        ["track", "set", "S", "--status", "dispatched"],
+        ["track", "set", "S", "--status", "returned"],
+        ["verdict", "--tracks", "S", "--begin"],
+        ["verdict", "--tracks", "S", "--decision", "GO"],
+        ["track", "set", "S", "--status", "done"],
+        ["track", "set", "S", "--tier", "simple"],
+    ):
+        assert _run(bank, *step).returncode == 0, step
+    assert _team(bank)["tracks"][0]["verdict"]["decision"] == "GO"  # same tier: acceptance stays
+    assert _run(bank, "track", "set", "S", "--tier", "complex").returncode == 0
+    assert (
+        "verdict" not in _team(bank)["tracks"][0] and "judge_start" not in _team(bank)["tracks"][0]
+    )
+    r = _run(bank, "commit", "--tracks", "S", "-m", "x")
+    assert r.returncode != 0 and "verdict" in r.stderr
+
+
+def test_verdict_refuses_go_against_its_evidence(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    out = tmp_path / "out.md"
+    for step in (
+        ["track", "set", "S", "--status", "dispatched"],
+        ["track", "set", "S", "--status", "returned"],
+        ["verdict", "--tracks", "S", "--begin"],
+    ):
+        assert _run(bank, *step).returncode == 0
+    go = ["verdict", "--tracks", "S", "--decision", "GO", "--evidence", str(out)]
+    out.write_text("ISSUES:\nmajor x:1 leak\nVERDICT: GO\n", encoding="utf-8")
+    r = _run(bank, *go, "--exit-code", "0")
+    assert r.returncode == 1 and "ISSUES lists 1 item" in r.stderr
+    out.write_text("ISSUES:\nnone\nVERDICT: GO\n", encoding="utf-8")
+    r = _run(bank, *go, "--exit-code", "2")
+    assert r.returncode == 1 and "exited 2" in r.stderr
+    assert _run(bank, *go, "--exit-code", "0").returncode == 0
+
+
+def test_workflow_args_refuse_a_review_dir_symlinked_out_of_the_bank(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    (tmp_path / "elsewhere").mkdir()
+    (bank / "reports" / "demo" / "S-review").symlink_to(tmp_path / "elsewhere")
+    r = _run(bank, "workflow-args", "--tracks", "S")
+    assert r.returncode == 2 and "review dir" in r.stderr and "leaves the bank" in r.stderr
 
 
 def test_fill_substitutes_once_and_split_top_tier_is_data():

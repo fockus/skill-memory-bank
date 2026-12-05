@@ -13,6 +13,8 @@ keeps the digest; any other change to the set or to a file invalidates it. `team
 with no verdict, a NO_GO verdict or a digest that no longer matches. Only this command writes it.
 --begin (the judge's first step) drops the verdict and records the digest the judge reviews; a GO is
 recorded only when the diff still has that digest, so a file saved during the judge is never approved.
+--evidence OUT --exit-code N (a combined external pass): GO/GO_WITH_BACKLOG is refused unless N is 0,
+OUT ends with that VERDICT line and its ISSUES block is empty or "none".
 Exit: 0 ok · 1 GO refused · 2 bad input.
 """
 
@@ -32,6 +34,28 @@ from mb_team_state import TeamError  # noqa: E402
 
 ALLOW = ("GO", "GO_WITH_BACKLOG")
 DECISIONS = (*ALLOW, "NO_GO")
+HEADERS = ("ISSUES:", "BACKLOG:", "COMMIT_PATHS:", "VERDICT:")
+
+
+def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
+    """Why an external pass's output cannot back an allowing decision; "" when it can.
+
+    The output must come from a run that exited 0, end with `VERDICT: <decision>` and list no ISSUES
+    (or "none"): a GO next to a known defect is never recorded."""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    if exit_code != 0:
+        return f"the external pass exited {exit_code}"
+    if not lines or lines[-1] != f"VERDICT: {decision}":
+        return f"the output does not end with 'VERDICT: {decision}'"
+    if "ISSUES:" not in lines:
+        return "the output has no ISSUES block"
+    issues = []
+    for line in lines[lines.index("ISSUES:") + 1:]:
+        if line.startswith(HEADERS):
+            break
+        if line.lower() != "none":
+            issues.append(line)
+    return f"ISSUES lists {len(issues)} item(s)" if issues else ""
 BANK_PREFIX = ".memory-bank/"
 
 
@@ -81,8 +105,15 @@ def _judged_paths(csv: str) -> list[str]:
     return sorted(out)
 
 
-def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = ()) -> int:
-    """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing."""
+def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = (),
+                evidence: tuple[str, int] | None = None) -> int:
+    """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing.
+    evidence: (output file, exit code) of an external combined pass; an allowing decision must agree with it."""
+    if evidence and decision in ALLOW:
+        path = Path(evidence[0])
+        why = evidence_refusal(decision, path.read_text(encoding="utf-8") if path.is_file() else "", evidence[1])
+        if why:
+            raise TeamError(f"verdict refused: {why}; record NO_GO", 1)
     with st.locked(bank, topic) as team:
         by_id = {t["id"]: t for t in team["tracks"]}
         unknown = [i for i in ids if i not in by_id]
@@ -124,6 +155,8 @@ def main(argv: list[str]) -> int:
     step.add_argument("--begin", action="store_true")
     step.add_argument("--decision", choices=DECISIONS)
     parser.add_argument("--paths", default="", help="the judge's commit path list, csv (with --decision)")
+    parser.add_argument("--evidence", default="", help="output file of an external combined pass (with --decision)")
+    parser.add_argument("--exit-code", type=int, default=None, help="its exit code (with --evidence)")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
@@ -133,6 +166,7 @@ def main(argv: list[str]) -> int:
         return cmd_verdict(
             bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.decision or "",
             _judged_paths(args.paths),
+            (args.evidence, args.exit_code if args.exit_code is not None else -1) if args.evidence else None,
         )
     except TeamError as exc:
         print(f"[team] {exc}", file=sys.stderr)

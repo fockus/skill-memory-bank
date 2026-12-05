@@ -146,7 +146,12 @@ def load_configs(pipeline: str = "", bank: str = "") -> tuple[dict, dict, dict]:
     schema.validate(project.get("team"), errors.append, text)  # normalizes in place
     if errors:
         raise ConfigError(errors)
-    return project, bundled, effective_team(project, bundled)
+    team = effective_team(project, bundled)
+    tiers = team["tiers"]
+    missing = [n for n in tiers.get("order") or [] if not isinstance(tiers["levels"].get(n), dict)]
+    if missing:  # checked after the merge: a project order may name bundled levels
+        raise ConfigError([f"team.tiers.order: {missing} have no team.tiers.levels entry"])
+    return project, bundled, team
 
 
 def resource_json(team: dict, name: str, bank: str) -> dict:

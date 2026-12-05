@@ -63,10 +63,14 @@ def _external(spec: dict, template: str, tree: str) -> dict:
         "thinking": shlex.quote(spec.get("thinking") or "high"),
         "tools": f"--tools {shlex.quote(','.join(tools))}" if tools else "",
     }
+    # cmd_template + cmd_values reach the Workflow apart: it fills them together with {prompt} {out} in ONE pass,
+    # so a literal placeholder inside a value is never read again. `command` is the preview without files.
     return {
         "provider": spec["provider"],
         "model": spec["model"],
         "effort": spec.get("thinking") or "high",
+        "cmd_template": template,
+        "cmd_values": values,
         "command": fill(template, values),
     }
 

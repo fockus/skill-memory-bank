@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '5b13b79100bbad1d33ed44b94388967e78484f7fd2133b151d2dc21776a33a9c'
+const SCRIPT_SHA = '200224174ae16d25cae8a2dc4a21d88c3918f3cf14d63409653c7dcbd494b951'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -39,8 +39,12 @@ const opts = (label, phase, role, schema) => {
   return o
 }
 // An external role (tier with provider): its command with this run's prompt and output files.
-// One pass with a callback over the original command: a path is never scanned again and `$&` stays literal.
-const ext = (role, s) => role.command.replace(/\{(prompt|out)\}/g, (_, k) => q(`${s}.${k === 'prompt' ? 'prompt' : 'out'}.md`))
+// One pass with a callback over the ORIGINAL template (cmd_template) with every value at once: a value is
+// never scanned again and `$&` stays literal. A hand-made role with only `command` fills just the files.
+const ext = (role, s) => {
+  const vals = { ...(role.cmd_values || {}), prompt: q(`${s}.prompt.md`), out: q(`${s}.out.md`) }
+  return (role.cmd_template || role.command).replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m))
+}
 // AGR-222 (1): the executor makes the gate and linters green itself before it hands in.
 const CHECKS = () => ((A.checks || []).length ? `the project checks (${A.checks.join('; ')}), ` : '')
 const RECHECK = () => ((A.checks || []).length ? `Run the project checks yourself: ${A.checks.join('; ')}; a red one is an issue. ` : '')
@@ -97,7 +101,7 @@ ${execTask(t)}
 3. Save the sha256 of ${t.report} (or "missing") into ${q(`${s}.report-before.txt`)}.
 4. ${RUN_EXT(ext(t, s), 'it exits non-zero')}
 5. The run counts only when the command exited 0 and ${t.report} exists, differs from ${s}.report-before.txt (an old report is never this run's) and ends with a STATUS line. Otherwise run ${book(t, 'blocked', 'external executor failed: <exit code | no fresh report | no STATUS line>')} and return BLOCKED with that reason.
-6. Run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
+6. Read the STATUS before any bookkeeping. STATUS: BLOCKED → run ${book(t, 'blocked', 'executor BLOCKED: <one line>', t.report)} and return BLOCKED. DONE or DONE_WITH_CONCERNS → run ${book(t, 'returned', '<one-line result with test counts>', t.report)}
 Return {status, summary} — status from the report; ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t.wrapper, STATUS))
 }
 
@@ -174,7 +178,7 @@ You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do n
 3. Save the sha256 of ${t.report} into ${q(`${out}.report-before.txt`)}. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly:
 ${fixTask(t, items, tag, triage)}
 4. ${RUN_EXT(ext(role, out), 'it exits non-zero')}
-5. The run counts only when the command exited 0 and ${t.report} changed since ${out}.report-before.txt and has a new "Fix ${t.start}-${tag}" section. Otherwise run ${book(t, 'blocked', 'external fixer failed: <exit code | no new Fix section>')} and return status BLOCKED with that reason.
+5. The run counts only when the command exited 0 and ${t.report} changed since ${out}.report-before.txt and has a new "Fix ${t.start}-${tag}" section. Otherwise run ${book(t, 'blocked', 'external fixer failed: <exit code | no new Fix section>')} and return status BLOCKED with that reason. A new section whose STATUS is BLOCKED: run ${book(t, 'blocked', 'fixer BLOCKED: <one line>', t.report)} and return status BLOCKED (no step 6–7).
 6. ${fixDiff(out)}
 7. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
 Return {status, summary, kept, rejected} from the new Fix section — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, FIX))
@@ -226,12 +230,13 @@ You drive the combined external pass ${pass} (${role.model} ${role.effort}: veri
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
 ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
-3. ${RUN_EXT(ext(role, s), 'the output has no VERDICT line (then the decision is NO_GO with that reason)')}
+3. ${RUN_EXT(ext(role, s), 'it exits non-zero (then the decision is NO_GO with that reason)')} Keep its exit code.
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking.
-6. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect is never recorded.
-7. Record and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> && ${book(t, 'done', 'combined <decision>: <one line>')}
+6. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
+7. Record and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> --evidence ${q(`${s}.out.md`)} --exit-code <exit code> && ${book(t, 'done', 'combined <decision>: <one line>')}
+   The command itself refuses GO/GO_WITH_BACKLOG against that output (exit code, VERDICT line, ISSUES); a refusal means: record NO_GO instead.
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`combined${pass}:${t.id}`, 'Judge', t.wrapper, JUDGE))
 }
@@ -263,6 +268,7 @@ async function runTrack(t) {
   // `tier escalate` (team.json + board) and runs with the new tier, whose verdict stage then re-judges it.
   const fromTier = t.tier
   let streak = 0
+  let missed = null // a mandatory review round of a tier that did not run
   const canClimb = (rule) => !!(t.escalate && t.escalate.to && t.escalate.next && t.escalate[rule])
   // reason: a fixed kind, never diagnostic text (it lands in the journal and on the board); details stay in the report.
   const climb = (reason) => {
@@ -280,11 +286,15 @@ async function runTrack(t) {
       const rv = await review(t, round, max, diff, prev)
       reviews.push(rv ? rv.verdict : 'NONE')
       if (rv && !/SKIPPED/.test(rv.verdict)) unreviewed = null
-      if (!rv || /SKIPPED/.test(rv.verdict)) break
+      if (!rv || /SKIPPED/.test(rv.verdict)) {
+        // a tier's base round is mandatory: without it no verdict may allow the commit
+        if (t.tier && round <= base) missed = `mandatory review round ${round} of ${base} did not run: ${rv ? rv.verdict : 'no result'}`
+        break
+      }
       const must = !!t.tier && round < base // the next base round runs over the same scope when nothing changed
-      if (!rv.findings.length) { if (must) { prev = rv.file; continue } break }
       const blocker = rv.findings.some((f) => /^blocker$/i.test(f.severity))
-      streak = blocker ? streak + 1 : 0
+      streak = blocker ? streak + 1 : 0 // every finished round counts, a clean one resets the run
+      if (!rv.findings.length) { if (must) { prev = rv.file; continue } break }
       const stuck = canClimb('blocker_rounds') && streak >= t.escalate.blocker_rounds
       if (stuck) climb('blocker_rounds')
       const fd = await doFix(rv.findings.map(finding), true, rv.file)
@@ -314,23 +324,13 @@ async function runTrack(t) {
   }
   const isCombined = !!(t.verifier && t.verifier.combined)
   let passes = 0
-  // A combined pass may say GO next to an ISSUES line: a known defect is a NO_GO (its prompt records it so too).
+  // A combined pass may say GO next to an ISSUES line: a known defect is a NO_GO (its verdict command refuses it too).
   const pass = async (diff, items) => {
     const r = await combined(t, ++passes, diff, items)
     return r && r.blocking.length && !/NO_GO/.test(r.decision) ? { ...r, decision: 'NO_GO' } : r
   }
-  let pre = null // the verdict of a combined pass that already ran
-  if (isCombined && (t.start === 'execute' || t.start === 'verify')) {
-    // A combined NO_GO is a blocker round: blocker_rounds - 1 fixes stay in this tier with a re-pass each;
-    // the next NO_GO in a row climbs (below). A GO re-pass ends it without escalation.
-    pre = await pass(null, [])
-    const sameTier = Math.max(1, ((t.escalate && t.escalate.blocker_rounds) || 2) - 1)
-    for (let k = 0; k < sameTier && pre && /NO_GO/.test(pre.decision) && pre.blocking.length; k++) {
-      const items = pre.blocking
-      const fd = await doFix(items, false)
-      if (!fd) { pre = fixBlocked ? null : pre; break }
-      pre = await pass(fd, items)
-    }
+  if (isCombined) {
+    // the combined pass is the verdict stage below: no separate verifier or review rounds
   } else if (t.start === 'execute' || t.start === 'verify') {
     if (t.verifier) {
       const v = await (t.verifier.provider || (A.verify && A.verify.command) ? verifyExternal(t) : verifyClaude(t))
@@ -350,11 +350,21 @@ async function runTrack(t) {
     if (t.verifier && t.verifier.combined) return await pass(last && items.length ? last : null, last ? items : [])
     return await judge(t, { unreviewed, fixDiffs, blocking: items, size: t.size, reviewRounds: t.review_rounds || 0, reviews })
   }
-  let j = (fixBlocked ? null : pre || await verdict(blocking)) || NONE
-  const climbable = () => canClimb('on_no_go') || (!!(t.verifier && t.verifier.combined) && canClimb('blocker_rounds'))
-  while (!fixBlocked && /NO_GO/.test(j.decision) && climbable()) {
+  if (missed && !fixBlocked) {
+    log(`${t.id}: ${missed}`)
+    return { id: t.id, decision: 'BLOCKED', blocking: [missed], reviews }
+  }
+  // NO_GO in a row: a combined tier fixes in place until blocker_rounds NO_GOs in a row, then climbs;
+  // a judged tier climbs on its first NO_GO (on_no_go). Counted per decision, whatever the start mode.
+  const inRow = () => Math.max(1, (t.escalate && t.escalate.blocker_rounds) || 2)
+  let j = (fixBlocked ? null : await verdict(blocking)) || NONE
+  let nogo = 0
+  while (!fixBlocked && /NO_GO/.test(j.decision)) {
+    nogo++
+    const comb = !!(t.verifier && t.verifier.combined)
     const items = j.blocking && j.blocking.length ? j.blocking : [j.rationale || 'NO_GO without blocking items']
-    climb('NO_GO')
+    const up = comb ? nogo >= inRow() && canClimb('blocker_rounds') : canClimb('on_no_go')
+    if (up) { climb('NO_GO'); nogo = 0 } else if (!comb || nogo >= inRow()) break // nothing left to try in this run
     unreviewed = await doFix(items, false)
     if (!fixBlocked) j = (await verdict(items)) || NONE
   }

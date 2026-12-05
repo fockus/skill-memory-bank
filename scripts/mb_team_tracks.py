@@ -158,8 +158,11 @@ def cmd_track_set(args) -> int:
         track = next((t for t in team["tracks"] if t["id"] == args.id), None)
         if track is None:
             raise TeamError(f"unknown track '{args.id}'")
-        if args.tier:
+        if args.tier and args.tier != track.get("tier"):
+            # a new tier needs its own review and verdict: the old acceptance no longer allows a commit
             track["tier"] = _tier(bank, args.tier)
+            track.pop("verdict", None)
+            track.pop("judge_start", None)
         if args.add_files:
             new = [g for g in split(args.add_files) if g not in track["files"]]
             clash = [f"{g} ~ {t['id']}:{h}" for g in new for t in team["tracks"]

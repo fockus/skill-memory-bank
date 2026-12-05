@@ -53,8 +53,8 @@ BLOCKER = {
 }
 
 
-def _tiered(tier: str) -> dict:
-    return _track(**tier_roles(TIERS, {"id": "A", "agent": "mb-developer"}, tier, CTX))
+def _tiered(tier: str, tiers: dict = TIERS, **extra) -> dict:
+    return _track(**{**tier_roles(tiers, {"id": "A", "agent": "mb-developer"}, tier, CTX), **extra})
 
 
 def _run(*tracks: dict, checks: list[str] | None = None, **scenario) -> dict:
@@ -187,7 +187,12 @@ def test_combined_go_with_an_issue_is_a_no_go_and_gets_fixed():
     out = _run(_tiered("simple"), goWithIssue=True)
     assert _labels(out) == ["exec", "combined1", "fix", "combined2"]
     assert "major x:1: leak" in _prompt(out, "fix")
-    assert "decision = NO_GO whenever blocking is non-empty" in _prompt(out, "combined1")
+    comb = _prompt(out, "combined1")
+    assert "decision = NO_GO whenever the exit code is not 0, blocking is non-empty" in comb
+    assert (
+        "--evidence /b/reports/demo/A-review/R1-execute-combined1.out.md --exit-code <exit code>"
+        in comb
+    )
     assert out["res"][0]["decision"] == "GO"
 
 
@@ -225,3 +230,71 @@ def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
     assert "leaving out everything under /b/reports/demo/A-review" in comb
     assert "git status --porcelain" not in comb
     assert "--status verifying" not in comb  # a finished track may be re-judged
+
+
+def test_combined_counts_no_go_in_a_row_whatever_the_start():
+    out = _run(_tiered("simple", start="judge"), combined=["NO_GO", "GO"])
+    assert _labels(out) == ["combined1", "fix", "combined2"]
+    assert "escalated_to" not in out["res"][0] and "tier escalate" not in _prompt(out, "fix")
+    out = _run(_tiered("simple", start="judge"), combined=["NO_GO", "NO_GO"])
+    assert _labels(out) == ["combined1", "fix", "combined2", "fix", "judge"]
+    assert out["res"][0]["escalated_to"] == "medium"
+
+
+def test_blocker_streak_resets_on_a_clean_round():
+    clean = {"verdict": "APPROVED", "file": "/c", "findings": []}
+    track = _tiered("medium", review_rounds=3, review_extra=0)
+    out = _run(track, rv={"1": BLOCKER, "2": clean, "3": BLOCKER})
+    assert _labels(out) == [
+        "exec",
+        "verify",
+        "review-r1",
+        "fix",
+        "review-r2",
+        "review-r3",
+        "fix",
+        "judge",
+    ]
+    assert "escalated_to" not in out["res"][0]
+
+
+def test_skipped_mandatory_round_of_a_tier_blocks_the_track():
+    skipped = {"verdict": "SKIPPED", "file": "", "findings": []}
+    out = _run(_tiered("medium"), rv={"1": skipped})
+    assert _labels(out) == ["exec", "verify", "review-r1"]
+    res = out["res"][0]
+    assert res["decision"] == "BLOCKED" and "mandatory review round 1 of 1" in res["blocking"][0]
+    # a track without a tier keeps the old path: the judge reviews
+    assert _labels(_run(_track(), rv={"1": skipped}))[-1] == "judge"
+
+
+def test_blocked_status_of_external_stages_is_booked_blocked():
+    out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
+    assert (
+        "STATUS: BLOCKED → run bash /s/scripts/mb-team.sh --mb /b --topic demo track set A --status blocked"
+        in _prompt(out, "exec")
+    )
+    assert (
+        "whose STATUS is BLOCKED: run bash /s/scripts/mb-team.sh --mb /b --topic demo track set A --status blocked"
+        in _prompt(out, "fix")
+    )
+
+
+def test_tier_executor_agent_reaches_the_claude_executor():
+    tiers = copy.deepcopy(TIERS)
+    tiers["levels"]["medium"]["executor"] = {
+        "agent": "mb-backend",
+        "model": "sonnet",
+        "effort": "xhigh",
+    }
+    out = _run(
+        _tiered("medium", tiers), rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}}
+    )
+    assert _calls(out, "exec")[0]["opts"]["agentType"] == "mb-backend"
+
+
+def test_command_template_and_values_are_filled_in_one_pass():
+    track = _tiered("simple")
+    track["cmd_values"] = {**track["cmd_values"], "model": "'{out}'"}
+    ex = _prompt(_run(track), "exec")
+    assert "--model '{out}'" in ex
