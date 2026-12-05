@@ -99,6 +99,24 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
     )
     assert [t["escalate"]["to"] for t in (s, m, c)] == ["medium", "complex", None]
     assert (
+        s["escalate"]["next"]["tier"] == "medium"
+        and s["escalate"]["next"]["escalate"]["next"]["tier"] == "complex"
+    )
+    assert c["escalate"]["next"] is None
+    assert {k: m["escalate"]["next"][k] for k in ("model", "effort", "review_rounds")} == {
+        "model": "opus",
+        "effort": "medium",
+        "review_rounds": 2,
+    }
+    assert (
+        "env -u OPENAI_API_KEY pi -p" in s["command"]
+        and "--tools read,bash,edit,write,grep,find,ls" in s["command"]
+    )
+    assert "--tools read,grep,find,ls,bash" in m["verifier"]["command"]
+    # wrapper: the tier judge's model; no judge and an external verifier → the team default
+    assert m["wrapper"]["model"] == "opus" and m["wrapper"]["effort"] == "low"
+    assert s["wrapper"] == _args(_tiered(tmp_path / "plain", P=""), "P")["tracks"][0]["wrapper"]
+    assert (
         "tier escalate S --reason" in s["escalate"]["command"]
         and s["escalate"]["blocker_rounds"] == 2
     )

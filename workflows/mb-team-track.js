@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '26626b2ed68793e9c4d2c9e85f7518b8d9dd803bdb959f4b0c6234be49ac3503'
+const SCRIPT_SHA = '2a8f722d0c2b89d65ce7fb2c1281ea641d46de01542cc76711d985de8b2b558c'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -154,13 +154,15 @@ const fixDiff = (out) => `Write ONLY the fix changes into ${out}.diff: rebuild H
 
 const fix = (t, items, tag, triage, src) => {
   const out = `${stem(t)}-${tag}`
+  const climbed = t.escalating || '' // `tier escalate … &&` of an escalation this fix starts
+  t.escalating = ''
   const head = `MB Team track ${t.id} (task: ${t.prompt}; earlier report: ${t.report}${src ? '; review output: ' + src : ''})`
   const role = t.fix
   if (role.command) {
     return agent(`${RULES}
 
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
-1. Run: ${catchUp(t)}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
+1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
 2. ${BASE(t, out)}
 3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly:
 ${fixTask(t, items, tag, triage)}
@@ -172,7 +174,7 @@ Return {status, summary, kept, rejected} from the new Fix section — each item 
   return agent(`${RULES}
 
 You are the executor fixing ${head}.
-1. Run: ${catchUp(t)}${book(t, 'fixing', `fixing ${items.length} item(s)`)}
+1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `fixing ${items.length} item(s)`)}
 2. ${BASE(t, out)}
 3. ${fixTask(t, items, tag, triage)}
 4. ${fixDiff(out)}
@@ -248,11 +250,17 @@ async function runTrack(t) {
   }
   let capped = false // the last allowed round ended in a fix: nothing reviewed it yet
   let lastFile = null
-  // Tier escalation (ADAPT): blocker_rounds review rounds in a row with a blocker stop the track before
-  // this tier fixes again; the orchestrator moves it up (`tier escalate`) and relaunches with start fix.
-  const esc = t.escalate && t.escalate.to ? t.escalate : null
-  let escalated = null
+  // Tier escalation (ADAPT, AGR-223): blocker_rounds review rounds in a row with a blocker, or a NO_GO,
+  // move the track one tier up (escalate.next = that tier's roles from workflow-args); the next fix books
+  // `tier escalate` (team.json + board) and runs with the new tier, whose verdict stage then re-judges it.
+  const fromTier = t.tier
   let streak = 0
+  const canClimb = (rule) => !!(t.escalate && t.escalate.to && t.escalate.next && t.escalate[rule])
+  const climb = (reason) => {
+    t.escalating = `${t.escalate.command} ${q(reason)} && `
+    log(`${t.id}: escalate ${t.tier} -> ${t.escalate.to}: ${reason}`)
+    Object.assign(t, t.escalate.next)
+  }
   // base rounds always run; review_extra more only after a round with a blocker (AGR-222 (7)).
   const reviewRounds = async (base, firstDiff) => {
     const max = base + (t.review_extra || 0)
@@ -265,11 +273,10 @@ async function runTrack(t) {
       if (!rv || /SKIPPED/.test(rv.verdict) || !rv.findings.length) break
       const blocker = rv.findings.some((f) => /^blocker$/i.test(f.severity))
       streak = blocker ? streak + 1 : 0
-      if (esc && esc.blocker_rounds && streak >= esc.blocker_rounds) {
-        escalated = { reason: `${streak} review rounds in a row with a blocker`, reviewFile: rv.file, items: rv.findings.map(finding) }
-        break
-      }
+      const stuck = canClimb('blocker_rounds') && streak >= t.escalate.blocker_rounds
+      if (stuck) climb(`${streak} review rounds in a row with a blocker`)
       const fd = await doFix(rv.findings.map(finding), true, rv.file)
+      if (stuck) { unreviewed = fd; break } // the higher tier's verdict stage reviews this fix
       if (!fd) break
       unreviewed = fd
       if (/APPROVED/.test(rv.verdict)) break // minor findings only: no extra round, the judge reviews the fix
@@ -294,7 +301,6 @@ async function runTrack(t) {
     if (!ex || /BLOCKED/.test(ex.status)) return { id: t.id, decision: 'BLOCKED', blocking: [ex ? ex.summary : 'executor returned nothing'] }
   }
   const isCombined = !!(t.verifier && t.verifier.combined)
-  const escalation = (reason) => ({ to: esc.to, reason, command: `${esc.command} ${q(reason)}` })
   let pre = null // the verdict of a combined pass that already ran
   if (isCombined && (t.start === 'execute' || t.start === 'verify')) {
     pre = await combined(t, 1, null, [])
@@ -315,21 +321,26 @@ async function runTrack(t) {
     if (fd && t.start === 'fix-review' && !isCombined) await reviewRounds(t.review_rounds || 0, fd)
   }
   if (!fixBlocked && !t.tier && t.size === 'large' && capped && unreviewed) await lastRound()
-  if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: [fixBlocked], reviews }
-  if (escalated) {
-    log(`${t.id}: escalate to ${esc.to}`)
-    return { id: t.id, decision: 'ESCALATE', blocking: escalated.items, reviews, escalate: { ...escalation(escalated.reason), reviewFile: escalated.reviewFile } }
+  const NONE = { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
+  let passes = pre ? fixDiffs.length + 1 : 0
+  // The verdict stage of the track's current tier: the combined pass or the judge; after a fix it sees only that fix.
+  const verdict = async (items) => {
+    const last = fixDiffs.length ? fixDiffs[fixDiffs.length - 1] : null
+    if (t.verifier && t.verifier.combined) return await combined(t, ++passes, last && items.length ? last : null, last ? items : [])
+    return await judge(t, { unreviewed, fixDiffs, blocking: items, size: t.size, reviewRounds: t.review_rounds || 0, reviews })
   }
-  const last = fixDiffs.length ? fixDiffs[fixDiffs.length - 1] : null
-  const j = (isCombined
-    ? pre || await combined(t, 1, last && blocking.length ? last : null, last ? blocking : [])
-    : await judge(t, { unreviewed, fixDiffs, blocking, size: t.size, reviewRounds: t.review_rounds || 0, reviews })) ||
-    { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
-  log(`${t.id}: ${isCombined ? 'combined' : 'judge'} ${j.decision}`)
-  const res = { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
-    orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null }
-  if (esc && esc.on_no_go && /NO_GO/.test(j.decision)) res.escalate = escalation(`NO_GO: ${(j.blocking || [])[0] || j.rationale || ''}`.slice(0, 200))
-  return res
+  let j = (fixBlocked ? null : pre || await verdict(blocking)) || NONE
+  while (!fixBlocked && /NO_GO/.test(j.decision) && canClimb('on_no_go')) {
+    const items = j.blocking && j.blocking.length ? j.blocking : [j.rationale || 'NO_GO without blocking items']
+    climb(`NO_GO: ${items[0]}`.slice(0, 200))
+    unreviewed = await doFix(items, false)
+    if (!fixBlocked) j = (await verdict(items)) || NONE
+  }
+  const climbed = t.tier !== fromTier ? { escalated_from: fromTier, escalated_to: t.tier } : {}
+  if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: [fixBlocked], reviews, ...climbed }
+  log(`${t.id}: ${t.verifier && t.verifier.combined ? 'combined' : 'judge'} ${j.decision}`)
+  return { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
+    orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null, ...climbed }
 }
 
 // A stale cached script (Workflow runs the copy from session start) spawns nothing.

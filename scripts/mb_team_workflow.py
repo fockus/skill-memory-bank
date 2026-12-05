@@ -60,25 +60,36 @@ def review_rounds(pipe: dict, rv: dict) -> int:
     return min(rv["max_rounds"], rv["max_rounds"] if wanted is None else int(wanted))
 
 
-def tier_roles(tiers: dict, t: dict, tree: str, team_cmd: str, template: str) -> dict:
-    """Track fields of a tiered track (AGR-223); they replace the size-preset roles."""
+def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
+    """Track fields of a tiered track (AGR-223); they replace the size-preset roles.
+
+    ctx: tree, team_cmd, template, wrapper (the team default). The wrapper takes the tier judge's
+    model, else a Claude verifier's, else the default. escalate.next carries the next tier's fields,
+    so the Workflow script climbs without reading the config."""
     try:
-        r = tiers_mod.resolve(tiers, t["tier"], tree, t["agent"])
+        r = tiers_mod.resolve(tiers, tier, ctx["tree"], t["agent"])
     except ValueError as exc:
         raise TeamError(f"track {t['id']}: {exc}") from exc
-    ex, review = r["executor"], r["review"]
+    ex, review, verifier = r["executor"], r["review"], r["verifier"]
+    claude = r["judge"] or (verifier if verifier and not verifier["command"] else None)
+    nxt = r["escalate"]["to"]
     return {
         "tier": r["tier"],
         "model": ex["model"],
         "effort": ex["effort"],
         "command": ex["command"],
-        "verifier": r["verifier"],
+        "verifier": verifier,
         "fix": r["fix"],
         "judge": r["judge"],
+        "wrapper": {**ctx["wrapper"], "model": claude["model"]} if claude and claude["model"] else ctx["wrapper"],
         "review_rounds": review["rounds"] if review else 0,
         "review_extra": review["extra_on_blocker"] if review else 0,
-        "review": {**review, "template": template} if review else None,
-        "escalate": {**r["escalate"], "command": f"{team_cmd} tier escalate {t['id']} --reason"},
+        "review": {**review, "template": ctx["template"]} if review else None,
+        "escalate": {
+            **r["escalate"],
+            "command": f"{ctx['team_cmd']} tier escalate {t['id']} --reason",
+            "next": tier_roles(tiers, t, nxt, ctx) if nxt else None,
+        },
     }
 
 
@@ -134,7 +145,9 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
             }
         )
         if t.get("tier"):
-            tracks[-1].update(tier_roles(cfg["tiers"], t, team["tree"], team_cmd, template))
+            ctx = {"tree": team["tree"], "team_cmd": team_cmd, "template": template,
+                   "wrapper": tracks[-1]["wrapper"]}
+            tracks[-1].update(tier_roles(cfg["tiers"], t, t["tier"], ctx))
     return {
         "topic": topic,
         "run": st.now().replace("-", "").replace(":", ""),  # prefixes review/fix files: runs never overwrite
