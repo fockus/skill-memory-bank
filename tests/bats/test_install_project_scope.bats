@@ -58,7 +58,7 @@ install_project() {
 @test "project scope: a client without project skills is refused" {
   run install_project --clients cursor
   [ "$status" -eq 2 ]
-  [[ "$output" == *"claude-code, pi, codex"* ]]
+  [[ "$output" == *"claude-code, pi, codex, hermes"* ]]
   [ -z "$(find "$FAKE_HOME" -mindepth 1 -print -quit)" ]
 }
 
@@ -72,4 +72,25 @@ install_project() {
   [[ "$output" == *"symlink"* ]]
   [ "$(cat "$outside/agree.md")" = "precious" ]
   rm -rf "$outside"
+}
+
+@test "project scope: hermes gets the shared skill, an /mb skill and the trust hint" {
+  run install_project --clients hermes
+  [ "$status" -eq 0 ]
+  [ -f "$PROJECT/.agents/skills/memory-bank/SKILL.md" ]
+  [ -f "$PROJECT/.hermes/skills/mb/SKILL.md" ]
+  [ ! -L "$PROJECT/.hermes/skills/mb/SKILL.md" ]
+  grep -q '^description:' "$PROJECT/.hermes/skills/mb/SKILL.md"
+  grep -qF '<!-- memory-bank:start -->' "$PROJECT/AGENTS.md"
+  [[ "$output" == *"hermes skills trust"* ]]
+  run git -C "$PROJECT" check-ignore .hermes/skills/mb/SKILL.md
+  [ "$status" -eq 0 ]
+  [ -z "$(find "$FAKE_HOME" -mindepth 1 -print -quit)" ]
+}
+
+@test "project scope: the orchestrator console is git-ignored once" {
+  install_project --clients codex
+  install_project --clients codex
+  [ "$(grep -cxF '.memory-bank/orchestrator-console.md' "$PROJECT/.gitignore")" -eq 1 ]
+  [ "$(grep -cxF '.memory-bank/users/*/orchestrator-console.md' "$PROJECT/.gitignore")" -eq 1 ]
 }

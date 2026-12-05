@@ -127,8 +127,8 @@ cd ~/.claude/skills/skill-memory-bank
 ### Project-scope install (no global files)
 
 ```bash
-memory-bank install --scope project --clients claude-code,pi,codex --project-root .
-# or: ./install.sh --scope project --clients claude-code,pi,codex --project-root .
+memory-bank install --scope project --clients claude-code,pi,codex,hermes --project-root .
+# or: ./install.sh --scope project --clients claude-code,pi,codex,hermes --project-root .
 ```
 
 Puts the skill only into the project, where each host looks for project skills, and nothing under `$HOME`:
@@ -138,8 +138,9 @@ Puts the skill only into the project, where each host looks for project skills, 
 | Claude Code | `.claude/skills/memory-bank` | `.claude/commands/*.md` |
 | Pi | `.agents/skills/memory-bank` (Pi reads project `.agents/skills/` and `.pi/skills/`; needs project trust) | `.pi/prompts/*.md` |
 | Codex | `.agents/skills/memory-bank` (Codex repo skill scope) + Memory Bank block in `AGENTS.md` | — (Codex prompts are user-level only) |
+| Hermes | `.agents/skills/memory-bank` + `AGENTS.md` block; run `hermes skills trust` in the project once (Hermes loads project skills only from trusted roots) | `.hermes/skills/mb/SKILL.md` (`/mb <command>`) |
 
-Skill dirs are symlinks to the installed bundle; every installed path is added to a managed block in `.gitignore`. Re-run to update. Hooks are not installed in this scope; other hosts need the global install.
+Skill dirs are symlinks to the installed bundle; every installed path is added to a managed block in `.gitignore`. Re-run to update. Hooks and the Hermes plugin are not installed in this scope; other hosts need the global install.
 
 ### Add cross-agent support (Cursor, Windsurf, OpenCode, etc.)
 
@@ -357,6 +358,7 @@ A bank with a `users/` folder is a multi-user bank. Personal files — `status.m
 - **Who you are:** `MB_USER`; else your `git config user.email` looked up in `users/users.json` (`{"users": {"<nick>": {"emails": [...]}}}`); else the part of the email before `@` (recorded in `users.json` on first use). Neither → `export MB_USER=<nick>`.
 - **Start:** `mb-init-bank.sh --users` for a new bank; `mb-users.sh migrate [--user <nick>] [--dry-run]` moves an existing bank's personal files to `users/<nick>/`.
 - **Shared view:** the root `status.md`, `roadmap.md`, `checklist.md` are built from everyone's files (one section per user, every item tagged `@nick`) — rebuilt after each personal write; after a `git merge` run `mb-users.sh build`. Don't edit them by hand.
+- **Orchestrator console** is local session memory and is never committed: `/mb init`, `migrate` and the installer add `.memory-bank/orchestrator-console.md` and `.memory-bank/users/*/orchestrator-console.md` to `.gitignore`; long-lived facts go to `progress.md` / `agreements.md`.
 - **progress.md** merges with `merge=union` (`.gitattributes`, written by `enable`/`migrate`/`init --users`).
 - **Decisions:** `mb-agree.sh add|question` records the entry without a number in `users/<nick>/agreements-pending.md`; `mb-agree.sh promote` gives all pending entries their AGR/Q numbers in time order and syncs the managed blocks. No number collisions across branches.
 

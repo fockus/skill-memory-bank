@@ -318,7 +318,7 @@ def test_install_cmd_passes_scope_project(tmp_path, monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(platform, "system", lambda: "Darwin")
-    rc = cli.main(["install", "--scope", "project", "--clients", "pi,codex"])
+    rc = cli.main(["install", "--scope", "project", "--clients", "pi,codex,hermes"])
     assert rc == 0
     i = captured["cmd"].index("--scope")
     assert captured["cmd"][i + 1] == "project"

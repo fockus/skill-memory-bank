@@ -193,7 +193,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | `mb_agree_pending.py` | Pending decisions of a multi-user bank behind `mb-agree.sh add\|question\|promote` |
 | `mb-users.sh` | Multi-user bank: `whoami`, `build` (shared status/roadmap/checklist from `users/*/`), `enable`, `migrate [--user] [--dry-run]` |
 | `mb_users_build.py` | Deterministic builder of the shared views behind `mb-users.sh build` |
-| `mb-install-project.sh` | `install.sh --scope project`: skill, commands and AGENTS.md block inside one project (claude-code, pi, codex), nothing under `$HOME` |
+| `mb-install-project.sh` | `install.sh --scope project`: skill, commands and AGENTS.md block inside one project (claude-code, pi, codex, hermes), nothing under `$HOME` |
 
 ### Team runs and resource locks
 

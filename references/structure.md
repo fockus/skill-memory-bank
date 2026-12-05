@@ -357,6 +357,7 @@ The mode is on when `<bank>/users/` exists (`mb-init-bank.sh --users`, `mb-users
 - Nick: `MB_USER` → git `user.email` via `users.json` → email local part reduced to `[a-z0-9-]` (auto-added to `users.json`; a taken nick gets `-2`).
 - Scripts resolve personal paths with `mb_user_dir <bank>` (`scripts/_lib_users.sh`); it returns the bank itself without `users/`.
 - Built files start with `<!-- mb-users build: ... -->`; one `## @<nick>` section per user (sorted), the user's H1 dropped, headings one level down, list items tagged `@<nick>` after the checkbox. Same inputs → same bytes.
+- The orchestrator console is local and never committed (`.gitignore`: `.memory-bank/orchestrator-console.md`, `.memory-bank/users/*/orchestrator-console.md`); long-lived facts go to `progress.md` / `agreements.md`.
 - `.gitattributes`: `.memory-bank/progress.md merge=union` and `.memory-bank/users/*/progress.md merge=union`.
 - Decisions: `users/<nick>/agreements-pending.md` holds unnumbered entries; `mb-agree.sh promote` numbers them into `agreements.md`.
 

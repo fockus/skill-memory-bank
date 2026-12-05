@@ -182,6 +182,8 @@ def _invalid_clients(raw: str) -> list[str]:
 def cmd_install(args: argparse.Namespace) -> int:
     if args.clients:
         invalid = _invalid_clients(args.clients)
+        if args.scope == "project":  # Hermes exists only as a project-scope client
+            invalid = [c for c in invalid if c != "hermes"]
         if invalid:
             sys.stderr.write(
                 "[memory-bank] invalid client(s): "
@@ -330,7 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_install.add_argument(
         "--scope",
         choices=("global", "project"),
-        help="project: install only into --project-root (claude-code, pi, codex), nothing in $HOME.",
+        help="project: install only into --project-root (claude-code, pi, codex, hermes), nothing in $HOME.",
     )
     p_install.add_argument(
         "--non-interactive",
