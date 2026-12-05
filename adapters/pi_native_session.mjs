@@ -1,6 +1,7 @@
 // Pi session memory: v2 session capture, restore, compaction handoff and bounded finalization.
 // Portable scripts own bank resolution, handoff, summarization and _recent.md; this module only
 // maps Pi lifecycle events onto them.
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execute, findBank } from './pi_native_commands.mjs';
@@ -95,9 +96,11 @@ export function createSessionMemory({ skillDir, projectRoot = '' }) {
   async function findOrCreate(gen, ctx, bank) {
     const dir = join(bank, 'session');
     await mkdir(dir, { recursive: true });
-    const sid8 = gen.id.slice(0, 8);
+    // A UUIDv7 prefix contains timestamp bits, so use the full id to derive new names.
+    const legacyPrefix = gen.id.slice(0, 8);
+    const slug = createHash('sha256').update(gen.id).digest('hex').slice(0, 16);
     for (const name of (await readdir(dir)).sort().reverse()) {
-      if (!name.endsWith(`_${sid8}.md`)) continue;
+      if (!name.endsWith(`_${slug}.md`) && !name.endsWith(`_${legacyPrefix}.md`)) continue;
       const text = await readFile(join(dir, name), 'utf8');
       if (fmGet(text, 'session_id') === gen.id) {
         gen.turns = Number(fmGet(text, 'turns')) || 0;
@@ -105,7 +108,7 @@ export function createSessionMemory({ skillDir, projectRoot = '' }) {
       }
     }
     const d = new Date();
-    const file = join(dir, `${d.toISOString().slice(0, 10)}_${pad(d.getHours())}${pad(d.getMinutes())}_${sid8}.md`);
+    const file = join(dir, `${d.toISOString().slice(0, 10)}_${pad(d.getHours())}${pad(d.getMinutes())}_${slug}.md`);
     const branch = await execute('git', ['-C', gen.cwd, 'rev-parse', '--abbrev-ref', 'HEAD'], gen.cwd, { timeoutMs: 2000 })
       .then(b => b.trim() || '-', () => '-');
     const header = ['---', `session_id: ${gen.id}`, `transcript: ${ctx.sessionManager?.getSessionFile?.() ?? ''}`,

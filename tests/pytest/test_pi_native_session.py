@@ -149,7 +149,7 @@ def test_session_in_bank_records_one_header_one_turn_and_finalizes_summary(tmp_p
         "deterministic" in summary and "fix the upload test" in summary and "src/app.py" in summary
     )
     recent = (mb / "session/_recent.md").read_text()
-    assert "0198c0de" in recent and "fix the upload test" in recent
+    assert recent.count("### What changed") == 1 and "fix the upload test" in recent
     assert not session_files(mb_b)
     assert not (tmp_path / "cli-calls").exists(), "no fallback CLI is invoked by default"
 
@@ -203,7 +203,83 @@ def test_start_reload_resume_continue_same_file_without_duplicate_ids(tmp_path):
     live = text.split("## Live log", 1)[1].split("\n## ", 1)[0]
     assert all(req in live for req in ["first request", "second request", "third request"])
     recent = (mb / "session/_recent.md").read_text()
-    assert recent.count("0198c0de") == 1
+    assert recent.count("### What changed") == 1 and "third request" in recent
+
+
+def test_distinct_uuidv7_sessions_with_same_prefix_finalize_in_same_minute(tmp_path):
+    a, mb = project(tmp_path, "a")
+    first = sess("01a2441f-d224-745c-84ac-8d732a7544fa", a)
+    second = sess("01a2441f-df4d-7182-9a64-32e24c6bcdf4", a)
+    stamp = "2026-12-05T02:54:30.000Z"
+    clock = tmp_path / "fixed-clock.mjs"
+    clock.write_text(
+        "globalThis.Date = new Proxy(Date, {\n"
+        f"  construct: (target, args) => new target(...(args.length ? args : ['{stamp}'])),\n"
+        "});\n"
+    )
+    run(
+        tmp_path,
+        [
+            LOAD,
+            ev("session_start", first, reason="startup"),
+            *turn(first, "first UUIDv7 request"),
+            ev("session_shutdown", first, reason="new"),
+            ev("session_start", second, reason="new"),
+            *turn(second, "second UUIDv7 request"),
+            ev("session_shutdown", second, reason="quit"),
+        ],
+        env={"NODE_OPTIONS": f'--import "{clock.as_uri()}"', "TZ": "UTC"},
+    )
+    files = session_files(mb)
+    records = {fm(text, "session_id"): text for text in map(Path.read_text, files)}
+    assert records.keys() == {first["id"], second["id"]}, "both UUIDv7 records must survive"
+    assert len(files) == 2
+    recent = (mb / "session/_recent.md").read_text()
+    entries = re.split(r"^## ", recent, flags=re.M)[1:]
+    assert len(entries) == 2
+    for s, own, other in [
+        (first, "first UUIDv7 request", "second UUIDv7 request"),
+        (second, "second UUIDv7 request", "first UUIDv7 request"),
+    ]:
+        text = records[s["id"]]
+        assert fm(text, "started") == fm(text, "ended") == stamp
+        assert fm(text, "turns") == "1" and fm(text, "summary_mode") == "deterministic"
+        live, summary = text.split("## Summary\n", 1)
+        assert own in live and own in summary and other not in text
+        [entry] = [entry for entry in entries if own in entry]
+        assert other not in entry
+
+
+def test_resume_preserves_exact_legacy_file_and_ignores_newer_prefix_match(tmp_path):
+    a, mb = project(tmp_path, "a")
+    s = sess("01a2441f-d224-745c-84ac-8d732a7544fa", a)
+    legacy = mb / "session/2026-12-05_0253_01a2441f.md"
+    neighbor = mb / "session/2026-12-05_0254_01a2441f.md"
+    legacy.write_text(
+        f"---\nsession_id: {s['id']}\nagent: pi\nturns: 1\nsummarized: false\n---\n\n"
+        '## Live log\n- 02:53:00 — User: "original legacy request"\n- Turn 1: completed\n'
+    )
+    other = (
+        "---\nsession_id: 01a2441f-df4d-7182-9a64-32e24c6bcdf4\nagent: pi\nturns: 1\n---\n\n"
+        "## Live log\n- Turn 1: completed\n"
+    )
+    neighbor.write_text(other)
+    run(
+        tmp_path,
+        [
+            LOAD,
+            ev("session_start", s, reason="resume"),
+            *turn(s, "resumed legacy request"),
+            ev("session_shutdown", s, reason="quit"),
+        ],
+    )
+    assert session_files(mb) == [legacy, neighbor]
+    assert neighbor.read_text() == other
+    text = legacy.read_text()
+    assert fm(text, "session_id") == s["id"] and fm(text, "turns") == "2"
+    live = text.split("## Summary\n", 1)[0]
+    assert "original legacy request" in live and "resumed legacy request" in live
+    assert "resumed legacy request" in (mb / "session/_recent.md").read_text()
 
 
 def test_switch_from_bank_a_to_b_records_and_restores_only_b(tmp_path):
@@ -270,8 +346,10 @@ def test_second_session_restores_previous_summary_once_as_context_not_user_reque
         branches=out["branches"],
     )
     assert not injected(reloaded, RESTORE), "restore already on the branch is not replayed"
-    s2_file = next(p for p in session_files(mb) if "22222222" in p.name).read_text()
-    assert "ship the parser" not in s2_file.split("## Live log", 1)[1]
+    [s2_text] = [
+        text for text in map(Path.read_text, session_files(mb)) if fm(text, "session_id") == s2["id"]
+    ]
+    assert "ship the parser" not in s2_text.split("## Live log", 1)[1]
 
 
 def test_compaction_writes_real_handoff_capsule_and_injects_it_once(tmp_path):
@@ -367,7 +445,7 @@ def test_forced_termination_leaves_live_log_and_no_forged_summary(tmp_path):
     )
     assert "## Summary" not in sf.read_text()
     recent = mb / "session/_recent.md"
-    assert not recent.exists() or "55555555" not in recent.read_text()
+    assert not recent.exists() or not recent.read_text().strip()
 
 
 def test_handoff_script_failure_does_not_block_compaction_or_capture(tmp_path):
@@ -442,7 +520,7 @@ def test_llm_summary_only_through_configured_summarizer(tmp_path):
     assert fm(text, "summary_mode") == "llm" and fm(text, "summarized") == "true"
     assert text.count("## Summary") == 1 and "LLM_TEXT" in text
     recent = (mb / "session/_recent.md").read_text()
-    assert "LLM_TEXT" in recent and recent.count("99999999") == 1
+    assert recent.count("LLM_TEXT") == 1
 
 
 def test_hanging_summarizer_is_bounded_and_falls_back_to_disclosed_deterministic(tmp_path):

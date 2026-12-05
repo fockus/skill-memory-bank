@@ -97,6 +97,7 @@ This file specializes the global rules from `~/.claude/RULES.md` for this reposi
 
 ## Release And Compatibility
 
+- Native Pi uses exactly `@tintinweb/pi-subagents@0.26.3` (AGR-116), not a range or `latest`. Change the pin only with owner approval, in the requirements, installer, loader and tests together. Before release, verify one Tintin service with both the global Memory Bank skill and native extension loaded in ordinary Pi.
 - Default behavior must remain backward compatible unless the active plan explicitly permits a breaking change.
 - New flags, environment variables, or config keys must be opt-in by default unless the plan says otherwise.
 - Cross-platform behavior matters: macOS and Linux differences in casing, permissions, `stat`, `date`, and TAP output must be tested or handled explicitly.

@@ -20,9 +20,11 @@ export function tintinRpc(events, method, payload = {}, { timeoutMs = 5000, sign
 }
 
 export async function dispatchTintin(events, service, child, { signal, timeoutMs = 1800000, onLaunch, guard } = {}) {
-  let id, settled, resolveTerminal, rejectTerminal, consumption;
+  let id, acknowledged = false, conflicted = false, settled, resolveTerminal, rejectTerminal, consumption;
   const early = new Map();
   const terminal = new Promise((resolve, reject) => { resolveTerminal = resolve; rejectTerminal = reject; });
+  // Events can reject before the spawn RPC replies. Observe now, but await the original below.
+  terminal.catch(() => {});
   const accept = data => {
     if (data?.id !== id) return;
     try {
@@ -50,9 +52,21 @@ export async function dispatchTintin(events, service, child, { signal, timeoutMs
     if (signal?.aborted) throw new Error("Tintin cancelled before spawn");
     const response = await tintinRpc(events, "spawn", { type: child.contract.runtimeAgent, prompt: child.task,
       options: { description: child.key, model: child.contract.model, cwd: child.cwd, inheritContext: false,
-        isBackground: true, signal, onSpawned: childId => { id = childId; if (early.has(id)) accept(early.get(id)); } } });
-    if (!response?.id || id && response.id !== id) throw new Error("Tintin spawn omitted/conflicted native child identity");
+        isBackground: true, signal, onSpawned: childId => {
+          if (acknowledged) return;
+          if (typeof childId !== "string" || !childId.trim() || (id && childId !== id)) {
+            conflicted = true;
+            return;
+          }
+          if (id) return;
+          id = childId;
+          if (early.has(id)) accept(early.get(id));
+        } } });
+    if (conflicted || typeof response?.id !== "string" || !response.id.trim() || (id && response.id !== id)) {
+      throw new Error("Tintin spawn omitted/conflicted native child identity");
+    }
     id = response.id;
+    acknowledged = true;
     await onLaunch?.({ runId: id, response });
     signal?.addEventListener("abort", abort, { once: true });
     timer = setTimeout(() => rejectTerminal(new Error("Tintin child timed out")), timeoutMs);
@@ -70,9 +84,15 @@ export async function dispatchTintin(events, service, child, { signal, timeoutMs
     await writeFile(child.output, result.result, { mode: 0o600 });
     return { runId: id, state: "complete", success: true, exitCode: 0, backend: "tintin", results: [{ success: true, agent: child.contract.runtimeAgent, model: child.contract.model, usage: result.usage }] };
   } catch (error) {
-    if (id && !settled) {
-      try { await tintinRpc(events, "stop", { agentId: id }); }
-      catch (stopError) { throw new Error(`${error.message}; owned stop unconfirmed ${id}: ${stopError.message}`); }
+    // Snapshot the observed identity before cleanup. Receipts are the caller's
+    // responsibility and must not interfere with stopping a known child.
+    const ownedId = id;
+    if (ownedId && !settled) {
+      try { await tintinRpc(events, "stop", { agentId: ownedId }); }
+      catch (stopError) { error = new Error(`${error.message}; owned stop unconfirmed ${ownedId}: ${stopError.message}`, { cause: error }); }
+    }
+    if (ownedId && !acknowledged) {
+      throw Object.assign(new Error(error.message, { cause: error }), { unacknowledgedRunId: ownedId });
     }
     throw error;
   } finally { subscriptions.forEach(off => off()); clearTimeout(timer); signal?.removeEventListener("abort", abort); }

@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -14,10 +13,7 @@ TINTIN = Path(
     os.environ.get("PI_TINTIN_ROOT")
     or Path.home() / ".pi/agent/npm/node_modules/@tintinweb/pi-subagents"
 )
-PINNED = re.search(
-    r'PI_TINTIN_PACKAGE="npm:@tintinweb/pi-subagents@([^"]+)"',
-    (ROOT / "adapters/_lib_pi_global.sh").read_text(),
-).group(1)
+PINNED = "0.26.3"
 
 
 def _installed_version():
@@ -63,6 +59,7 @@ def test_ordinary_pi_startup_binds_actual_tintin_without_model_calls(tmp_path):
     assert result["ready"], result
     assert not result["errors"], result
     assert result["binding"]["sessionId"] == result["sessionId"]
+    assert result["binding"]["components"]["tintin"]["version"] == PINNED
     assert result["binding"]["components"]["tintin"]["agentMentions"] == "off"
     assert result["registryReady"]
     assert "mb_dispatch_subagent" in result["tools"]

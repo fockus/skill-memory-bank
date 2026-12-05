@@ -1,7 +1,7 @@
 // Optional composition of the existing public Pi SDK/runtime/TUI. No executor.
-import { readFile, mkdir, mkdtemp, rm, realpath } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFile, mkdir, mkdtemp, rm, realpath, stat, access } from "node:fs/promises";
+import { constants, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createHostAuthority } from "./pi_native_host.mjs";
@@ -46,13 +46,44 @@ async function publicEntry(specifier, sdkRoot) {
   }
 }
 
+// A pre-import dependency refusal can leave ordinary Pi's bundled prompts
+// usable. Do not mask failures from importing or activating package code.
+export class BackendPackageUnavailable extends Error {}
+
+async function backendEntry(packageRoot, expected) {
+  let manifest;
+  try { manifest = await jsonFile(join(packageRoot, "package.json")); }
+  catch (cause) { throw new BackendPackageUnavailable("Cannot read native backend package manifest", { cause }); }
+  const name = manifest?.name === "pi-subagents" ? "nico" :
+    manifest?.name === "@tintinweb/pi-subagents" ? "tintin" : undefined;
+  const entries = manifest?.pi?.extensions;
+  if (!name || (expected && name !== expected) || !Array.isArray(entries) || entries.length !== 1 ||
+      typeof entries[0] !== "string" || !entries[0]) {
+    throw new BackendPackageUnavailable("Unsupported native backend package entrypoint");
+  }
+  if (name === "tintin" && manifest.version !== "0.26.3") {
+    throw new BackendPackageUnavailable(`Memory Bank requires Tintin 0.26.3 exactly (found ${manifest.version ?? "unknown"})`);
+  }
+  let source;
+  try {
+    source = await realpath(resolve(packageRoot, entries[0]));
+    if (name === "tintin") {
+      const inside = relative(await realpath(packageRoot), source);
+      if (inside === ".." || inside.startsWith(`..${sep}`) ||
+          ![".ts", ".js", ".mts", ".mjs", ".cts", ".cjs"].includes(extname(source))) {
+        throw new Error("Tintin must declare a contained factory source file");
+      }
+      const info = await stat(source);
+      if (!info.isFile() || !info.size) throw new Error("Tintin factory source is not a nonempty file");
+      await access(source, constants.R_OK);
+    }
+  } catch (cause) { throw new BackendPackageUnavailable("Native backend factory file unavailable", { cause }); }
+  return { manifest, name, source };
+}
+
 // Uses the installed SDK's existing public jiti dependency, not a private SDK loader.
-export async function loadBackendFactory(packageRoot, sdkRoot) {
-  const manifest = await jsonFile(join(packageRoot, "package.json"));
-  const name = manifest.name === "pi-subagents" ? "nico" :
-    manifest.name === "@tintinweb/pi-subagents" ? "tintin" : undefined;
-  if (!name || manifest.pi?.extensions?.length !== 1) throw new Error("Unsupported native backend package entrypoint");
-  if (name === "tintin" && manifest.version !== "0.19.0") throw new Error("Tintin requires verified version 0.19.0");
+export async function loadBackendFactory(packageRoot, sdkRoot, expected) {
+  const { manifest, name, source } = await backendEntry(packageRoot, expected);
   const require = createRequire(join(sdkRoot, "package.json"));
   const { createJiti } = require("jiti");
   const alias = {};
@@ -60,7 +91,6 @@ export async function loadBackendFactory(packageRoot, sdkRoot) {
     alias[specifier] = await publicEntry(specifier, sdkRoot);
   }
   alias["@earendil-works/pi-ai"] = alias["@earendil-works/pi-ai/compat"];
-  const source = await realpath(resolve(packageRoot, manifest.pi.extensions[0]));
   const factory = await createJiti(import.meta.url, { alias, interopDefault: true }).import(source, { default: true });
   if (typeof factory !== "function") throw new Error("Native package has no public extension factory");
   const publicExport = async (subpath, symbol) => {

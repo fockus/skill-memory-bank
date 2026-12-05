@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { runVerify } from './pi_native_verify.mjs';
 import { runWork } from './pi_native_work.mjs';
 
 export function execute(file, args, cwd, { signal, env = {}, stdin = '', timeoutMs = 30000 } = {}) {
@@ -62,16 +63,16 @@ export async function registerNativeCommands(pi, skillDir, resolveLaunch) {
   };
   const templates = new Set((await readdir(join(skillDir, 'commands'))).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)));
   const handle = async (command, raw, ctx) => {
-    if (command === 'work') {
+    if (command === 'work' || command === 'verify') {
       // Cancel must not pay the argv-decoder subprocess latency; a late abort can
       // miss the child it is meant to stop. The decoder path below stays for
       // forms like `work "--cancel"`.
-      if (raw.trim() === '--cancel') {
+      if (command === 'work' && raw.trim() === '--cancel') {
         if (!active) throw new Error('No active native work run');
         active.abort(); return;
       }
       const argv = await decoder('argv', raw, ctx.cwd);
-      if (argv.length === 1 && argv[0] === '--cancel') {
+      if (command === 'work' && argv.length === 1 && argv[0] === '--cancel') {
         if (!active) throw new Error('No active native work run');
         active.abort(); return;
       }
@@ -79,9 +80,12 @@ export async function registerNativeCommands(pi, skillDir, resolveLaunch) {
       const controller = new AbortController(); active = controller;
       try {
         const bank = await resolveBank(ctx.cwd);
-        const result = await runWork({ pi, ctx: { ...ctx, pi }, skillDir, bank, argv,
-          script, decoder, resolveLaunch, signal: controller.signal });
-        pi.sendMessage({ customType: 'mb-native-work', content: JSON.stringify(result), display: true }, { triggerTurn: false });
+        const port = { pi, ctx: { ...ctx, pi }, skillDir, bank, argv,
+          script, decoder, resolveLaunch, signal: controller.signal };
+        const result = command === 'verify'
+          ? await runVerify({ ...port, runPython: args => execute(python, args, ctx.cwd, { signal: controller.signal }) })
+          : await runWork(port);
+        pi.sendMessage({ customType: `mb-native-${command}`, content: JSON.stringify(result), display: true }, { triggerTurn: false });
       } finally { if (active === controller) active = undefined; }
       return;
     }

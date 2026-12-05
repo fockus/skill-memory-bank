@@ -6,7 +6,7 @@ Stage 1 replaces the opted-in subagent extension's prompt-only router with nativ
 
 - Command host: `registerCommand(name, {description, handler(args, ctx)})`, `sendMessage(message, options)`, `sendUserMessage(text)`.
 - Common backend port: `preflight(role, task, output)`, `dispatch(key, child, options)`, `guard()`. One driver consumes the selected adapter; it never retries another engine.
-- Public bridge: `events.on(name, listener) -> unsubscribe`, `events.emit(name, request)`. Nico uses version-1 `ping`, `spawn`, `stop` and advertised async completion; Tintin 0.19.0 uses its distinct per-method v2 `ping`, `spawn`, `stop`, `consume` channels and completed/failed events. No private imports or replacement executor.
+- Public bridge: `events.on(name, listener) -> unsubscribe`, `events.emit(name, request)`. Nico uses version-1 `ping`, `spawn`, `stop` and advertised async completion; Tintin 0.26.3 uses its distinct per-method v2 `ping`, `spawn`, `stop`, `consume` channels and completed/failed events. No private imports or replacement executor.
 - Launch preflight: public `resolveSubagentLaunchContract(input) -> {ok, contract|message}`. Parent model and available model snapshot come from the live context. Infrastructure errors halt, never inline/CLI fallback.
 - Portable argv runner: fixed script path plus string argv, live project cwd, inherited environment with `MB_AGENT=pi`, finite timeout/cancellation; script failure is an exception.
 
@@ -78,7 +78,7 @@ this candidate reference.
 
 ## Session memory (Stage 2)
 
-`pi_session_memory_extension.ts` registers handlers synchronously and delegates to `<skill>/adapters/pi_native_session.mjs`; a missing module disables capture with a notice, never blocks Pi. Session files use the canonical v2 name `<date>_<hhmm>_<sid8>.md` (`agent: pi` in frontmatter); start/reload/resume reuse the file found by full `session_id`. Restore (`_recent.md` + `handoff/latest.md`, `MB_AUTOLOAD_CONTEXT=off`), capture (`MB_SESSION_CAPTURE=off`) and pre-compaction `mb-handoff.sh` (`MB_PRECOMPACT_HANDOFF=off`, `MB_PRECOMPACT_BUDGET`) are independent; restore and the post-compaction capsule enter model context once as custom messages, never as user input. Shutdown runs `hooks/mb-session-summarize.sh` under the inherited backend policy (Pi default: no CLI) within `MB_SESSION_LLM_TIMEOUT` (default 30 s), otherwise writes a `summary_mode: deterministic` summary (`summarized` stays false), then `mb-session-recent-rebuild.sh`. Writes are serialized process-wide and bound to the live session generation.
+`pi_session_memory_extension.ts` registers handlers synchronously and delegates to `<skill>/adapters/pi_native_session.mjs`; a missing module disables capture with a notice, never blocks Pi. New Pi v2 session files use `<date>_<hhmm>_<session-hash>.md` (`agent: pi` in frontmatter); start/reload/resume match the full `session_id`, including in legacy `<sid8>` files. Restore (`_recent.md` + `handoff/latest.md`, `MB_AUTOLOAD_CONTEXT=off`), capture (`MB_SESSION_CAPTURE=off`) and pre-compaction `mb-handoff.sh` (`MB_PRECOMPACT_HANDOFF=off`, `MB_PRECOMPACT_BUDGET`) are independent; restore and the post-compaction capsule enter model context once as custom messages, never as user input. Shutdown runs `hooks/mb-session-summarize.sh` under the inherited backend policy (Pi default: no CLI) within `MB_SESSION_LLM_TIMEOUT` (default 30 s), otherwise writes a `summary_mode: deterministic` summary (`summarized` stays false), then `mb-session-recent-rebuild.sh`. Writes are serialized process-wide and bound to the live session generation.
 
 ## GraphRAG and vectors (Stage 3)
 
@@ -92,4 +92,31 @@ Limits: this is a pattern guard over Pi's built-in `write`/`edit`/`bash`, not a 
 
 ## Managed entrypoint install (Stage 5)
 
-`adapters/pi.sh install-global-extensions` (the opt-in Pi path) also installs the `pi_native_*.mjs` helpers next to the extensions, requests `npm:@tintinweb/pi-subagents@0.19.0` in `settings.json` with `extensions: []` (Pi installs it; the MB extension owns its activation, not standalone package discovery) and the owned `<agentDir>/bin/mb-pi`; a foreign `mb-pi` refuses the install. Run `mb-pi [--with-nico] [--check] [--] [message ...]` (SDK from `MB_PI_SDK_ROOT`, the agentDir managed install, or `pi` on PATH); its managed settings view hides every configured Nico/Tintin package extension and the discovered MB extension so each loads once. `adapters/pi.sh uninstall-global-extensions` removes only unchanged owned files (ledger `.mb-pi-native-owned.json`), restores replaced files from `.mb-pi-preimages/` and keeps user edits.
+`adapters/pi.sh install-global-extensions` (the opt-in Pi path) also installs the `pi_native_*.mjs` helpers next to the extensions, requests exactly `npm:@tintinweb/pi-subagents@0.26.3` in `settings.json` with `extensions: []` (AGR-116). Pi installs the package; the MB extension owns its single activation, not standalone discovery. Other installed versions fail before factory activation. Upgrade replaces an unchanged installer-owned former pin in place, keeping unrelated settings. The installer does not rewrite user-owned entries: to use ordinary Pi with Memory Bank, configure exactly the pinned source with `extensions: []` instead of standalone discovery. The installer also provides the owned `<agentDir>/bin/mb-pi`; a foreign `mb-pi` refuses the install. Run `mb-pi [--with-nico] [--check] [--] [message ...]` (SDK from `MB_PI_SDK_ROOT`, the agentDir managed install, or `pi` on PATH); its managed settings view hides every configured Nico/Tintin package extension and the discovered MB extension so each loads once. `adapters/pi.sh uninstall-global-extensions` removes only unchanged owned files (ledger `.mb-pi-native-owned.json`), restores replaced files from `.mb-pi-preimages/` and keeps user edits.
+
+If you remove native extensions separately after opting in through the full installer, the full uninstall removes its skill entry only from the settings file that the standalone removal can prove it published. If you replace `settings.json`, or if an older standalone uninstall left no proof, full uninstall leaves the file alone. In that case you can remove `~/.pi/agent/skills/memory-bank` from the `skills` array yourself.
+The regular installer retires unchanged, installer-owned `/mb`, `/start`, and
+`/work` prompt templates only when the native files and pinned settings are in
+place **and** the local Tintin `@tintinweb/pi-subagents@0.26.3` package matches
+the approved npm release's manifest and complete `src/` factory payload, with
+its direct non-SDK runtime imports resolvable. A matching name and version are
+not enough. Repacked or edited payloads, and installations where Node cannot
+resolve those imports for the check, keep the bundled prompt fallbacks where
+possible without replacing user files or links. The installer does not load
+package code or verify transitive dependencies, SDK compatibility, factory
+activation, or live provider readiness. The ordinary Pi loader still enforces
+the exact pin.
+
+To recover native discovery, provision the exact package through Pi's package
+management in the same profile (`<agentDir>/npm/node_modules/@tintinweb/pi-subagents`
+by default; use the same `MB_PI_TINTIN_ROOT` if you override it for ordinary Pi).
+Keep the settings entry pinned with `extensions: []` so Pi doesn't discover a
+second Tintin extension. Then rerun the regular Memory Bank installer, without
+opting in to native apply again, and restart ordinary Pi. The Memory Bank
+installer does not download the dependency, and ordinary Pi needs no launcher.
+If native apply itself was interrupted, the installer may defer the separate
+skill-settings merge rather than erase evidence of the pending write. Retry
+with native apply explicitly enabled, or uninstall the interrupted install.
+Current native extensions leave ordinary Pi running with prompt discovery when this local dependency is unavailable.
+For the verified, unchanged legacy loader from an owned full install, a skipped native upgrade may add only `-extensions/memory-bank-subagent.ts`; native files and user overrides are left alone. If a global extension pattern might govern that path (including brace or extended glob patterns), the installer neither adds its own exclusion nor retires the fallbacks on that basis.
+The installer removes its own exclusion when the approved dependency returns, or after owned uninstall has removed the legacy extension. It leaves the exclusion in place if teardown preserves a replacement extension at that path. Settings edits retain separate proof for the exact Tintin pin and exclusion on the file the installer published; independently replacing `settings.json` does not transfer either claim. Once an installer run observes that the exclusion is absent, it stops managing the entry. If you add the same line again, it remains yours and is not removed by recovery or uninstall. For unverified installs, restore the pinned package or explicitly opt in to native repair; review any conflicting settings yourself.

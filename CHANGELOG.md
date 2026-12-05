@@ -23,7 +23,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
 - Before tagging v5.6.0: update the Homebrew formula `sha256` to the published sdist.
 
-## [5.6.0] — 2026-12-03
+## [5.6.0] — 2026-12-05
+
+- Ordinary Pi 1.7.0 and 1.8.0 can load the global Memory Bank skill and native commands with one `@tintinweb/pi-subagents@0.26.3` service. The opt-in installer deduplicates bundled aliases and preserves user settings and files during upgrade, retry and uninstall.
 
 - Coordination delivery, additive: mid-turn inbox injection, an urgent copy for the owner and a heartbeat relay. Mid-turn delivery runs in the agents-board plugin 0.5.0 (`fockus/hermes-workbench @ bef871f…`): the `llm_request` middleware appends the turn's next inbox chunk on every model call of an active turn, the staged span accumulates and `post_llm_call` commits it once after each block was confirmed in a provider request, so at-least-once holds without injecting a byte twice.
 - `mb-inbox.sh send <id> <text> --urgent` (and `agents_msg {urgent: true}`) keeps the inbox record as the delivery of record and also sends the owner a notify copy on its own 20/h bucket; quiet hours do not apply to urgent, and a disabled notify config answers `urgent copy skipped: notify_disabled` with exit 0 instead of failing the send.

@@ -14,8 +14,9 @@ import { registerOrdinaryHost } from "./pi_native_ordinary.mjs";
 const SKILL_DIR = __MB_SKILL_DIR_JSON__;
 
 export default async function memoryBankSubagentExtension(pi: ExtensionAPI) {
-  await registerOrdinaryHost(pi, { agentDir: getAgentDir(), sdkRoot: getPackageDir(), source: import.meta.url,
+  const ordinaryHost = await registerOrdinaryHost(pi, { agentDir: getAgentDir(), sdkRoot: getPackageDir(), source: import.meta.url,
     requiresProjectTrust: hasTrustRequiringProjectResources });
+  if (ordinaryHost === false) return;
   const ports = await registerNativeCommands(pi, SKILL_DIR);
   pi.registerTool({
     name: "mb_dispatch_subagent",

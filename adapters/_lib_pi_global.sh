@@ -57,96 +57,23 @@ install_pi_global_agents() {
   rm -f "$section"
 }
 
-install_pi_settings_skill() {
-  local settings_file="$PI_AGENT_DIR/settings.json"
-  mkdir -p "$PI_AGENT_DIR"
+install_pi_settings_skill() { _pi_settings_edit skill-add; }
+remove_pi_settings_skill() { _pi_settings_edit skill-remove; }
 
-  SETTINGS_FILE="$settings_file" "${MB_PYTHON:-python3}" <<'PYEOF'
-import json
-import os
-from pathlib import Path
+# Native Pi installs this exact package but does not discover its factory a
+# second time. The installer only changes a uniquely attributable exact entry.
+PI_TINTIN_PACKAGE="npm:@tintinweb/pi-subagents@0.26.3"
 
-path = Path(os.environ["SETTINGS_FILE"])
-skill = "~/.pi/agent/skills/memory-bank"
+# check | add | remove | remove-full | available; add prints the ownership kind.
+pi_settings_tintin() { _pi_settings_edit "$1"; }
 
-if path.exists():
-    try:
-        data = json.loads(path.read_text())
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"invalid Pi settings.json, refusing to overwrite: {exc}")
-    if not isinstance(data, dict):
-        raise SystemExit("invalid Pi settings.json: root must be an object")
-else:
-    data = {}
-
-raw_skills = data.get("skills", [])
-if raw_skills is None:
-    raw_skills = []
-if not isinstance(raw_skills, list):
-    raise SystemExit("invalid Pi settings.json: skills must be an array")
-
-skills = []
-for item in [skill, *raw_skills]:
-    if item not in skills:
-        skills.append(item)
-
-data["skills"] = skills
-path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-PYEOF
-}
-
-# Native managed runtime (AGR-057/088): request the pinned Tintin package with its
-# extension filtered out, so Pi's own package manager installs it while ordinary
-# sessions never load it; only <agentDir>/bin/mb-pi composes it. Additive: an
-# existing entry for the package (any form) is the user's and is left alone.
-# $1 = add|remove|check; add prints added|created|preexisting. $2=1 on remove:
-# the file was created by add, so drop it once nothing else remains. Invalid
-# settings refuse without a write.
-PI_TINTIN_PACKAGE="npm:@tintinweb/pi-subagents@0.19.0"
-
-pi_settings_tintin() {
-  SETTINGS_FILE="$PI_AGENT_DIR/settings.json" ACTION="$1" CREATED="${2:-0}" SOURCE="$PI_TINTIN_PACKAGE" \
-    "${MB_PYTHON:-python3}" <<'PYEOF'
-import json
-import os
-import sys
-from pathlib import Path
-
-path = Path(os.environ["SETTINGS_FILE"])
-action, source = os.environ["ACTION"], os.environ["SOURCE"]
-entry = {"source": source, "extensions": []}
-name = source.rsplit("@", 1)[0]
-
-data = {}
-if path.exists():
-    try:
-        data = json.loads(path.read_text())
-    except json.JSONDecodeError as exc:
-        sys.exit(f"[pi-adapter] invalid Pi settings.json, refusing to modify: {exc}")
-if not isinstance(data, dict) or not isinstance(data.get("packages", []), list):
-    sys.exit("[pi-adapter] Pi settings.json root/packages has an unexpected shape, refusing to modify")
-packages = data.get("packages", [])
-
-def is_tintin(item):
-    src = item if isinstance(item, str) else (item or {}).get("source", "")
-    return src == name or src.startswith(name + "@")
-
-if action == "check":
-    sys.exit(0)
-if action == "add":
-    if any(is_tintin(item) for item in packages):
-        print("preexisting")
-        sys.exit(0)
-    created = not path.exists()
-    data["packages"] = [*packages, entry]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-    print("created" if created else "added")
-elif action == "remove" and entry in packages:
-    data["packages"] = [item for item in packages if item != entry]
-    if data == {"packages": []} and os.environ["CREATED"] == "1":
-        path.unlink()
-    else:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-PYEOF
+_pi_settings_edit() {
+  local preflight=settings
+  [ "$1" != available ] || preflight=available
+  _pi_owned_read "$preflight" >/dev/null || return 1
+  # Keep the writer on stdin so the publication boundary probes exercise it directly.
+  local adapter_dir="${BASH_SOURCE[0]%/*}"
+  SETTINGS_FILE="$PI_AGENT_DIR/settings.json" LEDGER="$(_pi_ledger)" ACTION="$1" SOURCE="$PI_TINTIN_PACKAGE" \
+    ROLLBACK="$(_pi_preimage_dir)" PYTHONSAFEPATH=1 PYTHONPATH="$adapter_dir" \
+    "${MB_PYTHON:-python3}" < "$adapter_dir/pi_settings_writer.py"
 }

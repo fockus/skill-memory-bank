@@ -7,6 +7,10 @@ SKILL_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 . "$SKILL_DIR/adapters/_framework.sh"
 # shellcheck source=scripts/_install_options.sh
 . "$SKILL_DIR/scripts/_install_options.sh"
+# shellcheck source=adapters/_lib_pi_owned.sh
+. "$SKILL_DIR/adapters/_lib_pi_owned.sh"
+# shellcheck source=adapters/_lib_pi_global.sh
+. "$SKILL_DIR/adapters/_lib_pi_global.sh"
 # Interpreter that owns the memory_bank_skill package (set by the `memory-bank`
 # CLI to sys.executable); falls back to python3 for a direct `bash uninstall.sh`.
 MB_PY="${MB_PYTHON:-python3}"
@@ -135,10 +139,18 @@ if [ "$ONLY" = opencode ]; then
 fi
 
 # Validate and snapshot metadata before any cleanup can remove the installed bundle.
-backup_entries="" file_entries=""
+backup_entries="" file_entries="" pi_settings_handled=0
 if [ "$MB_CORRUPT_MANIFEST" = 0 ]; then
   backup_entries=$(_mb_strict_file legacy-backups "$MANIFEST" "$MANIFEST" "$OPENCODE_DIR") || exit 1
   file_entries=$(_mb_strict_file legacy-files "$MANIFEST" "$MANIFEST" "$OPENCODE_DIR") || exit 1
+  pi_extensions_owned=$(_pi_full_record_owned "$SKILL_DIR" "$MANIFEST") || exit 1
+  # Delegate the full Pi settings action even when native removal was separate.
+  # The adapter validates ownership and checkpoints the decision before native cleanup.
+  if [ "$pi_extensions_owned" = 1 ]; then
+    MB_PI_FULL_MANIFEST="$MANIFEST" MB_PYTHON="$MB_PY" \
+      bash "$SKILL_DIR/adapters/pi.sh" uninstall-global-extensions || exit $?
+    pi_settings_handled=1
+  fi
 fi
 
 remove_files_and_restore_backups() {
@@ -184,6 +196,14 @@ printf '%s\n' "$backup_entries" | while read -r bp; do
         echo "  [SKIP] $orig (merge-managed — MB section stripped below, not backup-restored)"
         continue
         ;;
+      "$PI_AGENT_DIR/prompts/mb.md"|"$PI_AGENT_DIR/prompts/start.md"|"$PI_AGENT_DIR/prompts/work.md")
+        # Native takeover disowns user prompts but retains historical backups.
+        # After owned files are removed, an existing entry (even a dangling link) wins.
+        if [ -e "$orig" ] || [ -L "$orig" ]; then
+          echo "  [SKIP] $orig (live Pi prompt; backup kept at $bak)"
+          continue
+        fi
+        ;;
     esac
     case "$orig" in "$OPENCODE_DIR"/*) continue ;; esac
     if mb_path_is_within "$orig" "${managed_roots[@]}"; then
@@ -221,31 +241,9 @@ except BaseException:
 print('  Hooks cleaned')
 PYEOF
 
-# Pi settings are merge-managed: retain all live user settings and remove
-# only the skill entry installed by install_pi_settings_skill.
-if [ -f "$PI_AGENT_DIR/settings.json" ]; then
-  "$MB_PY" - "$PI_AGENT_DIR/settings.json" <<'PYEOF'
-import json
-import os
-import sys
-import tempfile
-
-path = sys.argv[1]
-with open(path) as source:
-    settings = json.load(source)
-skills = settings.get("skills") if isinstance(settings, dict) else None
-if isinstance(skills, list) and "~/.pi/agent/skills/memory-bank" in skills:
-    settings["skills"] = [item for item in skills if item != "~/.pi/agent/skills/memory-bank"]
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as output:
-            json.dump(settings, output, indent=2, ensure_ascii=False)
-            output.write("\n")
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-PYEOF
+# Full Pi settings teardown was delegated above when this record authorized it.
+if [ "$pi_settings_handled" != 1 ]; then
+  MB_PYTHON="$MB_PY" remove_pi_settings_skill || echo "  ! Pi skill setting not removed" >&2
 fi
 
 # Key rules block (install → scripts/mb-rules.sh sync --scope=user) at the top

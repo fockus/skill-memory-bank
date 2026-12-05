@@ -93,6 +93,10 @@ ADAPTERS_FAILED=()
 # whose extension offer was explicitly accepted THIS run. Empty on decline/
 # skip — the manifest field of the same name mirrors this array honestly.
 EXTENSIONS_INSTALLED=()
+# Cleanup authority survives skipped or refused Pi applies; it is not consent
+# to reapply or a signal to retire fallback prompts on this run.
+PI_GLOBAL_EXTENSIONS_OWNED=0
+PI_NATIVE_APPLY_ATTEMPTED=0
 ADAPTERS_VISITED=()
 OC_BACKUP_HASHES='{}'
 OC_PENDING_HASHES='{}'
@@ -109,7 +113,12 @@ flush_manifest() {
   # A12: surface the real error instead of a bare "Manifest write failed"
   # (e.g. both the co-located and the XDG-fallback dirs are unwritable) —
   # capture stderr instead of blanket-discarding it via 2>/dev/null.
-  local mf_output
+  local mf_output receipt="$MB_RUN_TMP/pi-apply"
+  # The opted-in adapter signals through a descriptor opened in our private
+  # run directory. Neither standalone metadata nor adapter success is a receipt.
+  if [ ! -L "$receipt" ] && [ -f "$receipt" ] && [ "$(<"$receipt")" = started ]; then
+    PI_GLOBAL_EXTENSIONS_OWNED=1
+  fi
   if ! mf_output=$(
     INSTALLED_FILES_STR="$(printf '%s\n' ${INSTALLED_FILES[@]+"${INSTALLED_FILES[@]}"})" \
     BACKED_UP_STR="$(printf '%s\n' ${BACKED_UP_FILES[@]+"${BACKED_UP_FILES[@]}"})" \
@@ -119,6 +128,7 @@ flush_manifest() {
     MB_OC_BACKUP_HASHES="$OC_BACKUP_HASHES" \
     MB_OC_PENDING_HASHES="$OC_PENDING_HASHES" \
     EXTENSIONS_INSTALLED_STR="$(printf '%s\n' ${EXTENSIONS_INSTALLED[@]+"${EXTENSIONS_INSTALLED[@]}"})" \
+    PI_GLOBAL_EXTENSIONS_OWNED="$PI_GLOBAL_EXTENSIONS_OWNED" \
     MANIFEST_PROJECT_ROOT="${PROJECT_ROOT:-}" \
     MANIFEST_LANGUAGE="${LANGUAGE:-}" \
     MANIFEST_COMMENTS_LANGUAGE="${COMMENTS_LANGUAGE:-}" \
@@ -138,6 +148,7 @@ raw_backups = [b for b in os.environ.get("BACKED_UP_STR", "").split("\n") if b]
 clients = [c for c in os.environ.get("CLIENTS_INSTALLED_STR", "").split("\n") if c]
 clients_failed = [c for c in os.environ.get("CLIENTS_FAILED_STR", "").split("\n") if c]
 extensions_installed = [e for e in os.environ.get("EXTENSIONS_INSTALLED_STR", "").split("\n") if e]
+pi_global_extensions_owned = os.environ["PI_GLOBAL_EXTENSIONS_OWNED"] == "1"
 
 
 def _ordered_unique(items):
@@ -223,6 +234,7 @@ manifest = {
     # offer was explicitly accepted this run. Empty array on decline/skip/no
     # offer shown — never inferred, always the literal accepted set (REQ-002).
     "extensions_installed": _ordered_unique(extensions_installed),
+    "pi_global_extensions_owned": pi_global_extensions_owned,
     "project_root": project_root,
     # Whose install this is: saved options and owned files apply only to this HOME.
     "home": os.environ.get("HOME", ""),
@@ -251,7 +263,8 @@ if os.environ.get("MANIFEST_ONLY") == "opencode":
     ])
     manifest["platform_limited"] = previous.get("platform_limited", [])
     manifest["extensions_installed"] = _ordered_unique([
-        *[h for h in previous.get("extensions_installed", []) if h != "opencode"],
+        *[h for h in previous.get("extensions_installed", [])
+          if h != "opencode" and (h != "pi" or pi_global_extensions_owned)],
         *extensions_installed,
     ])
     manifest["clients_requested"] = previous.get("clients_requested", "")
@@ -306,6 +319,8 @@ _mb_on_exit() {
 . "$SOURCE_SKILL_DIR/adapters/_lib_agents_md.sh"
 # shellcheck source=adapters/_lib_pi_global.sh
 . "$SOURCE_SKILL_DIR/adapters/_lib_pi_global.sh"
+# shellcheck source=adapters/_lib_pi_owned.sh
+. "$SOURCE_SKILL_DIR/adapters/_lib_pi_owned.sh"
 # scripts/_lib.sh already sourced above (needed early for mb_resolve_manifest_path).
 
 count_matching_files() {
@@ -688,6 +703,7 @@ mb_install_host_extensions() {
   local host="$1"
   case "$host" in
     pi)
+      PI_NATIVE_APPLY_ATTEMPTED=1
       # adapter-parity T3 (REQ-006/007/010): install BOTH parity extensions
       # (session-memory + graph-rag) into the global Pi extensions dir
       # ($HOME/.pi/agent/extensions/) — no separate project-local run
@@ -695,7 +711,10 @@ mb_install_host_extensions() {
       # its own status line; this only announces the host-level action so
       # "pi parity extensions" is always a stable substring to assert on.
       echo -e "  ${GREEN}✓${NC} pi parity extensions: installing session-memory + graph-rag"
-      if ! MB_LANGUAGE="$LANGUAGE" bash "$SOURCE_SKILL_DIR/adapters/pi.sh" install-global-extensions "$PROJECT_ROOT"; then
+      MB_MANIFEST_FLUSHED=0  # Even an early EXIT must consume the apply receipt.
+      if ! MB_LANGUAGE="$LANGUAGE" _MB_PI_FULL_APPLY=1 \
+          bash "$SOURCE_SKILL_DIR/adapters/pi.sh" install-global-extensions "$PROJECT_ROOT" \
+          9>"$MB_RUN_TMP/pi-apply"; then
         echo -e "  ${RED}✗${NC} pi parity extensions: install failed" >&2
         return 1
       fi
@@ -870,7 +889,11 @@ written_at = os.path.getmtime(manifest)
 owned = [f for f in dict.fromkeys(prev.get("files") or []) if isinstance(f, str) and f.startswith(home)]
 
 def unchanged(path):
-    if not os.path.isfile(path) or os.path.islink(path):
+    # Pi settings are merge-managed and never an orphan or backup candidate.
+    pi = home + ".pi/agent/"
+    if path in {pi + "settings.json", *(pi + f"prompts/{name}.md" for name in ("mb", "start", "work"))}:
+        return False
+    if os.path.islink(path) or not os.path.isfile(path):
         return False
     if path in hashes:
         with open(path, "rb") as fh:
@@ -942,6 +965,13 @@ if [ -f "$MANIFEST" ] && jq -e --arg project "$PROJECT_ROOT" '
   _mb_oc_close || true
   rm -rf "$MB_RUN_TMP"
   exit 1
+fi
+if [ -n "$PREV_MANIFEST_SRC" ]; then
+  PI_GLOBAL_EXTENSIONS_OWNED="$(_pi_full_record_owned "$SOURCE_SKILL_DIR" "$PREV_MANIFEST_SRC")" || {
+    _mb_oc_close || true
+    rm -rf "$MB_RUN_TMP"
+    exit 1
+  }
 fi
 export _MB_OC_INSTALL_RECORD="$MANIFEST" _MB_OC_INSTALL_ROOT="$OPENCODE_DIR"
 trap _mb_on_exit EXIT
@@ -1642,9 +1672,12 @@ install_codex_agent_roles
 pi_agents_state="$(SKILL_DIR="$SOURCE_SKILL_DIR" install_pi_global_agents)"
 INSTALLED_FILES+=("$PI_AGENT_DIR/AGENTS.md")
 echo -e "  ${GREEN}✓${NC} Pi AGENTS.md ($pi_agents_state)"
-MB_PYTHON="$MB_PY" install_pi_settings_skill
-INSTALLED_FILES+=("$PI_AGENT_DIR/settings.json")
-echo -e "  ${GREEN}✓${NC} Pi settings.json (memory-bank skill merged)"
+if MB_PYTHON="$MB_PY" install_pi_settings_skill; then
+  INSTALLED_FILES+=("$PI_AGENT_DIR/settings.json")
+  echo -e "  ${GREEN}✓${NC} Pi settings.json (memory-bank skill merged)"
+else
+  echo "  ! Pi settings.json: could not complete memory-bank skill merge" >&2
+fi
 
 # ═══ Step 2: Agents ═══
 echo -e "${BLUE}[2/7] Agents${NC}"
@@ -1689,15 +1722,108 @@ fi
 echo -e "  ${GREEN}✓${NC} $(count_matching_files "$SOURCE_SKILL_DIR/hooks" '*.sh') hooks + semantic CLI"
 
 # ═══ Step 4: Commands ═══
+pi_native_commands_available() {
+  # Availability is independent of consent to apply and grants no rollback
+  # authority. A partial/suspect record or changed runtime keeps the fallback.
+  MB_PYTHON="$MB_PY" pi_settings_tintin available >/dev/null 2>&1 || return 1
+  local dest_dir="$PI_AGENT_DIR/extensions" f extension recorded
+  local extensions=("$dest_dir/memory-bank-subagent.ts" "$dest_dir/pi_subagent_dispatch_core.mjs")
+  for f in "$SOURCE_SKILL_DIR"/adapters/pi_native_*.mjs; do
+    [ -f "$f" ] || continue
+    extensions+=("$dest_dir/$(basename "$f")")
+  done
+  jq -es --arg package "$PI_TINTIN_PACKAGE" --args '
+    length == 1 and (.[0] | .adapter == "pi" and .install_state == "complete" and
+    .subagent_dispatch == true and .native.tintin_package == $package and
+    (.files | type == "array") and ($ARGS.positional - .files | length == 0))
+  ' "${extensions[@]}" >/dev/null 2>&1 < "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" || return 1
+  for extension in "${extensions[@]}"; do
+    [ -f "$extension" ] && [ ! -L "$extension" ] || return 1
+    recorded="$(_pi_owned_sha "$extension")" || return 1
+    [ -n "$recorded" ] && [ "$recorded" = "$(_pi_sha256 "$extension")" ] || return 1
+  done
+}
+
+pi_local_tintin_available() (
+  # Use ordinary Pi's package path, but never activate it here or honor
+  # Node preload flags while checking the shipped artifact.
+  cd "$PROJECT_ROOT" || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  local package="${PI_TINTIN_PACKAGE#npm:}"
+  NODE_OPTIONS='' NODE_PATH='' node "$SOURCE_SKILL_DIR/adapters/pi_tintin_artifact.mjs" \
+    "${MB_PI_TINTIN_ROOT:-$PI_AGENT_DIR/npm/node_modules/${package%@*}}" "$PI_TINTIN_PACKAGE"
+)
+
+update_pi_prompt() {
+  # Same strict hash/regular-leaf/containment authority in both directions.
+  # A preserved replacement is not added to INSTALLED_FILES or backed up.
+  local mode="$1" source="$2" prompt="$3" result
+  result=$("$MB_PY" - "$SOURCE_SKILL_DIR/adapters" "$mode" "$source" "$prompt" \
+    "$PREV_MANIFEST" "$PI_AGENT_DIR" <<'PY'
+import sys
+import tempfile
+from pathlib import Path
+
+adapter_dir, mode, source, prompt, record, root = sys.argv[1:]
+sys.path.insert(0, adapter_dir)
+from opencode_files import contained, existing, owned, write
+
+try:
+    path = contained(prompt, root)
+    if mode == "retire":
+        if existing(path) is None or not owned(prompt, record, root):
+            sys.exit(0)
+        backups = contained(str(Path(root) / ".memory-bank-backups" / "unused"), root).parent
+        backups.mkdir(exist_ok=True)
+        backup = Path(tempfile.mkdtemp(prefix=f"{path.stem}-prompt.", dir=backups)) / path.name
+        path.rename(backup)
+        print(f"  ~ retired legacy Pi /{path.stem} prompt; backup: {backup}")
+    else:
+        write(source, prompt, record, root)
+        print("written")
+except ValueError:
+    # Unmanaged/modified regular files, links and unsafe parents stay in place.
+    sys.exit(0)
+PY
+  ) || return 1
+  if [ "$result" = written ]; then
+    INSTALLED_FILES+=("$prompt")
+  elif [ -n "$result" ]; then
+    printf '%s\n' "$result"
+  fi
+}
+
 echo -e "${BLUE}[4/7] Commands${NC}"
+pi_prompt_mode="write"
+if pi_native_commands_available; then
+  if pi_local_tintin_available; then
+    if { [ "$PI_GLOBAL_EXTENSIONS_OWNED" != 1 ] || MB_PYTHON="$MB_PY" _pi_settings_edit legacy-remove; } &&
+        MB_PYTHON="$MB_PY" _pi_settings_edit legacy-ready; then
+      pi_prompt_mode="retire"
+    fi
+  else
+    if [ "$PI_GLOBAL_EXTENSIONS_OWNED" = 1 ] && [ "$PI_NATIVE_APPLY_ATTEMPTED" = 0 ] &&
+        [[ "$(_mb_extension_hosts_present)" == *'pi '* ]]; then
+      MB_PYTHON="$MB_PY" _pi_settings_edit legacy-add || true
+    fi
+    echo "  ! Pi native commands not ready: keeping bundled Pi prompts (local Tintin $PI_TINTIN_PACKAGE unavailable). Provision the exact package in Pi, then rerun the regular installer; no native reapply needed." >&2
+  fi
+elif [ -e "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" ] || [ -L "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" ]; then
+  echo "  ! Pi native installation could not be verified; keeping bundled prompts. Restore the exact local Tintin package and repair unsafe native state before retrying." >&2
+fi
 for f in "$SOURCE_SKILL_DIR"/commands/*.md; do
   [ -f "$f" ] || continue
-  install_file "$f" "$CLAUDE_DIR/commands/$(basename "$f")"
-  install_file "$f" "$OPENCODE_DIR/commands/$(basename "$f")"
-  install_file "$f" "$PI_AGENT_DIR/prompts/$(basename "$f")"
+  name="${f##*/}"
+  install_file "$f" "$CLAUDE_DIR/commands/$name"
+  install_file "$f" "$OPENCODE_DIR/commands/$name"
   # Codex CLI reads slash-commands from ~/.codex/prompts/ (unknown frontmatter
   # fields are ignored by Codex, so the same source file is reused as-is).
-  install_file "$f" "$CODEX_DIR/prompts/$(basename "$f")"
+  install_file "$f" "$CODEX_DIR/prompts/$name"
+  pi_prompt="$PI_AGENT_DIR/prompts/$name"
+  case "$name" in
+    mb.md|start.md|work.md) update_pi_prompt "$pi_prompt_mode" "$f" "$pi_prompt" ;;
+    *) install_file "$f" "$pi_prompt" ;;
+  esac
 done
 echo -e "  ${GREEN}✓${NC} $(count_matching_files "$SOURCE_SKILL_DIR/commands" '*.md') commands/prompts"
 
@@ -1887,6 +2013,7 @@ remove_previous_orphans() {
   [ -s "$PREV_OWNED" ] || return 0
   INSTALLED_FILES_STR="$(printf '%s\n' ${INSTALLED_FILES[@]+"${INSTALLED_FILES[@]}"})" \
   MB_OC_ROOT="$OPENCODE_DIR" MB_PREV_MANIFEST="$PREV_MANIFEST" MB_SOURCE="$SOURCE_SKILL_DIR" \
+  MB_PI_AGENT_DIR="$PI_AGENT_DIR" \
   MB_ROOTS="$(printf '%s\n' "$CLAUDE_DIR" "$CODEX_DIR" "$OPENCODE_DIR" "$PI_AGENT_DIR")" \
     "$MB_PY" - "$PREV_OWNED" "$PREV_UNCHANGED" "$MB_RUN_START" <<'PY'
 import os, sys, time
@@ -1896,9 +2023,15 @@ owned, unchanged = ([l for l in open(p).read().split("\n") if l] for p in sys.ar
 unchanged = set(unchanged)
 run_start = os.path.getmtime(sys.argv[3])
 current = set(os.environ.get("INSTALLED_FILES_STR", "").split("\n"))
+pi = os.environ["MB_PI_AGENT_DIR"]
+pi_handoff = {f"{pi}/settings.json", *(f"{pi}/prompts/{name}.md" for name in ("mb", "start", "work"))}
 roots = [r.rstrip("/") + "/" for r in os.environ["MB_ROOTS"].split("\n") if r]
 removed = 0
 for path in owned:
+    # The Pi handoff already decided whether to back this up. Do not treat
+    # a retained user prompt as an orphan, or record it as this run's output.
+    if path in pi_handoff:
+        continue
     if path in current or not any(path.startswith(r) for r in roots):
         continue
     if path.startswith(os.environ["MB_OC_ROOT"].rstrip("/") + "/"):

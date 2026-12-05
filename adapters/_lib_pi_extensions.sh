@@ -38,8 +38,13 @@ _install_pi_extension_template() {
     echo "false"
     return 0
   fi
-  mkdir -p "$(dirname "$dest")"
-  local tmp="$dest.mbtmp"
+  local tmp="$dest.mbtmp" status=0
+  if [ "$owned" = "owned" ]; then
+    mkdir -p -- "${dest%/*}" || return 1
+    tmp="$(mktemp "$dest.mbtmp.XXXXXX")" || return 1
+  else
+    mkdir -p "$(dirname "$dest")"
+  fi
   if jq -rn \
       --arg skill "$SKILL_DIR" \
       --arg proj "$proj_root" \
@@ -49,13 +54,26 @@ _install_pi_extension_template() {
        | gsub("__MB_PROJECT_ROOT_JSON__"; ($proj | @json))' \
       > "$tmp" 2>/dev/null; then
     if [ "$owned" = "owned" ]; then
-      _pi_owned_put "$tmp" "$dest" >&2
+      if ! chmod 644 "$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+      fi
+      _pi_owned_put "$tmp" "$dest" >&2 || status=$?
+      case "$status" in
+        0) ;;
+        2) echo "false"; return 0 ;;
+        *) return 1 ;;
+      esac
     else
       mv "$tmp" "$dest"
     fi
     echo "true"
   else
     rm -f "$tmp"
+    if [ "$owned" = "owned" ]; then
+      echo "[pi-adapter] could not render $dest" >&2
+      return 1
+    fi
     echo "false"
     return 0
   fi
@@ -103,9 +121,8 @@ _install_graph_rag_extension() {
 # no new offer/flag/seam, same "pi" host offer as T3.
 #
 # Usage: adapters/pi.sh install-global-extensions [PROJECT_ROOT]
-# Fail-open per extension (same contract as _install_pi_extension_template);
-# returns 1 only when session-memory, graph-rag, AND subagent-dispatch all
-# fail, so one missing template doesn't mask the others' success.
+# A missing template or retained link does not mask other extensions' success.
+# Operational failures abort apply and leave its in-progress rollback record.
 #
 # CRITICAL (cross-project isolation): the 3rd arg "" forces
 # __MB_PROJECT_ROOT_JSON__ to bake as an empty string — NOT $PROJECT_ROOT —
@@ -124,7 +141,8 @@ install_global_extensions() {
   local global_manifest="$PI_AGENT_DIR/.mb-global-extensions-manifest.json"
   local version
   version="$(cat "$SKILL_DIR/VERSION" 2>/dev/null || echo unknown)"
-  local entrypoint_status=0
+  local entrypoint_status=0 entries
+  entries="$(_pi_owned_read apply)" || return 1
   _pi_entrypoint_foreign || entrypoint_status=$?
   case "$entrypoint_status" in
     0)
@@ -136,20 +154,28 @@ install_global_extensions() {
   pi_settings_tintin check || return 1
   local previous_files='[]'
   [ -f "$global_manifest" ] && previous_files="$(jq -c '.files // []' "$global_manifest" 2>/dev/null || echo '[]')"
-  mkdir -p "$PI_AGENT_DIR"
-  adapter_write_manifest "$global_manifest" "pi" "$version" "$previous_files" '{"install_state": "in_progress"}'
+  mkdir -p "$PI_AGENT_DIR" || return 1
+  if [ "$entries" = absent ]; then
+    # Only a fresh apply can grant new full-uninstall authority. The parent
+    # passes FD 9 only after accepting the offer; standalone runs need no receipt.
+    if [ "${_MB_PI_FULL_APPLY:-}" = 1 ]; then
+      printf 'started\n' >&9 || return 1
+    fi
+    _pi_ledger_update '.' || return 1
+  fi
+  adapter_write_manifest "$global_manifest" "pi" "$version" "$previous_files" '{"install_state": "in_progress"}' || return 1
 
   local ok_session ok_graph ok_subagent
   ok_session=$(_install_pi_extension_template \
     "$SKILL_DIR/adapters/pi_session_memory_extension.ts" \
-    "$dest_dir/memory-bank-session.ts" "" owned)
+    "$dest_dir/memory-bank-session.ts" "" owned) || return 1
   ok_graph=$(_install_pi_extension_template \
     "$SKILL_DIR/adapters/pi_graph_rag_extension.ts" \
-    "$dest_dir/memory-bank-graph-rag.ts" "" owned)
-  ok_subagent=$(_install_pi_subagent_extension)
+    "$dest_dir/memory-bank-graph-rag.ts" "" owned) || return 1
+  ok_subagent=$(_install_pi_subagent_extension) || return 1
 
   local agent_files agent_count
-  agent_files="$(_install_pi_agents_roster)"
+  agent_files="$(_install_pi_agents_roster)" || return 1
   agent_count=0
   if [ -n "$agent_files" ]; then
     agent_count=$(printf '%s\n' "$agent_files" | grep -c .)
@@ -157,19 +183,11 @@ install_global_extensions() {
 
   local tintin_entry=""
   if [ "$ok_subagent" = "true" ]; then
-    tintin_entry="$(pi_settings_tintin add)"
-    # Our own entry from an earlier run is still ours, not the user's.
-    local previous_entry
-    previous_entry="$(jq -r '.settings.tintin_entry // empty' "$(_pi_ledger)" 2>/dev/null || true)"
-    if [ "$tintin_entry" = preexisting ] && { [ "$previous_entry" = added ] || [ "$previous_entry" = created ]; }; then
-      tintin_entry="$previous_entry"
-    fi
-    # shellcheck disable=SC2016  # jq variables, not shell
-    _pi_ledger_update '.settings.tintin_entry = $e' --arg e "$tintin_entry"
-    _install_pi_entrypoint
+    tintin_entry="$(pi_settings_tintin add)" || return 1
+    _install_pi_entrypoint || return 1
   fi
 
-  echo "[pi-adapter] parity extensions: session-memory=$ok_session graph-rag=$ok_graph subagent-dispatch=$ok_subagent agents=$agent_count -> $dest_dir"
+  echo "[pi-adapter] parity extensions: session-memory=$ok_session graph-rag=$ok_graph subagent-dispatch-installed=$ok_subagent agents=$agent_count -> $dest_dir"
 
   # Global extensions manifest (Task 4, new): tracks every file THIS
   # accept-path install wrote (extensions + agent roster), the artifact
@@ -239,21 +257,33 @@ install_global_extensions() {
 # replaced preimages restored, user edits kept, and the Tintin settings entry
 # dropped only when this installer added it.
 uninstall_global_extensions() {
-  adapter_require_jq "pi-adapter" || return 1
-  local ledger entry
-  ledger="$(_pi_ledger)"
-  if [ -f "$ledger" ]; then
-    entry="$(jq -r '.settings.tintin_entry // empty' "$ledger")"
-    case "$entry" in
-      added) pi_settings_tintin remove ;;
-      created) pi_settings_tintin remove 1 ;;
-    esac
+  local entries dir deferred=""
+  entries="$(_pi_owned_read)" || return 1
+  if [ -n "${MB_PI_FULL_MANIFEST:-}" ]; then
+    pi_settings_tintin remove-full || return 1
+  elif [ "$entries" != absent ]; then
+    deferred="$(_pi_settings_edit legacy-teardown-check)" || return 1
+    if [ "$deferred" != defer ]; then
+      pi_settings_tintin remove || return 1
+    fi
   fi
-  _pi_owned_remove_all
-  rm -f "$PI_AGENT_DIR/.mb-global-extensions-manifest.json"
-  local dir
+  [ "$entries" != absent ] || return 0
+  _pi_owned_remove_all "$entries" || return 1
+  # Only remove the exclusion after teardown has disabled the legacy loader.
+  # Both phases retain the native ledger until the last settings decision.
+  if [ -n "${MB_PI_FULL_MANIFEST:-}" ]; then
+    _pi_settings_edit legacy-uninstall || return 1
+  elif [ "$deferred" = defer ]; then
+    pi_settings_tintin remove || return 1
+  fi
+  rm -f -- "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" || return 1
+  rm -f -- "$(_pi_ledger)" || return 1
+  # Settings receipts are cleaned only by their validating owner. Do not
+  # sweep unrecorded or replaced receipt directories as file preimages.
   for dir in extensions agents bin; do
+    find "$(_pi_preimage_dir)/$dir" -depth -type d -empty -delete 2>/dev/null || true
     rmdir "$PI_AGENT_DIR/$dir" 2>/dev/null || true
   done
+  rmdir "$(_pi_preimage_dir)" 2>/dev/null || true
   echo "[pi-adapter] global extensions uninstalled from $PI_AGENT_DIR"
 }

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { activateBackend } from "./pi_native_component.mjs";
-import { loadBackendFactory } from "./pi_native_bootstrap.mjs";
+import { BackendPackageUnavailable, loadBackendFactory } from "./pi_native_bootstrap.mjs";
 import { createHostAuthority, hasHostAuthority } from "./pi_native_host.mjs";
 import { tintinRpc } from "./pi_native_tintin.mjs";
 
@@ -13,9 +13,15 @@ export async function registerOrdinaryHost(pi, { agentDir, sdkRoot, source, requ
       process.env.PI_SUBAGENTS_HERDR_BRIDGE === "1") return;
   const registryKey = Symbol.for("pi-subagents:manager");
   if (globalThis[registryKey]) throw new Error("Duplicate Tintin service; disable its standalone extension before loading MB");
-  const component = await loadBackendFactory(process.env.MB_PI_TINTIN_ROOT ||
-    join(agentDir, "npm", "node_modules", "@tintinweb/pi-subagents"), sdkRoot);
-  if (component.name !== "tintin") throw new Error("Ordinary MB requires the pinned Tintin package");
+  let component;
+  try {
+    component = await loadBackendFactory(process.env.MB_PI_TINTIN_ROOT ||
+      join(agentDir, "npm", "node_modules", "@tintinweb/pi-subagents"), sdkRoot, "tintin");
+  } catch (error) {
+    if (!(error instanceof BackendPackageUnavailable)) throw error;
+    console.warn(`[memory-bank] Native Pi commands disabled: ${error.message}. Provision local @tintinweb/pi-subagents@0.26.3 and restart Pi.`);
+    return false;
+  }
   let anchor, context, disposed = false, invalidated = false;
   const authority = createHostAuthority(() => anchor,
     () => ({ cwd: context?.cwd, agentDir, inventoryScope: "owned-factories" }));

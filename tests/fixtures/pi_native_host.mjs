@@ -1,5 +1,5 @@
 // Boundary harness: real extension factory + scripts; only remote children are fake.
-import { readFile, writeFile, mkdir, mkdtemp, cp } from 'node:fs/promises';
+import { appendFile, readFile, readdir, writeFile, mkdir, mkdtemp, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
@@ -47,7 +47,7 @@ if (input.realPreflight) {
 const jiti = createJiti(import.meta.url, { alias: aliases, moduleCache: true });
 const commands = new Map(), tools = new Map(), messages = [], launches = [], bus = new EventEmitter();
 let cancelled = false;
-const controls = [];
+const controls = [], tintinStops = [];
 const records = new Map();
 // Public capability-ceiling double: records registrations and what was active at each Nico spawn.
 const ceilings = [];
@@ -61,6 +61,16 @@ const registerCapabilityCeiling = input.noCeilingApi ? undefined : options => {
 const resolveLaunch = (await jiti.import(preflightFile)).resolveSubagentLaunchContract;
 const events = { on(name, fn) { bus.on(name, fn); return () => bus.off(name, fn); }, emit(name, value) { bus.emit(name, value); } };
 let serial = 0;
+async function childOutput(key, step, verdict, workResult) {
+  if (key === 'verify-source' && input.mutateVerifySource) {
+    await appendFile(input.mutateVerifySource, '\nChanged during verification.\n');
+  }
+  if (input.malformed === step) return 'not a verdict';
+  if (key === 'verify-source') {
+    return input.rawVerifyResult ?? JSON.stringify(input.verifyResult ?? {verdict, report: 'Reviewed the selected outcomes.'});
+  }
+  return JSON.stringify(workResult);
+}
 if (!input.offline) events.on('subagents:rpc:v1:request', async (req) => {
   const reply = (data) => events.emit(`subagents:rpc:v1:reply:${req.requestId}`, {version:1,requestId:req.requestId,success:true,data});
   if (req.method === 'ping') return reply({capabilities:{events:{asyncComplete:'subagent:async-complete'}},events:{asyncComplete:'subagent:async-complete'}});
@@ -84,7 +94,7 @@ if (!input.offline) events.on('subagents:rpc:v1:request', async (req) => {
         const step = key.split('-')[0];
         const verdict = input.negative?.step === step ? input.negative.verdict : ({verify:'PASS',review:'APPROVED',judge:'GO'}[step]);
         const result = step === 'review' ? {verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Observable acceptance mismatch',fix:'Correct the fixture outcome'}]:[]} : (step === 'judge' ? {decision:input.backlog?'GO_WITH_BACKLOG':verdict,blocking_issues:verdict==='NO_GO'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet observable acceptance',fix:'Correct required behavior'}]:[],backlog_items:input.backlog?[{title:'Native follow-up',rationale:'Measured nonblocking concern',severity:'minor',source:'judge'}]:[],acceptance_summary:{dod_met:!input.judgeUnmet,verification_passed:true,review_blockers_remaining:0}} : {verdict: verdict || 'IMPLEMENTED',changed_files:input.protected?['.env.secret']:[],tokens:input.tokens||0});
-        const output = input.malformed === step ? 'not a verdict' : JSON.stringify(result);
+        const output = await childOutput(key, step, verdict, result);
         await mkdir(join(opts.output, '..'), {recursive:true}); await writeFile(opts.output, output);
         return {ok: !cancelled, output, outputReference:opts.output};
       }};
@@ -104,27 +114,40 @@ const ctx = {cwd:input.cwd, model:{provider:'openai',id:'gpt-6.1-sol'}, sessionM
 if (!input.offline) for (const method of ['ping','spawn','stop','consume']) events.on(`subagents:rpc:${method}`, async req => {
   const reply = data => events.emit(`subagents:rpc:${method}:reply:${req.requestId}`, {success:true,data});
   if (method === 'ping') return reply({version:2});
-  if (method === 'stop') {cancelled=true;controls.push('tintin');return reply();}
+  if (method === 'stop') {cancelled=true;controls.push('tintin');tintinStops.push(req.agentId);return reply();}
   if (method === 'consume') return reply();
   const id=`tintin-child-${++serial}`;
-  req.options?.onSpawned?.(id);
+  req.options?.onSpawned?.(input.invalidObservedId ? 123 : id);
   if(input.cancelDuringSpawn) {
     setTimeout(()=>commands.get('mb')?.handler('work --cancel',ctx),10);
     setTimeout(()=>reply({id}),50);
-  } else reply({id});
+  } else if (!input.spawnReply) reply({id});
   setTimeout(async()=> {
     const source=await readFile(join(input.cwd,'.pi','agents',`${req.type}.md`),'utf8');
     const origin=JSON.parse(source.match(/^mb_origin_agent:\s*(.*)$/m)[1]);
     const tools=JSON.parse(source.match(/^tools:\s*(.*)$/m)[1]).split(',').map(s=>s.trim());
     const key=req.options.description; const step=key.split('-')[0];
     launches.push({key,agent:origin,runtimeAgent:req.type,backend:'tintin',task:req.prompt,context:'fresh'});
+    if (input.blockLaunchReceipt) {
+      const reports = join(input.cwd, '.memory-bank', 'reports', 'native-verify');
+      const [run] = await readdir(reports);
+      await mkdir(join(reports, run, 'verifier.json.launch.json'));
+    }
+    if (input.earlyInvalidTerminal) {
+      // Report the observed child while the reply is pending, without a bound registry record.
+      events.emit('subagents:failed', {id,type:req.type,status:'error',error:'fixture terminal without ownership'});
+      if (input.spawnReply === 'delayed') setImmediate(() => reply({id}));
+      return;
+    }
+    if (input.spawnReply === 'conflicting') return reply({id:'unowned-child'});
+    if (input.spawnReply === 'lost') return;
     const verdict=input.negative?.step===step?input.negative.verdict:({verify:'PASS',review:'APPROVED',judge:'GO'}[step]);
     const value=step==='review'?{verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet gate',fix:'Correct behavior'}]:[]}:
       step==='judge'?{decision:verdict,blocking_issues:verdict==='NO_GO'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet gate',fix:'Correct behavior'}]:[],backlog_items:[],acceptance_summary:{dod_met:!input.judgeUnmet,verification_passed:true,review_blockers_remaining:0}}:
         {verdict:verdict||'IMPLEMENTED',changed_files:input.protected?['.env.secret']:[],tokens:input.tokens||0};
     const model=req.options.model.split('/');
     records.set(id,{id,type:req.type,status:'completed',session:{model:{provider:model[0],id:model.slice(1).join('/')},getActiveToolNames:()=>tools}});
-    events.emit('subagents:completed',{id,type:req.type,status:input.failedChild?'error':'completed',result:input.malformed===step?'not a verdict':JSON.stringify(value),usage:{input:input.runtimeTokens??input.tokens??0,output:0,cacheRead:0,cacheWrite:0}});
+    events.emit('subagents:completed',{id,type:req.type,status:input.failedChild?'error':'completed',result:await childOutput(key, step, verdict, value),usage:{input:input.runtimeTokens??input.tokens??0,output:0,cacheRead:0,cacheWrite:0}});
   },input.cancelDuringSpawn?120:1);
 });
 const extension = await jiti.import(ts, {default:true});
@@ -151,4 +174,4 @@ try {
   if (input.concurrent) setTimeout(()=>commands.get('mb')?.handler(input.args,ctx).catch(e=>messages.push({kind:'error',text:String(e)})),30);
   await pending;
 } catch (e) { error = String(e); }
-console.log(JSON.stringify({error,messages,launches,commands:[...commands.keys()],cancelled,controls,ceilings}));
+console.log(JSON.stringify({error,messages,launches,commands:[...commands.keys()],cancelled,controls,ceilings,tintinStops}));
