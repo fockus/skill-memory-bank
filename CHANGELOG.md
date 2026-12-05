@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
 - Before tagging v5.7.1: update the Homebrew formula `sha256` to the published sdist.
 
+## [5.7.2] — 2026-12-05
+
+- Ordinary Pi 1.7.0 and 1.8.0 load the global Memory Bank skill and native `/mb` from one extension bound to exactly `@tintinweb/pi-subagents@0.26.3`. An installation whose recorded extension files are missing or changed no longer authorizes a settings write: settings and ownership metadata stay byte-identical and the bundled prompts remain. A missing ledger or pin problem keeps its own diagnostic.
+- The installer deduplicates the bundled `/mb`, `/start` and `/work` prompts when the native extension is active, preserves user settings, files and preimages through upgrade, retry and uninstall, and restores the exact contained legacy preimages on teardown.
+
 ## [5.7.1] — 2026-12-05
 
 ### Security
