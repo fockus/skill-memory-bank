@@ -189,6 +189,8 @@ def cmd_install(args: argparse.Namespace) -> int:
             )
             return EXIT_INVALID_USAGE
     sh_args: list[str] = []
+    if args.scope:
+        sh_args.extend(["--scope", args.scope])
     if args.only:
         sh_args.extend(["--only", args.only])
     if args.with_extensions is not None:
@@ -324,6 +326,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_install.add_argument(
         "--project-root", help="Target directory for cross-agent adapters (default: PWD)"
+    )
+    p_install.add_argument(
+        "--scope",
+        choices=("global", "project"),
+        help="project: install only into --project-root (claude-code, pi, codex), nothing in $HOME.",
     )
     p_install.add_argument(
         "--non-interactive",

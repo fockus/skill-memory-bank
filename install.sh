@@ -6,6 +6,24 @@
 set -euo pipefail
 
 SOURCE_SKILL_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+# --scope project: the skill inside one project only, nothing global (scripts/mb-install-project.sh).
+for _mb_arg in "$@"; do
+  case "$_mb_arg" in
+    --scope=project) exec bash "$SOURCE_SKILL_DIR/scripts/mb-install-project.sh" "$@" ;;
+    --scope=*) [ "$_mb_arg" = --scope=global ] || { echo "[install.sh] --scope must be global or project" >&2; exit 1; } ;;
+  esac
+done
+_mb_prev=""
+for _mb_arg in "$@"; do
+  if [ "$_mb_prev" = --scope ]; then
+    case "$_mb_arg" in
+      project) exec bash "$SOURCE_SKILL_DIR/scripts/mb-install-project.sh" "$@" ;;
+      global) ;;
+      *) echo "[install.sh] --scope must be global or project" >&2; exit 1 ;;
+    esac
+  fi
+  _mb_prev="$_mb_arg"
+done
 # shellcheck disable=SC1091
 . "$SOURCE_SKILL_DIR/scripts/_lib.sh"
 # shellcheck source=scripts/_install_options.sh

@@ -309,6 +309,21 @@ def test_install_cmd_passes_clients_flag(tmp_path, monkeypatch):
     assert "--project-root" in captured["cmd"]
 
 
+def test_install_cmd_passes_scope_project(tmp_path, monkeypatch):
+    captured: dict = {}
+
+    def fake_run(cmd, check, **kw):
+        captured["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    rc = cli.main(["install", "--scope", "project", "--clients", "pi,codex"])
+    assert rc == 0
+    i = captured["cmd"].index("--scope")
+    assert captured["cmd"][i + 1] == "project"
+
+
 def test_install_cmd_passes_language_flag(monkeypatch):
     captured: dict = {}
 
