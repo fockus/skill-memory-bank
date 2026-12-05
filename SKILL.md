@@ -242,6 +242,7 @@ sees every active agreement without being reminded.
 - Orchestrator console (running tracks, open questions, post-compaction checks): `references/orchestrator-console.md`
 - Effort tiers (sizing a task to trivial … extra and matching plan/tests/docs/checks): `references/effort-tiers.md`
 - MB Team orchestrator rules (injected once into a team-mode session by the guard hook): `references/team-orchestrator-rules.md`
+- MB Team pipeline tiers by complexity (roles, `tier suggest`, escalation): [`references/team-tiers.md`](references/team-tiers.md)
 - ADaPT-lite — decompose only a stuck item, `complexity_escalation`: [`references/adapt.md`](references/adapt.md)
 - `/mb work` reference material (workflow modes, JSON schema, examples, scripts, parallel runs): `references/work-reference.md`
 - `/mb work` loop reference (target-resolution forms, worktree rule, flag table, hard-stop epilogue): `references/work-loop-reference.md`

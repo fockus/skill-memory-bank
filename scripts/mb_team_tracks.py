@@ -134,7 +134,7 @@ def cmd_track_add(args) -> int:
                  "prompt": f"{base}/tracks/{tid}.prompt.md", "report": f"{base}/{tid}.md", "status": "planned",
                  "run_id": None, "fix_cycle": 0, "collected": False, "dispatched_at": None, "returned_at": None,
                  "summary": None, "contract": _rel(bank, args.contract) if args.contract else None,
-                 "followup": args.followup}
+                 "followup": args.followup, "tier": _tier(bank, args.tier)}
         track["layers"][args.layer] = st.pipeline_attrs(args)
         st.resolve_track(bank, team, track)
         team["tracks"].append(track)
@@ -145,12 +145,21 @@ def cmd_track_add(args) -> int:
     return 0
 
 
+def _tier(bank: str, name: str) -> str | None:
+    order = st.configs(bank)[2]["tiers"].get("order") or []
+    if name and name not in order:
+        raise TeamError(f"--tier '{name}' is not in team.tiers.order {order}")
+    return name or None
+
+
 def cmd_track_set(args) -> int:
     bank = args.mb
     with st.locked(bank, st.find_topic(bank, args.topic, closed_too=True)) as team:
         track = next((t for t in team["tracks"] if t["id"] == args.id), None)
         if track is None:
             raise TeamError(f"unknown track '{args.id}'")
+        if args.tier:
+            track["tier"] = _tier(bank, args.tier)
         if args.add_files:
             new = [g for g in split(args.add_files) if g not in track["files"]]
             clash = [f"{g} ~ {t['id']}:{h}" for g in new for t in team["tracks"]
@@ -253,6 +262,7 @@ def _parser() -> argparse.ArgumentParser:
         attrs.add_argument(f"--{flag}", default="")
     attrs.add_argument("--model", action="append", default=[], help="key=value, e.g. executor=opus")
     attrs.add_argument("--layer", choices=("track", "attr", "prompt"), default="track")
+    attrs.add_argument("--tier", default="", help="pipeline tier of team.tiers.order (AGR-223)")
     parser = argparse.ArgumentParser(prog="mb_team_tracks.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
     init = sub.add_parser("init", parents=[common, attrs])

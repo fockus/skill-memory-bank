@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import mb_pipeline_validate_team as schema  # noqa: E402
+import mb_team_tiers as tiers_mod  # noqa: E402
 from mb_pipeline_minimal_yaml import minimal_pipeline_load  # noqa: E402
 
 DEFAULT_PIPELINE = HERE.parent / "references" / "pipeline.default.yaml"
@@ -116,6 +117,8 @@ def effective_team(project: dict, bundled: dict) -> dict:
         "resources": {**BUILTIN_RESOURCES, **_block(b, "resources"), **_block(p, "resources")},
         "checkpoint": {**_block(b, "checkpoint"), **_block(p, "checkpoint")},
         "external_review": {**_block(b, "external_review"), **_block(p, "external_review")},
+        "checks": list(p.get("checks") or b.get("checks") or []),
+        "tiers": tiers_mod.merge(_block(b, "tiers"), _block(p, "tiers")),
     }
 
 

@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mb_team_script_sha as script_sha  # noqa: E402
 import mb_team_state as st  # noqa: E402
+import mb_team_tiers as tiers_mod  # noqa: E402
 import mb_work_models as models_mod  # noqa: E402
 from mb_team_config import external_review  # noqa: E402
 from mb_team_pipeline import EFFORT_DEFAULTS  # noqa: E402
@@ -59,6 +60,28 @@ def review_rounds(pipe: dict, rv: dict) -> int:
     return min(rv["max_rounds"], rv["max_rounds"] if wanted is None else int(wanted))
 
 
+def tier_roles(tiers: dict, t: dict, tree: str, team_cmd: str, template: str) -> dict:
+    """Track fields of a tiered track (AGR-223); they replace the size-preset roles."""
+    try:
+        r = tiers_mod.resolve(tiers, t["tier"], tree, t["agent"])
+    except ValueError as exc:
+        raise TeamError(f"track {t['id']}: {exc}") from exc
+    ex, review = r["executor"], r["review"]
+    return {
+        "tier": r["tier"],
+        "model": ex["model"],
+        "effort": ex["effort"],
+        "command": ex["command"],
+        "verifier": r["verifier"],
+        "fix": r["fix"],
+        "judge": r["judge"],
+        "review_rounds": review["rounds"] if review else 0,
+        "review_extra": review["extra_on_blocker"] if review else 0,
+        "review": {**review, "template": template} if review else None,
+        "escalate": {**r["escalate"], "command": f"{team_cmd} tier escalate {t['id']} --reason"},
+    }
+
+
 def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     team = st.load(bank, topic)
     by_id = {t["id"]: t for t in team["tracks"]}
@@ -74,6 +97,9 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     for key, value in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"])):
         command = command.replace("{" + key + "}", shlex.quote(value))
     rv = {**rv, "command": command}
+    q = shlex.quote
+    team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
+    template = str(SKILL / "workflows" / "mb-team-track.review.md")
     tracks = []
     for tid in ids:
         t, pipe = by_id[tid], by_id[tid]["pipeline"] or {}
@@ -107,8 +133,8 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
                 "files": t["files"],
             }
         )
-    q = shlex.quote
-    team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
+        if t.get("tier"):
+            tracks[-1].update(tier_roles(cfg["tiers"], t, team["tree"], team_cmd, template))
     return {
         "topic": topic,
         "run": st.now().replace("-", "").replace(":", ""),  # prefixes review/fix files: runs never overwrite
@@ -118,10 +144,11 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         "team": team_cmd,
         "gate": f"{team_cmd} commit-check --tracks",
         "brief": os.path.join(bank, team["brief"]),
+        "checks": cfg["checks"],  # AGR-224: project checks of the executor gate and every verifier
         "max_parallel": team.get("max_parallel") or cfg["max_parallel"],
         # The script refuses to run when this differs from its own SCRIPT_SHA (a stale cached copy).
         "script_sha": script_sha.digest(script_sha.SCRIPT.read_text(encoding="utf-8")),
-        "review": {**rv, "template": str(SKILL / "workflows" / "mb-team-track.review.md")},
+        "review": {**rv, "template": template},
         "tracks": tracks,
     }
 

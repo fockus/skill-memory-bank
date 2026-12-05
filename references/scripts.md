@@ -316,6 +316,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_state.py` | `team.json` single writer (flock + atomic replace), track status machine, glob ownership and overlap |
 | `mb_team_tracks.py` | `init`, `track add\|set`, `prompt`, `known-red`, `spec-check`, `plan` behind `mb-team.sh` |
 | `mb_team_workflow.py` | `workflow-args --tracks A,B` behind `mb-team.sh`: the JSON args of the `workflows/mb-team-track.js` Workflow (paths, `max_parallel`, the `commit-check` gate, per track the size-driven `review_rounds` and the executor/verifier/fix/judge/wrapper roles, `team.external_review` command) |
+| `mb_team_tiers.py` | `tier show\|suggest\|escalate` behind `mb-team.sh`: `team.tiers` merge, per-tier roles for `workflow-args`, the complexity suggestion and the one-step escalation booked on the board |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |
@@ -342,3 +343,4 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_lock_liveness.py` | Lock holder/waiter liveness: pid + process start time; an unknown start time counts as alive |
 | `mb_lock_resource.py` | Resource config for `mb-lock.sh` (`--resource-json` or `mb_team_config.py`), disk and check conditions, status text |
 | `mb_pipeline_validate_team.py` | Schema of the `team:` block, shared by the validator, the config reader and the resolver |
+| `mb_pipeline_validate_tiers.py` | Schema of `team.tiers` (levels, roles, suggest, escalate), used by the `team:` validator |
