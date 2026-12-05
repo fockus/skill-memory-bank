@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from mb_pipeline_validate_tiers import check as check_tiers
+from mb_pipeline_validate_tiers import check_adapt
 
 SIZES = ("trivial", "small", "standard", "large", "extra")
 LENSES = ("logic", "tests", "code_rules", "security", "scalability")
@@ -34,7 +35,7 @@ SEVERITIES = ("blocker", "major", "medium", "minor")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 _TEAM_KEYS = ("default_size", "max_parallel", "presets", "overrides", "rules", "rules_gate", "review",
-              "resources", "checkpoint", "external_review", "tiers", "checks")
+              "resources", "checkpoint", "external_review", "tiers", "checks", "adapt")
 _EXTERNAL_KEYS = ("model", "effort", "max_rounds", "command")
 _REVIEW_KEYS = ("enabled", "lenses", "clean_when", "max_cycles", "models")
 _RESOURCE_KEYS = ("kind", "scope", "preconditions", "stop_threshold", "maintenance",
@@ -278,5 +279,7 @@ def validate(team, err, text: str | None = None) -> None:
     checks = team.get("checks")
     if checks is not None and (not isinstance(checks, list) or not all(isinstance(c, str) and c for c in checks)):
         err("team.checks: must be a list of non-empty command strings")
+    if "adapt" in team:
+        check_adapt(err, team["adapt"])
     if "tiers" in team:
         check_tiers(err, team["tiers"])

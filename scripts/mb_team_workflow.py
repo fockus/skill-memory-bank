@@ -172,7 +172,8 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         "team": team_cmd,
         "gate": f"{team_cmd} commit-check --tracks",
         "brief": os.path.join(bank, team["brief"]),
-        "checks": cfg["checks"],  # AGR-224: project checks of the executor gate and every verifier
+        "checks": cfg["checks"],
+        "adapt": cfg["adapt"],  # AGR-226: not-converging review rounds and the reaction per trouble  # AGR-224: project checks of the executor gate and every verifier
         "max_parallel": team.get("max_parallel") or cfg["max_parallel"],
         # The script refuses to run when this differs from its own SCRIPT_SHA (a stale cached copy).
         "script_sha": script_sha.digest(script_sha.SCRIPT.read_text(encoding="utf-8")),

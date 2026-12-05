@@ -147,3 +147,26 @@ def _check_role(err, field: str, role: str, spec: dict) -> None:
     for key in ("rounds", "extra_on_blocker"):
         if key in spec and (role != "review" or not is_int(spec[key])):
             err(f"{field}.{key}: an int >= 0 of the review role only")
+
+
+ADAPT_ACTIONS = ("split", "escalate")
+_TROUBLES = ("not_converging", "no_go")
+
+
+def check_adapt(err, block) -> None:
+    """`team.adapt` (AGR-226): review_rounds and the reaction per trouble."""
+    if not isinstance(block, dict):
+        err("team.adapt: must be a mapping")
+        return
+    for key, value in block.items():
+        if key == "review_rounds":
+            if not is_int(value, 1):
+                err("team.adapt.review_rounds: must be int >= 1")
+        elif key == "on_trouble":
+            for trouble, action in _mapping(err, "team.adapt.on_trouble", value).items():
+                if trouble not in _TROUBLES:
+                    err(f"team.adapt.on_trouble.{trouble}: unknown trouble; allowed {list(_TROUBLES)}")
+                elif action not in ADAPT_ACTIONS:
+                    err(f"team.adapt.on_trouble.{trouble}: {action!r} not in {list(ADAPT_ACTIONS)}")
+        else:
+            err(f"team.adapt.{key}: unknown key; allowed ['review_rounds', 'on_trouble']")

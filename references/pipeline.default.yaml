@@ -537,6 +537,15 @@ team:
   # Project checks (AGR-224, e.g. `[uv run lint-imports, uv run pytest -q tests/arch]`): every
   # executor and fixer runs them green before handing in, every verifier (any tier or size) reruns them.
   checks: []
+  # ADaPT in tracks (AGR-226, references/adapt.md § MB Team tracks): a tiered track whose review
+  # round number review_rounds (or later) still finds a blocker stops without another fix
+  # (not_converging); on_trouble picks the reaction: split (`adapt record` + `adapt split`) or
+  # escalate (a hint: the orchestrator runs `tier escalate`).
+  adapt:
+    review_rounds: 2
+    on_trouble:
+      not_converging: split
+      no_go: escalate
   # Pipeline tiers by track complexity (AGR-223): `track add|set --tier <name>` picks one;
   # a track without a tier runs its size preset as before. Names and count are data: `order`
   # is also the escalation ladder (`tier escalate`, run by the orchestrator). Executor, fix and

@@ -14,7 +14,7 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 362 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 363 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
@@ -26,7 +26,7 @@ Read this file whole: 362 lines — one Read call, no offset or limit. Sections 
 - L293–L307 · 8. Team review cycles — `review`
 - L308–L323 · 9. Hosts
 - L324–L338 · 10. Safety
-- L339–L362 · Reference
+- L339–L363 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -344,6 +344,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, `--tier T`, pipeline attributes, `--layer` |
 | `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
 | `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
+| `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` (`references/adapt.md` § MB Team tracks) |
 | `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |
 | `next` · `status` | `--json` |

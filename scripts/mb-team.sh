@@ -5,6 +5,7 @@
 # Usage: mb-team.sh [--mb <bank>] [--topic T] <subcommand> …
 #   init <topic> · track add|set <id> · plan · prompt <id> · known-red · spec-check (mb_team_tracks.py)
 #   tier show · tier suggest <id> [--lines N] · tier escalate <id> --reason R (mb_team_tier_cli.py)
+#   adapt record <id> --reason R [--from F] · adapt split <id> [--from F] [--tier T] (mb_team_adapt.py)
 #   next · status (mb_team_status.py) · workflow-args --tracks A,B (mb_team_workflow.py, Workflow args)
 #   collect · commit · commit-check (read-only gate) · checkpoint · close         (mb_team_ops.py)
 #   verdict --tracks A --decision GO|GO_WITH_BACKLOG|NO_GO [--paths csv] (mb_team_verdict.py; commit needs it)
@@ -38,7 +39,7 @@ while [ $# -gt 0 ]; do
     *) args+=("$1"); shift ;;
   esac
 done
-[ "${#args[@]}" -gt 0 ] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ "${#args[@]}" -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 bank="$(mb_resolve_path "$mb")"
 [ -d "$bank" ] || { echo "mb-team: no Memory Bank at $bank (run /mb init or pass --mb)" >&2; exit 2; }
@@ -47,6 +48,7 @@ tail_args=(${topic[@]+"${topic[@]}"} --mb "$bank")
 
 case "${args[0]}" in
   init | track | plan | prompt | known-red | spec-check) exec python3 "$SCRIPT_DIR/mb_team_tracks.py" "${args[@]}" "${tail_args[@]}" ;;
+  adapt) exec python3 "$SCRIPT_DIR/mb_team_adapt.py" "${args[@]}" "${tail_args[@]}" ;;
   tier) exec python3 "$SCRIPT_DIR/mb_team_tier_cli.py" "${args[@]}" "${tail_args[@]}" ;;
   workflow-args) exec python3 "$SCRIPT_DIR/mb_team_workflow.py" "${args[@]}" "${tail_args[@]}" ;;
   verdict) exec python3 "$SCRIPT_DIR/mb_team_verdict.py" "${args[@]}" "${tail_args[@]}" ;;

@@ -318,6 +318,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_workflow.py` | `workflow-args --tracks A,B` behind `mb-team.sh`: the JSON args of the `workflows/mb-team-track.js` Workflow (paths, `max_parallel`, the `commit-check` gate, per track the size-driven `review_rounds` and the executor/verifier/fix/judge/wrapper roles, `team.external_review` command) |
 | `mb_team_tiers.py` | `team.tiers` model: merge, per-tier roles for `workflow-args` (single-pass command fill), the complexity suggestion |
 | `mb_team_tier_cli.py` | `tier show\|suggest\|escalate` behind `mb-team.sh`; escalate is idempotent with `--from` and retries its board entry |
+| `mb_team_adapt.py` | `adapt record\|split` behind `mb-team.sh` (AGR-226): stop a track for a split (complexity_escalation, not_converging, no_go) and turn a block into follow-up tracks |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |

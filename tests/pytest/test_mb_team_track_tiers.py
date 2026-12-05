@@ -39,6 +39,9 @@ _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
+    "  if (p === 'adapt') return {status: 'DONE', summary: 'booked'};\n"
+    "  if (p === 'exec' && sc.adaptExec) return {status: 'ADAPT', summary: 'too big',\n"
+    "    proposed_subitems: [{title: 'core', files: ['f/core.py']}, {title: 'docs', files: ['f/docs.md']}]};\n"
     "  if (p === 'exec') return",
 )
 TEAM = "bash /s/scripts/mb-team.sh --mb /b --topic demo"
@@ -66,9 +69,15 @@ def _tiered(tier: str, tiers: dict = TIERS, **extra) -> dict:
     return _track(**{**tier_roles(tiers, {"id": "A", "agent": "mb-developer"}, tier, CTX), **extra})
 
 
-def _run(*tracks: dict, checks: list[str] | None = None, **scenario) -> dict:
+ADAPT = {"review_rounds": 2, "on_trouble": {"not_converging": "split", "no_go": "escalate"}}
+
+
+def _run(
+    *tracks: dict, checks: list[str] | None = None, adapt: dict | None = None, **scenario
+) -> dict:
     args = copy.deepcopy(_ARGS)
     args["tracks"] = list(tracks)
+    args["adapt"] = adapt or ADAPT
     if checks is not None:
         args["checks"] = checks
     r = subprocess.run(
@@ -260,7 +269,9 @@ def test_combined_counts_no_go_in_a_row_whatever_the_start():
 def test_blocker_streak_resets_on_a_clean_round():
     clean = {"verdict": "APPROVED", "file": "/c", "findings": []}
     track = _tiered("medium", review_rounds=3, review_extra=0)
-    out = _run(track, rv={"1": BLOCKER, "2": clean, "3": BLOCKER})
+    out = _run(
+        track, rv={"1": BLOCKER, "2": clean, "3": BLOCKER}, adapt={**ADAPT, "review_rounds": 9}
+    )
     assert _labels(out) == [
         "exec",
         "verify",
@@ -353,3 +364,89 @@ def test_judge_begins_with_its_tier_and_policy():
     assert f"verdict --tracks A --begin --tier medium --policy {t['policy']} && " in _prompt(
         out, "judge"
     )
+
+
+def test_executor_complexity_escalation_stops_the_track_for_a_split():
+    out = _run(_tiered("medium"), adaptExec=True)
+    assert _labels(out) == ["exec"]
+    res = out["res"][0]
+    assert (res["decision"], res["reason"], res["action"]) == (
+        "ADAPT",
+        "complexity_escalation",
+        "split",
+    )
+    assert [s["title"] for s in res["proposed_subitems"]] == ["core", "docs"]
+    assert res["next"].endswith("adapt split A")
+    ex = _prompt(out, "exec")
+    assert (
+        "complexity_escalation" in ex
+        and "adapt record A --reason complexity_escalation --action split --from /b/reports/demo/A.md"
+        in ex
+    )
+    # the signal is open to a track without a tier too
+    assert _run(_track(), adaptExec=True)["res"][0]["decision"] == "ADAPT"
+
+
+def test_blockers_at_round_review_rounds_do_not_converge_and_book_adapt():
+    blocker2 = {**BLOCKER, "file": "/r2"}
+    out = _run(_tiered("medium"), rv={"1": {**BLOCKER, "file": "/r1"}, "2": blocker2})
+    assert _labels(out) == [
+        "exec",
+        "verify",
+        "review-r1",
+        "fix",
+        "review-r2",
+        "adapt",
+    ]  # no fix after round 2
+    res = out["res"][0]
+    assert (res["decision"], res["reason"], res["action"], res["reviewFile"]) == (
+        "ADAPT",
+        "not_converging",
+        "split",
+        "/r2",
+    )
+    assert "adapt record A --reason not_converging --action split --from /r2" in _prompt(
+        out, "adapt"
+    )
+    # on_trouble escalate: the same stop books an escalation hint for the orchestrator
+    esc = _run(
+        _tiered("medium"),
+        rv={"1": {**BLOCKER, "file": "/r1"}, "2": blocker2},
+        adapt={**ADAPT, "on_trouble": {"not_converging": "escalate", "no_go": "escalate"}},
+    )
+    res = esc["res"][0]
+    assert res["action"] == "escalate" and "tier escalate A" in res["next"]
+    assert "--action escalate" in _prompt(esc, "adapt")
+
+
+def test_a_final_no_go_carries_the_configured_reaction():
+    clean = {"verdict": "APPROVED", "file": "/r1", "findings": []}
+    out = _run(_tiered("medium"), judges=["NO_GO"], rv={"1": clean})
+    assert out["res"][0]["adapt"] == {
+        "reason": "no_go",
+        "action": "escalate",
+        "next": "bash /s/scripts/mb-team.sh --mb /b --topic demo tier escalate A --reason <R>",
+    }
+    assert "adapt" not in _labels(out)
+    out = _run(
+        _tiered("medium"),
+        judges=["NO_GO"],
+        rv={"1": clean},
+        adapt={**ADAPT, "on_trouble": {"no_go": "split"}},
+    )
+    assert _labels(out)[-1] == "adapt" and out["res"][0]["adapt"]["action"] == "split"
+
+
+def test_later_rounds_see_only_the_fix_diff_and_the_previous_findings():
+    out = _run(
+        _tiered("complex"),
+        rv={
+            "1": {**MAJOR, "file": "/r1"},
+            "2": {"verdict": "APPROVED", "file": "/r2", "findings": []},
+        },
+    )
+    r2 = [c["prompt"] for c in out["calls"] if c["label"].startswith("review-r2")][0]
+    assert (
+        "This round reviews ONLY the fix diff /b/reports/demo/A-review/R1-execute-fix1.diff" in r2
+    )
+    assert "the previous findings are in /r1" in r2 and "Build the track's changes" not in r2

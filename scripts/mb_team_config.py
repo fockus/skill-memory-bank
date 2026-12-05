@@ -118,6 +118,8 @@ def effective_team(project: dict, bundled: dict) -> dict:
         "checkpoint": {**_block(b, "checkpoint"), **_block(p, "checkpoint")},
         "external_review": {**_block(b, "external_review"), **_block(p, "external_review")},
         "checks": list(p.get("checks") or b.get("checks") or []),
+        "adapt": {**_block(b, "adapt"), **_block(p, "adapt"),
+                  "on_trouble": {**_block(_block(b, "adapt"), "on_trouble"), **_block(_block(p, "adapt"), "on_trouble")}},
         "tiers": tiers_mod.merge(_block(b, "tiers"), _block(p, "tiers")),
     }
 

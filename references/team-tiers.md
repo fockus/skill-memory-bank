@@ -8,6 +8,7 @@
 - [Configure](#configure)
 - [How a tier runs](#how-a-tier-runs)
 - [Escalation](#escalation)
+- [ADaPT in tracks](#adapt-in-tracks)
 
 A tier chooses a track's pipeline by its complexity (AGR-223): who executes and fixes, who verifies,
 how many review rounds and who judges. It is chosen per track, not by size. Everything is data in
@@ -155,3 +156,14 @@ mb-team.sh tier escalate <ID> --reason R [--from <tier>]
   `--from` it never climbs twice.
 - The new tier drops the verdict. Relaunch `workflow-args --tracks <ID> --start fix`.
 - `escalate.on_no_go` / `escalate.blocker_rounds` (the automatic climb) come in MBPIPE-2.
+
+## ADaPT in tracks
+
+A track that is too big or does not converge is split (AGR-226, `references/adapt.md` § MB Team tracks):
+- The executor's `complexity_escalation` block gives `decision: ADAPT` with proposed sub-tracks.
+- A tiered track whose review round `team.adapt.review_rounds` (2) still finds a blocker stops without
+  another fix: `decision: ADAPT, reason: not_converging`.
+- A tier's NO_GO carries `adapt.action`.
+
+`team.adapt.on_trouble` picks `split` (`adapt split <ID>` creates the sub-tracks) or `escalate` (a
+hint: run `tier escalate`). The defaults: split when not converging, escalate on NO_GO.

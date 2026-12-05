@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '74443b973e4c5461305c8759449a0ce8dcb0a0c9c0b07cd9dbc49ef8131e61ed'
+const SCRIPT_SHA = '90dfa8396ca2b3200dddcc8fb219dd98fce0f3c90ef83c0c832559c58ec1051e'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -70,14 +70,18 @@ const GATE = (t) => `the team commit rules gate, exactly: ${gate(t)}
    It is the check \`team commit\` runs (SRP size limit including tests, the project's rules_gate lint, the track's globs and contract, open HANDOVER/BLOCKED entries for the track).`
 
 const LIST = { type: 'array', items: { type: 'string' } }
-const STATUS = { type: 'object', properties: { status: { type: 'string' }, summary: { type: 'string' } }, required: ['status', 'summary'] }
+const SUBS = { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, files: LIST }, required: ['title', 'files'] } }
+const STATUS = { type: 'object', properties: { status: { type: 'string' }, summary: { type: 'string' }, proposed_subitems: SUBS }, required: ['status', 'summary'] }
 const FIX = { type: 'object', properties: { status: { type: 'string' }, summary: { type: 'string' }, kept: LIST, rejected: LIST }, required: ['status', 'summary', 'kept', 'rejected'] }
 const VERIFY = { type: 'object', properties: { pass: { type: 'boolean' }, issues: LIST }, required: ['pass', 'issues'] }
 const REVIEW = { type: 'object', properties: { verdict: { type: 'string' }, file: { type: 'string' }, findings: { type: 'array', items: { type: 'object', properties: { severity: { type: 'string' }, where: { type: 'string' }, text: { type: 'string' } }, required: ['severity', 'text'] } } }, required: ['verdict', 'file', 'findings'] }
 const JUDGE = { type: 'object', properties: { decision: { type: 'string' }, rationale: { type: 'string' }, blocking: LIST, backlog: LIST, commit_paths: LIST, orchestrator_checks: LIST }, required: ['decision', 'rationale', 'blocking', 'backlog', 'commit_paths', 'orchestrator_checks'] }
 
 // The executor's task, shared by a Claude executor and an external one (whose wrapper does the bookkeeping).
+// ADaPT (AGR-226): the bookkeeping of a track stopped for a split or an escalation hint.
+const ADAPT_REC = (t, reason, action, src) => `${A.team} adapt record ${t.id} --reason ${reason} --action ${action}${src ? ' --from ' + q(src) : ''}`
 const execTask = (t) => `Task and DoD: ${t.prompt} (read it and the brief first).
+- If the track turns out not to fit (it needs a new subsystem or clearly more than one track), stop instead of pushing on: put a \`complexity_escalation\` block in the report (${A.skill}/references/adapt.md: reason, estimate, 2–5 proposed_subitems with title and Files that together cover the track) with STATUS: BLOCKED, run ${ADAPT_REC(t, 'complexity_escalation', 'split', t.report)} instead of the "returned" booking, and return status ADAPT with proposed_subitems.
 - Do the task with TDD: a failing test first for every behaviour, then the code. Keep the diff minimal and inside the track's globs (${(t.files || []).join(', ') || 'see the prompt'}).
 - Run the track's tests, the linter on changed files, and any contract the prompt names. ${HANDIN(t)}
 - Write your report to ${t.report}: Files · Tests (red → green with output) · Remaining · Questions · Follow-ups, last line STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED.
@@ -88,8 +92,14 @@ const executeClaude = (t) => agent(`${RULES}
 You are the executor of MB Team track ${t.id}.
 1. Run: ${book(t, 'dispatched', 'executor started')}
 2. ${execTask(t)}
-3. Run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
+3. Unless you stopped with ADAPT, run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
 Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATUS))
+
+const bookAdapt = (t, reason, action, src) => agent(`${RULES}
+
+Book the ADaPT stop of MB Team track ${t.id} (${reason}; reaction ${action}). Run exactly:
+   ${ADAPT_REC(t, reason, action, src)}
+Return {status, summary}: status DONE when it exited 0, else BLOCKED with its error.`, opts(`adapt:${t.id}`, 'Fix', t.wrapper, STATUS))
 
 // ponytail: unreachable until MBPIPE-2 — the validator refuses an external executor/fix (provider).
 // command (tier): the executor is an external Pi run; a cheap Claude wrapper writes its prompt and books the stages.
@@ -275,6 +285,7 @@ async function runTrack(t) {
   const fromTier = t.tier
   let streak = 0
   let missed = null // a mandatory review round of a tier that did not run
+  let troubled = null // AGR-226: a review loop that does not converge
   const canClimb = (rule) => !!(t.escalate && t.escalate.to && t.escalate.next && t.escalate[rule])
   // reason: a fixed kind, never diagnostic text (it lands in the journal and on the board); details stay in the report.
   const climb = (reason) => {
@@ -301,6 +312,12 @@ async function runTrack(t) {
       const must = !!t.tier && round < base // the next base round runs over the same scope when nothing changed
       const blocker = rv.findings.some((f) => /^blocker$/i.test(f.severity))
       streak = blocker ? streak + 1 : 0 // every finished round counts, a clean one resets the run
+      // AGR-226: a tier's round number adapt.review_rounds (or later) that still finds a blocker does not converge:
+      // no further fix; the reaction (split | escalate hint) comes from team.adapt.on_trouble.
+      if (t.tier && blocker && round >= ((A.adapt && A.adapt.review_rounds) || 2)) {
+        troubled = { reason: 'not_converging', src: rv.file }
+        break
+      }
       if (!rv.findings.length) { if (must) { prev = rv.file; continue } break }
       const stuck = canClimb('blocker_rounds') && streak >= t.escalate.blocker_rounds
       if (stuck) climb('blocker_rounds')
@@ -327,6 +344,10 @@ async function runTrack(t) {
   }
   if (t.start === 'execute') {
     const ex = await execute(t)
+    if (ex && /ADAPT/.test(ex.status)) {
+      return { id: t.id, decision: 'ADAPT', reason: 'complexity_escalation', action: 'split',
+        proposed_subitems: ex.proposed_subitems || [], next: `${A.team} adapt split ${t.id}` }
+    }
     if (!ex || /BLOCKED/.test(ex.status)) return { id: t.id, decision: 'BLOCKED', blocking: [ex ? ex.summary : 'executor returned nothing'] }
   }
   const isCombined = !!(t.verifier && t.verifier.combined)
@@ -361,6 +382,14 @@ async function runTrack(t) {
     if (t.verifier && t.verifier.combined) return await pass(last && items.length ? last : null, last ? items : [])
     return await judge(t, { unreviewed, fixDiffs, blocking: items, size: t.size, reviewRounds: t.review_rounds || 0, reviews })
   }
+  const action = (trouble) => ((A.adapt && A.adapt.on_trouble) || {})[trouble] || (trouble === 'no_go' ? 'escalate' : 'split')
+  const nextFor = (act) => (act === 'split' ? `${A.team} adapt split ${t.id} --from <a complexity_escalation block>` : `${A.team} tier escalate ${t.id} --reason <R>`)
+  if (troubled && !fixBlocked) {
+    const act = action('not_converging')
+    await bookAdapt(t, troubled.reason, act, troubled.src)
+    log(`${t.id}: ADAPT not_converging -> ${act}`)
+    return { id: t.id, decision: 'ADAPT', reason: troubled.reason, action: act, reviewFile: troubled.src, reviews, next: nextFor(act) }
+  }
   if (missed && !fixBlocked) {
     log(`${t.id}: ${missed}`)
     return { id: t.id, decision: 'BLOCKED', blocking: [missed], reviews }
@@ -382,8 +411,15 @@ async function runTrack(t) {
   const climbed = t.tier !== fromTier ? { escalated_from: fromTier, escalated_to: t.tier } : {}
   if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: [fixBlocked], reviews, ...climbed }
   log(`${t.id}: ${t.verifier && t.verifier.combined ? 'combined' : 'judge'} ${j.decision}`)
-  return { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
+  const res = { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
     orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null, ...climbed }
+  // AGR-226: a tier's final NO_GO carries the configured reaction; split also books the stop for the planner
+  if (t.tier && /NO_GO/.test(j.decision)) {
+    const act = action('no_go')
+    if (act === 'split') await bookAdapt(t, 'no_go', act, t.report)
+    res.adapt = { reason: 'no_go', action: act, next: nextFor(act) }
+  }
+  return res
 }
 
 // A stale cached script (Workflow runs the copy from session start) spawns nothing.
