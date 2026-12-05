@@ -217,3 +217,12 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
   [ "$status" -eq 0 ]
   [[ "$output" == *"/users/alice/plans/"*"_feature_login.md" ]]
 }
+
+@test "init and migrate git-ignore the orchestrator console idempotently" {
+  rmdir "$MB"
+  MB_USER=alice bash "$REPO_ROOT/scripts/mb-init-bank.sh" --project-root="$PROJECT" >/dev/null
+  MB_USER=alice bash "$USERS" migrate "$MB" >/dev/null
+  MB_USER=alice bash "$USERS" migrate "$MB" >/dev/null
+  [ "$(grep -cxF '.memory-bank/orchestrator-console.md' "$PROJECT/.gitignore")" -eq 1 ]
+  [ "$(grep -cxF '.memory-bank/users/*/orchestrator-console.md' "$PROJECT/.gitignore")" -eq 1 ]
+}

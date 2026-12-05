@@ -418,6 +418,8 @@ fi
 
 if mb_users_enabled "$BANK"; then
   bash "$SCRIPT_DIR/mb-users.sh" enable "$BANK" >/dev/null
+elif [ "$STORAGE_MODE" != "global" ]; then
+  mb_gitignore_console "$BANK"
 fi
 
 if [ "$STORAGE_MODE" = "global" ]; then

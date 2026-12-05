@@ -75,6 +75,25 @@ mb_user_dir() {
   printf '%s\n' "$bank/users/$nick"
 }
 
+# Project top (git root, else the bank's parent) and the bank path relative to it.
+mb_bank_top_rel() {
+  local bank="${1:?bank}" top
+  top="$(git -C "$bank" rev-parse --show-toplevel 2>/dev/null || (cd "$bank/.." && pwd -P))"
+  printf '%s\n%s\n' "$top" "$("${MB_PYTHON:-python3}" -c 'import os,sys; print(os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])))' "$bank" "$top")"
+}
+
+# Append LINE to FILE unless an identical line is already there.
+mb_line_once() { grep -qxF -- "$2" "$1" 2>/dev/null || printf '%s\n' "$2" >> "$1"; }
+
+# The orchestrator console is session working memory, never committed:
+# <bank>/orchestrator-console.md and users/*/orchestrator-console.md go to .gitignore.
+mb_gitignore_console() {
+  local top rel
+  { read -r top; read -r rel; } < <(mb_bank_top_rel "${1:?bank}")
+  mb_line_once "$top/.gitignore" "$rel/orchestrator-console.md"
+  mb_line_once "$top/.gitignore" "$rel/users/*/orchestrator-console.md"
+}
+
 # Rebuild the shared views after a personal write; no-op outside users mode.
 mb_users_rebuild() {
   local bank="${1:?bank}"

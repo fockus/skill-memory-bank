@@ -49,13 +49,11 @@ PY
 
 # merge=union keeps both sides of progress.md on a git merge (append-only log).
 ensure_gitattributes() {
-  local top rel file line
-  top="$(git -C "$bank" rev-parse --show-toplevel 2>/dev/null || (cd "$bank/.." && pwd -P))"
-  rel="$("${MB_PYTHON:-python3}" -c 'import os,sys; print(os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])))' "$bank" "$top")"
-  file="$top/.gitattributes"
-  for line in "$rel/progress.md merge=union" "$rel/users/*/progress.md merge=union"; do
-    grep -qxF -- "$line" "$file" 2>/dev/null || printf '%s\n' "$line" >> "$file"
-  done
+  local top rel
+  { read -r top; read -r rel; } < <(mb_bank_top_rel "$bank")
+  mb_line_once "$top/.gitattributes" "$rel/progress.md merge=union"
+  mb_line_once "$top/.gitattributes" "$rel/users/*/progress.md merge=union"
+  mb_gitignore_console "$bank"
 }
 
 current_nick() {
@@ -93,7 +91,7 @@ case "$sub" in
     for entry in "${moves[@]+"${moves[@]}"}"; do echo "$entry -> users/$nick/$entry"; done
     [ "${#moves[@]}" -gt 0 ] || echo "[mb-users] nothing to move"
     if [ "$dry" = 1 ]; then
-      echo "[mb-users] dry run: also users/users.json (@$nick), .gitattributes merge=union, shared views build"
+      echo "[mb-users] dry run: also users/users.json (@$nick), .gitattributes merge=union, .gitignore console, shared views build"
       exit 0
     fi
     mkdir -p "$bank/users/$nick"
