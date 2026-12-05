@@ -75,6 +75,7 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
     nxt = r["escalate"]["to"]
     return {
         "tier": r["tier"],
+        "policy": tiers_mod.policy(tiers, r["tier"]),  # `verdict --begin` binds the judge to it
         "model": ex["model"],
         "effort": ex["effort"],
         "command": ex["command"],

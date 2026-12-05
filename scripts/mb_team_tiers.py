@@ -12,6 +12,8 @@ pass gives check, review and verdict), review (external rounds, `extra_on_blocke
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 import shlex
 import sys
@@ -89,6 +91,22 @@ def _role(spec, template: str, tree: str, agent: str) -> dict | None:
     }
 
 
+def policy(tiers: dict, name: str) -> str:
+    """Revision of a tier's acceptance policy: a verdict started under another revision is stale."""
+    blob = {
+        "tier": name,
+        "level": _dict(tiers.get("levels")).get(name),
+        "pi_command": tiers.get("pi_command"),
+        "escalate": tiers.get("escalate"),
+    }
+    return hashlib.sha256(json.dumps(blob, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def combined(tiers: dict, name: str) -> bool:
+    verifier = _dict(_dict(tiers.get("levels")).get(name)).get("verifier")
+    return isinstance(verifier, dict) and verifier.get("combined") is True
+
+
 def next_tier(tiers: dict, name: str) -> str | None:
     order = list(tiers.get("order") or [])
     i = order.index(name) if name in order else -1
@@ -132,8 +150,8 @@ def resolve(tiers: dict, name: str, tree: str, track_agent: str) -> dict:
         "judge": None if combined else _role(level.get("judge"), template, tree, "mb-judge"),
         "escalate": {
             "to": next_tier(tiers, name),
-            "on_no_go": escalate.get("on_no_go", True),
-            "blocker_rounds": int(escalate.get("blocker_rounds", 2)),
+            "on_no_go": escalate.get("on_no_go", False),
+            "blocker_rounds": int(escalate.get("blocker_rounds", 0)),
         },
     }
 

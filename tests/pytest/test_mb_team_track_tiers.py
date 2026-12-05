@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -35,9 +37,16 @@ _TIER_DRIVER = _DRIVER.replace(
     "    return {...verdict('GO', ''), blocking: ['major x:1: leak']}; }\n"
     "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', 'missing test x');\n"
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
+    "  if (p === 'verify' && sc.verifyNull) return null;\n"
+    "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
     "  if (p === 'exec') return",
 )
 TEAM = "bash /s/scripts/mb-team.sh --mb /b --topic demo"
+# ponytail: these scenarios need the combined pass, an external executor/fix or automatic escalation,
+# all refused by the validator until MBPIPE-2; the script keeps the code, the tests wait for it.
+MBPIPE2 = pytest.mark.skip(
+    reason="MBPIPE-2: combined pass, external executor/fix and automatic escalation are off"
+)
 TIERS = load_configs(str(ROOT / "references" / "pipeline.default.yaml"))[2]["tiers"]
 WRAPPER = {"agent": "codex-reviewer", "model": "opus", "effort": "low"}
 CTX = {"tree": "/t", "team_cmd": TEAM, "template": "/s/workflows/r.md", "wrapper": WRAPPER}
@@ -75,6 +84,7 @@ def _calls(out: dict, label: str) -> list[dict]:
     return [c for c in out["calls"] if c["label"].split(":")[0] == label]
 
 
+@MBPIPE2
 def test_simple_tier_runs_external_executor_and_one_combined_pass():
     out = _run(_tiered("simple"))
     assert _labels(out) == ["exec", "combined1"]
@@ -95,6 +105,7 @@ def test_simple_tier_runs_external_executor_and_one_combined_pass():
     assert res["decision"] == "GO" and "escalated_to" not in res
 
 
+@MBPIPE2
 def test_combined_no_go_gets_an_external_fix_and_a_scoped_re_pass():
     out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
     assert _labels(out) == ["exec", "combined1", "fix", "combined2"]
@@ -106,6 +117,7 @@ def test_combined_no_go_gets_an_external_fix_and_a_scoped_re_pass():
     assert out["res"][0]["decision"] == "GO"
 
 
+@MBPIPE2
 def test_no_go_climbs_one_tier_fixes_there_and_re_judges():
     out = _run(_tiered("simple"), combined=["NO_GO", "NO_GO"])
     assert _labels(out) == ["exec", "combined1", "fix", "combined2", "fix", "judge"]
@@ -147,6 +159,7 @@ def test_medium_second_round_runs_only_after_a_blocker():
     assert "escalated_to" not in out["res"][0]
 
 
+@MBPIPE2
 def test_two_blocker_rounds_in_a_row_climb_and_the_higher_tier_fixes():
     out = _run(_tiered("medium"), rv={"1": BLOCKER, "2": BLOCKER})
     assert _labels(out) == ["exec", "verify", "review-r1", "fix", "review-r2", "fix", "judge"]
@@ -173,7 +186,7 @@ def test_project_checks_bind_the_executor_and_every_verifier():
     checks = ["uv run lint-imports", "uv run pytest -q tests/arch"]
     for track, stage in (
         (_tiered("medium"), "verify"),
-        (_tiered("simple"), "combined1"),
+        (_tiered("simple"), "verify"),
         (_track(), "verify"),
     ):
         out = _run(track, checks=checks)
@@ -183,6 +196,7 @@ def test_project_checks_bind_the_executor_and_every_verifier():
         assert "Run the project checks yourself: uv run lint-imports" in _prompt(out, stage)
 
 
+@MBPIPE2
 def test_combined_go_with_an_issue_is_a_no_go_and_gets_fixed():
     out = _run(_tiered("simple"), goWithIssue=True)
     assert _labels(out) == ["exec", "combined1", "fix", "combined2"]
@@ -207,19 +221,20 @@ def test_complex_runs_both_rounds_even_when_the_first_is_clean():
 def test_paths_are_quoted_and_substituted_in_one_pass():
     args = copy.deepcopy(_ARGS)
     args["bank"] = "/b x/$&{out}"
-    args["tracks"] = [_tiered("simple")]
+    args["tracks"] = [_tiered("medium")]
     r = subprocess.run(
         ["node", "-e", _TIER_DRIVER, str(WORKFLOW), json.dumps(args), json.dumps({})],
         capture_output=True,
         text=True,
     )
     assert r.returncode == 0, r.stderr
-    ex = json.loads(r.stdout)["calls"][0]["prompt"]
+    verify = json.loads(r.stdout)["calls"][1]["prompt"]
     rdir = "/b x/$&{out}/reports/demo/A-review"
-    assert f"mkdir -p -- '{rdir}'" in ex
-    assert f"< '{rdir}/R1-execute-exec.prompt.md' > '{rdir}/R1-execute-exec.out.md'" in ex
+    assert f"mkdir -p -- '{rdir}'" in verify
+    assert f"< '{rdir}/R1-execute-verify.prompt.md' > '{rdir}/R1-execute-verify.out.md'" in verify
 
 
+@MBPIPE2
 def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
     out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
     ex, fx, comb = _prompt(out, "exec"), _prompt(out, "fix"), _prompt(out, "combined1")
@@ -232,6 +247,7 @@ def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
     assert "--status verifying" not in comb  # a finished track may be re-judged
 
 
+@MBPIPE2
 def test_combined_counts_no_go_in_a_row_whatever_the_start():
     out = _run(_tiered("simple", start="judge"), combined=["NO_GO", "GO"])
     assert _labels(out) == ["combined1", "fix", "combined2"]
@@ -268,6 +284,7 @@ def test_skipped_mandatory_round_of_a_tier_blocks_the_track():
     assert _labels(_run(_track(), rv={"1": skipped}))[-1] == "judge"
 
 
+@MBPIPE2
 def test_blocked_status_of_external_stages_is_booked_blocked():
     out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
     assert (
@@ -294,7 +311,45 @@ def test_tier_executor_agent_reaches_the_claude_executor():
 
 
 def test_command_template_and_values_are_filled_in_one_pass():
-    track = _tiered("simple")
-    track["cmd_values"] = {**track["cmd_values"], "model": "'{out}'"}
-    ex = _prompt(_run(track), "exec")
-    assert "--model '{out}'" in ex
+    track = _tiered("medium")
+    track["verifier"]["cmd_values"] = {**track["verifier"]["cmd_values"], "model": "'{out}'"}
+    verify = _prompt(
+        _run(track, rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}}), "verify"
+    )
+    assert "--model '{out}'" in verify
+
+
+def test_a_skipped_extra_round_after_a_blocker_blocks_the_track():
+    skipped = {"verdict": "SKIPPED", "file": "", "findings": []}
+    out = _run(_tiered("medium"), rv={"1": {**BLOCKER, "file": "/r1"}, "2": skipped})
+    assert _labels(out) == ["exec", "verify", "review-r1", "fix", "review-r2"]
+    res = out["res"][0]
+    assert res["decision"] == "BLOCKED" and "extra after a blocker" in res["blocking"][0]
+
+
+@MBPIPE2
+def test_combined_start_fix_runs_the_fix_first_and_re_passes_its_diff():
+    out = _run(_tiered("simple", start="fix", fixes=["add the missing test"]), combined=["GO"])
+    assert _labels(out) == ["fix", "combined1"]
+    assert "add the missing test" in _prompt(out, "fix")
+    comb = _prompt(out, "combined1")
+    assert "R1-fix-fix1.diff" in comb and "add the missing test" in comb
+    out = _run(_tiered("simple", start="fix-review", fixes=["x"]), combined=["GO"])
+    assert _labels(out) == ["fix", "combined1"]
+
+
+def test_a_tier_verifier_without_a_result_blocks_before_review():
+    for scenario in ({"verifyNull": True}, {"verifyEmpty": True}):
+        out = _run(_tiered("medium"), **scenario)
+        assert _labels(out) == ["exec", "verify"]
+        assert out["res"][0]["decision"] == "BLOCKED"
+    # a track without a tier keeps the old path
+    assert _labels(_run(_track(), verifyNull=True))[-1] == "judge"
+
+
+def test_judge_begins_with_its_tier_and_policy():
+    t = _tiered("medium")
+    out = _run(t, rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}})
+    assert f"verdict --tracks A --begin --tier medium --policy {t['policy']} && " in _prompt(
+        out, "judge"
+    )

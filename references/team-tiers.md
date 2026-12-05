@@ -2,11 +2,12 @@
 
 ## Contents
 
+- [Now and in MBPIPE-2](#now-and-in-mbpipe-2)
 - [For agents](#for-agents)
 - [Choose a tier](#choose-a-tier)
 - [Configure](#configure)
 - [How a tier runs](#how-a-tier-runs)
-- [Escalation (ADAPT)](#escalation-adapt)
+- [Escalation](#escalation)
 
 A tier chooses a track's pipeline by its complexity (AGR-223): who executes and fixes, who verifies,
 how many review rounds and who judges. It is chosen per track, not by size. Everything is data in
@@ -14,6 +15,26 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 `mb-team.sh tier show` prints the effective block.
 
 **Backward compatibility.** A track without `--tier` runs its size preset (`team.presets`) exactly as before.
+
+## Now and in MBPIPE-2
+
+**Works now (MBPIPE-1):**
+- Tiers as data, each with roles from `workflow-args`.
+- `tier show`, `tier suggest` and a manual `tier escalate`.
+- `track add|set --tier`. A tier change drops the track's verdict.
+- The verdict is bound to the tier and its policy revision.
+- `team.checks` (AGR-224).
+- Mandatory review rounds; a further round runs only after a blocker (AGR-222 (7)).
+- Executor, fix and judge are Claude agents. Verifier and review may be external Pi runs (Sol, Astra).
+
+**Comes in MBPIPE-2:**
+- An external executor/fix through Pi: DeepSeek for `simple`, per AGR-223.
+- The combined pass (`verifier.combined`).
+- Automatic escalation (`escalate.on_no_go`, `escalate.blocker_rounds`).
+
+The validator refuses each of them with "comes in MBPIPE-2". The Workflow script keeps their code
+unreachable. Until then the bundled `simple` tier is a Sonnet (medium) executor, the Sol verifier
+and the Opus (high) judge, without review rounds.
 
 ## For agents
 
@@ -25,10 +46,13 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 - **Orchestrator**, when a wave starts:
   1. For each track, run `mb-team.sh tier suggest <ID> --lines <estimate>`.
   2. Decide the tier yourself; the suggestion is advisory. Record it with `track add|set <ID> --tier <name>`.
-     Changing the tier of a track drops its verdict and judge start: no commit until the new tier accepts it.
-  3. Then run `workflow-args`.
+     Changing the tier drops the track's verdict and judge start: there is no commit until the new tier accepts it.
+  3. Then run `workflow-args`. Relaunch it after any tier or config change: the judge begins with
+     `verdict --begin --tier T --policy P` from these args, and args of another tier or policy
+     revision (`policy` = hash of the tier's config) are refused.
 
-  Escalation is automatic (see below): read `escalated_from/escalated_to` in the result and on the board.
+  On a NO_GO, or on review rounds that keep finding blockers, escalate yourself: run
+  `tier escalate <ID> --reason R`, then relaunch with `--start fix`.
 - **Executor / fixer:**
   - before handing in, make `commit-check`, `team.checks` and the brief's linters green;
   - return at most 15 lines; put the details in the report (AGR-222).
@@ -42,19 +66,19 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 2. More than `medium_max_lines` lines sends it to the last tier.
 3. At most `simple_max_lines`, no marker, and either every file is under `simple_files` or the text
    has a `simple_markers` word (docs, tests only, wiring by recipe): the **first** tier.
-4. Anything else goes to the **middle** tier. Without `--lines` only the size rules (2 and 3) are
-   off; a marker still sends the track to the last tier.
+4. Anything else goes to the **middle** tier.
 
-Above `split_lines`, or for any last-tier track while `split_top_tier: true`, the output also has a
-`split` hint: a core in the last tier plus satellites in the lower ones.
+Without `--lines` only the size rules (2 and 3) are off; a marker still sends the track to the last
+tier. Above `split_lines`, or for any last-tier track while `split_top_tier: true`, the output also
+has a `split` hint: a core in the last tier plus satellites in the lower ones.
 
 ## Configure
 
-Bundled default levels:
+Bundled default levels (MBPIPE-1):
 
 | Tier | Executor / fixer | Verifier | Review | Judge |
 |---|---|---|---|---|
-| `simple` | Pi DeepSeek flash, thinking max | combined Sol high | none | none |
+| `simple` | Sonnet medium | Sol high | none | Opus high |
 | `medium` | Sonnet xhigh | Sol high | Astra medium, 1 round, +1 on blocker | Opus high |
 | `complex` | Opus medium | Sol high | Astra medium, 2 rounds | Opus high |
 
@@ -68,40 +92,35 @@ team:
     order: [simple, medium, complex]        # names, count and the escalation ladder
     pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session < {prompt} > {out} 2>&1
     levels:
-      simple:
-        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
-        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, combined: true}
-        review: none
-        judge: none
       medium:
-        executor: {model: sonnet, effort: xhigh}          # Claude agent of the track role
+        executor: {model: sonnet, effort: xhigh}          # Claude agent; optional `agent`
         fix: {model: sonnet, effort: xhigh}
         verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
         review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
         judge: {model: opus, effort: high}
     suggest: {simple_max_lines: 300, medium_max_lines: 1000, split_lines: 1500}
-    escalate: {on_no_go: true, blocker_rounds: 2}
 ```
 
 **Roles**
-- A role is either a Claude agent `{model, effort}` (the verifier may also name an `agent`) or an
-  external Pi run `{provider, model, thinking, tools}`.
-- `none` drops the verifier, the review or the judge. Executor and fix are required.
-- A tier without a judge needs a combined verifier.
-- The judge is always a Claude agent: a judge with `provider` is refused. The wrapper of external
-  stages is Claude too (see below).
-- Types are strict: `on_no_go: 'false'` or `combined: 'yes'` is an error, not a silent policy flip.
-  `order` holds unique names. `pi_command` must contain `{prompt}` and `{out}`.
+- Executor, fix and judge are Claude agents `{model, effort}`, with an optional `agent`.
+- The verifier is either a Claude agent or an external Pi run `{provider, model, thinking, tools}`.
+  The review is always an external Pi run.
+- `none` drops the verifier or the review.
+
+**Validation**
+- Types are strict: `on_no_go: 'false'` is an error, not a silent policy flip.
+- `order` holds unique names, each defined in `levels` after the merge.
+- `pi_command` must contain `{prompt}` and `{out}`.
 
 **Pi tools.** The reviewer only reads (`read grep find ls`). The verifier also gets `bash` for tests.
-An external executor or fixer also gets `edit write`.
 
 **`pi_command`**
-- Placeholders: `{tree} {provider} {model} {thinking} {tools}`, filled by `workflow-args`, and
-  `{prompt} {out}`, filled for each run.
-- It drops `OPENAI_API_KEY` by default, so a subscription login never turns into paid API calls.
-  Override the command to change that.
+- `workflow-args` passes the template (`cmd_template`) and the quoted values (`cmd_values`) apart. The
+  Workflow fills every placeholder in ONE pass over the original template, so a value is never
+  scanned for placeholders again.
+- The BUNDLED template drops `OPENAI_API_KEY`, so a subscription login never turns into paid API calls.
+  That is a property of this template, not a guarantee for a project's own `pi_command`: keep
+  `env -u OPENAI_API_KEY` when you override it.
 
 **`team.checks`** — the project's architecture checks (AGR-224).
 - Every executor and fixer runs them green before handing in, and every verifier reruns them.
@@ -109,47 +128,30 @@ An external executor or fixer also gets `edit write`.
 
 ## How a tier runs
 
-- **External executor / fixer** (a role with `provider`):
-  1. A Claude wrapper writes `<run>-exec.prompt.md` or `<run>-fixN.prompt.md` and runs `pi_command`.
-  2. It reads the STATUS line of the report.
-  3. It books every stage through `mb-team.sh` and builds the fix diff itself.
+- **Verifier.** It is mandatory for a tier: no result, or a FAIL without issues, stops the track as
+  BLOCKED, without review and without a judge. An external verifier hashes the content of the
+  track's files before and after its run; any change is an issue.
+- **Review rounds.** Every `rounds` round of a tier is mandatory, even after a clean round; with
+  `rounds: 2` (complex) both run.
+  - The next round sees the last fix diff, or the same scope when nothing changed.
+  - `extra_on_blocker` adds rounds on top, and only after a round with a blocker.
+  - A due round that did not run (SKIPPED or no result) stops the track as BLOCKED. This covers a base
+    round and an extra round a blocker triggered.
+  - A track without a tier keeps the early stop of its size preset.
+- **Verdict.** The judge's `verdict --begin --tier T --policy P` must match the track's current tier and
+  policy, and so must the decision. The stale args of a changed tier or config can never record a GO.
 
-  A run counts only when the command exits 0 and the report changed in this run: the executor's report
-  ends with a STATUS line, the fixer's report has a new Fix section. Otherwise the track is booked
-  `blocked`. A fresh report whose STATUS is BLOCKED is booked `blocked` too, never `returned`. External read-only passes hash the content of the track's files (not the whole tree)
-  before and after the run. Any change is an issue.
+## Escalation
 
-  The wrapper takes the tier judge's model. Without a judge it takes a Claude verifier's model, else
-  the team default (effort low).
-- **Combined** (`verifier.combined: true`):
-  - One external pass checks the DoD, reviews the diff and ends with `VERDICT: GO|GO_WITH_BACKLOG|NO_GO`.
-  - The wrapper reruns `team.checks` and `commit-check`, then records
-    `team verdict --decision D --evidence <out> --exit-code N`. The command itself refuses GO unless
-    the run exited 0, the output ends with that VERDICT and lists no ISSUES; the wrapper then records NO_GO.
-  - NO_GOs are counted in a row, whatever the start mode, with or without a blocking list. Up to
-    `blocker_rounds - 1` of them get a fix in the same tier and a re-pass over the fix diff only. A GO
-    re-pass ends it without escalation. The `blocker_rounds`-th NO_GO in a row climbs (2 by default).
-- **Review rounds.** Every `rounds` round of a tier is mandatory, even after a clean round. With
-  `rounds: 2` (complex) both run (AGR-222 (7)). The next round sees the last fix diff, or the same
-  scope when nothing changed. `extra_on_blocker` adds rounds on top of that, only after a round with
-  a blocker. A mandatory round that did not run (SKIPPED, no result) stops the track as BLOCKED: no
-  verdict without it. The blocker streak counts every finished round, so a clean round resets it.
-  A track without a tier keeps the early stop of its size preset.
+The orchestrator escalates, one step up `order`:
 
-## Escalation (ADAPT)
+```
+mb-team.sh tier escalate <ID> --reason R [--from <tier>]
+```
 
-`team.tiers.escalate`:
-- `on_no_go`: a judge NO_GO climbs at once.
-- `blocker_rounds`: that many review rounds in a row with a blocker, or combined NO_GO passes in a row.
-
-Either one moves the track **automatically** one step up `order`:
-
-1. The next fix runs with the higher tier's fixer. Its first command is
-   `mb-team.sh tier escalate <ID> --from <tier> --reason NO_GO|blocker_rounds`. It updates the tier in
-   `team.json` and posts an entry on the board, together under the team lock. A failed post writes
-   nothing. Each event has a stable id (`<ID>-escN`, in the board title), so a retry never posts twice
-   and with `--from` never climbs twice. The reason is a fixed kind; details stay in the report.
-2. The higher tier's verdict stage re-judges only that fix.
-3. The result carries `escalated_from` / `escalated_to`.
-
-On the last tier a NO_GO stays NO_GO. For a manual step, run `tier escalate` and relaunch with `--start fix`.
+- `escalate` updates the tier in `team.json` and posts an entry on the board, together under the team
+  lock. A failed post writes nothing.
+- Each event has a stable id (`<ID>-escN`, in the board title): a retry never posts twice, and with
+  `--from` it never climbs twice.
+- The new tier drops the verdict. Relaunch `workflow-args --tracks <ID> --start fix`.
+- `escalate.on_no_go` / `escalate.blocker_rounds` (the automatic climb) come in MBPIPE-2.

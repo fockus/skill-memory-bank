@@ -101,6 +101,9 @@ def check(err, block) -> None:
             err("team.tiers.escalate.blocker_rounds: must be int >= 0")
         elif key == "on_no_go" and not isinstance(value, bool):
             err("team.tiers.escalate.on_no_go: must be true or false")
+        elif value:  # ponytail: the Workflow's climb path stays unreachable until MBPIPE-2
+            err(f"team.tiers.escalate.{key}: automatic escalation comes in MBPIPE-2; "
+                "the orchestrator escalates with `mb-team.sh tier escalate <ID>`")
 
 
 def _check_suggest(err, suggest: dict) -> None:
@@ -131,10 +134,14 @@ def _check_role(err, field: str, role: str, spec: dict) -> None:
             err(f"{field}.{key}: must be a string")
     if role == "review" and not spec.get("provider"):
         err(f"{field}: review runs an external model; set provider (and thinking)")
+    if role in ("executor", "fix") and spec.get("provider"):  # ponytail: external executor/fix = MBPIPE-2
+        err(f"{field}.provider: an external {role} (Pi) comes in MBPIPE-2; use a Claude agent {{model, effort}}")
     if role == "judge" and spec.get("provider"):
         err(f"{field}.provider: the judge is a Claude agent; external judges are not supported")
     if "combined" in spec and not isinstance(spec["combined"], bool):
         err(f"{field}.combined: must be true or false")
+    elif spec.get("combined"):  # ponytail: the combined pass stays unreachable until MBPIPE-2
+        err(f"{field}.combined: the combined pass comes in MBPIPE-2; use a verifier plus review and judge")
     elif spec.get("combined") and (role != "verifier" or not spec.get("provider")):
         err(f"{field}.combined: only an external verifier (with provider) can be combined")
     for key in ("rounds", "extra_on_blocker"):

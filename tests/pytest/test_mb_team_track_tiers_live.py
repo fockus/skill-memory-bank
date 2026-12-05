@@ -13,8 +13,15 @@ import shlex
 import subprocess
 from pathlib import Path
 
+import pytest  # noqa: E402
 from test_mb_team_state import _bank, _team
 from test_mb_team_track_tiers import WORKFLOW
+
+# ponytail: both scenarios run a simple track through the external Pi executor and the combined pass,
+# refused by the validator until MBPIPE-2.
+pytestmark = pytest.mark.skip(
+    reason="MBPIPE-2: external executor/fix and the combined pass are off"
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

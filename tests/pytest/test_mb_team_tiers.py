@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -14,6 +16,7 @@ from mb_pipeline_minimal_yaml import minimal_pipeline_load  # noqa: E402
 from test_mb_team_state import _bank, _cli, _team  # noqa: E402
 from test_mb_team_workflow_args import _args, _run  # noqa: E402
 
+MBPIPE2 = "MBPIPE-2: the combined pass, an external executor/fix and automatic escalation are off (refused by the validator)"
 DEFAULT = (REPO_ROOT / "references" / "pipeline.default.yaml").read_text(encoding="utf-8")
 
 
@@ -53,28 +56,26 @@ def test_bundled_tiers_parse_alike_in_both_parsers_and_match_agr_223():
     )
     assert loaded["order"] == fallback["order"] == ["simple", "medium", "complex"]
     assert loaded["levels"]["medium"] == fallback["levels"]["medium"]
-    assert loaded["levels"]["simple"]["verifier"]["combined"] is True
-    assert (
-        fallback["levels"]["simple"]["judge"] is None
-        and loaded["levels"]["simple"]["judge"] == "none"
-    )
+    assert loaded["levels"]["simple"] == fallback["levels"]["simple"] | {"review": "none"}
+    assert fallback["levels"]["simple"]["review"] is None
+    # MBPIPE-1: simple runs a Claude executor and a judge; no automatic escalation
+    assert loaded["levels"]["simple"]["executor"] == {"model": "sonnet", "effort": "medium"}
+    assert loaded["escalate"] == {"on_no_go": False, "blocker_rounds": 0}
 
 
 def test_workflow_args_give_each_tier_its_roles(tmp_path):
     bank = _tiered(tmp_path, S="simple", M="medium", C="complex")
     by_id = {t["id"]: t for t in _args(bank, "S,M,C")["tracks"]}
     s, m, c = by_id["S"], by_id["M"], by_id["C"]
-    assert (
-        s["tier"] == "simple"
-        and "--provider opencode-go --model deepseek-v4.1-flash --thinking max" in s["command"]
+    assert (s["tier"], s["model"], s["effort"], s["command"], s["provider"]) == (
+        "simple",
+        "sonnet",
+        "medium",
+        "",
+        "",
     )
-    assert (
-        s["fix"]["command"] == s["command"]
-        and "{prompt}" in s["command"]
-        and "{out}" in s["command"]
-    )
-    assert s["verifier"]["combined"] is True and "gpt-6.2-sol" in s["verifier"]["command"]
-    assert s["judge"] is None and s["review"] is None and s["review_rounds"] == 0
+    assert s["verifier"]["combined"] is False and "gpt-6.2-sol" in s["verifier"]["command"]
+    assert s["review"] is None and s["review_rounds"] == 0 and s["judge"]["model"] == "opus"
     assert (m["model"], m["effort"], m["command"]) == ("sonnet", "xhigh", "")
     assert m["fix"] == {
         "agent": "mb-developer",
@@ -105,6 +106,7 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
         0,
     )
     assert [t["escalate"]["to"] for t in (s, m, c)] == ["medium", "complex", None]
+    assert not s["escalate"]["on_no_go"]
     assert (
         s["escalate"]["next"]["tier"] == "medium"
         and s["escalate"]["next"]["escalate"]["next"]["tier"] == "complex"
@@ -115,17 +117,15 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
         "effort": "medium",
         "review_rounds": 2,
     }
-    assert (
-        "env -u OPENAI_API_KEY pi -p" in s["command"]
-        and "--tools read,bash,edit,write,grep,find,ls" in s["command"]
-    )
+    assert "env -u OPENAI_API_KEY pi -p" in s["verifier"]["command"]
     assert "--tools read,grep,find,ls,bash" in m["verifier"]["command"]
-    # wrapper: the tier judge's model; no judge and an external verifier → the team default
-    assert m["wrapper"]["model"] == "opus" and m["wrapper"]["effort"] == "low"
-    assert s["wrapper"] == _args(_tiered(tmp_path / "plain", P=""), "P")["tracks"][0]["wrapper"]
+    # wrapper: the tier judge's model, effort low
+    assert (
+        m["wrapper"]["model"] == s["wrapper"]["model"] == "opus" and m["wrapper"]["effort"] == "low"
+    )
     assert (
         s["escalate"]["command"].endswith("tier escalate S")
-        and s["escalate"]["blocker_rounds"] == 2
+        and s["escalate"]["blocker_rounds"] == 0
     )
 
 
@@ -329,7 +329,7 @@ def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
     for step in (
         ["track", "set", "S", "--status", "dispatched"],
         ["track", "set", "S", "--status", "returned"],
-        ["verdict", "--tracks", "S", "--begin"],
+        ["verdict", "--tracks", "S", "--begin", *_begin_args(bank)],
         ["verdict", "--tracks", "S", "--decision", "GO"],
         ["track", "set", "S", "--status", "done"],
         ["track", "set", "S", "--tier", "simple"],
@@ -344,13 +344,14 @@ def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
     assert r.returncode != 0 and "verdict" in r.stderr
 
 
+@pytest.mark.skip(reason=MBPIPE2)
 def test_verdict_refuses_go_against_its_evidence(tmp_path):
     bank = _tiered(tmp_path, S="simple")
     out = tmp_path / "out.md"
     for step in (
         ["track", "set", "S", "--status", "dispatched"],
         ["track", "set", "S", "--status", "returned"],
-        ["verdict", "--tracks", "S", "--begin"],
+        ["verdict", "--tracks", "S", "--begin", *_begin_args(bank)],
     ):
         assert _run(bank, *step).returncode == 0
     go = ["verdict", "--tracks", "S", "--decision", "GO", "--evidence", str(out)]
@@ -383,3 +384,33 @@ def test_fill_substitutes_once_and_split_top_tier_is_data():
     assert suggest(tiers, track, 100)["split"] is None
     tiers["suggest"]["split_top_tier"] = True
     assert "core" in suggest(tiers, track, 100)["split"]
+
+
+def _begin_args(bank: Path) -> list[str]:
+    t = _args(bank, "S")["tracks"][0]
+    return ["--tier", t["tier"], "--policy", t["policy"]]
+
+
+def _go_out(tmp_path: Path) -> Path:
+    out = tmp_path / "go.out.md"
+    out.write_text("ISSUES:\nnone\nVERDICT: GO\n", encoding="utf-8")
+    return out
+
+
+def test_mbpipe2_features_are_refused_with_a_clear_message(tmp_path):
+    err = _show_errors(
+        tmp_path,
+        "    escalate:\n      on_no_go: true\n      blocker_rounds: 2\n"
+        "    levels:\n      medium:\n"
+        "        executor: {provider: opencode-go, model: m}\n"
+        "        fix: {provider: opencode-go, model: m}\n"
+        "        verifier: {provider: openai, model: m, combined: true}\n",
+    )
+    for msg in (
+        "team.tiers.levels.medium.executor.provider: an external executor (Pi) comes in MBPIPE-2",
+        "team.tiers.levels.medium.fix.provider: an external fix (Pi) comes in MBPIPE-2",
+        "team.tiers.levels.medium.verifier.combined: the combined pass comes in MBPIPE-2",
+        "team.tiers.escalate.on_no_go: automatic escalation comes in MBPIPE-2",
+        "team.tiers.escalate.blocker_rounds: automatic escalation comes in MBPIPE-2",
+    ):
+        assert msg in err

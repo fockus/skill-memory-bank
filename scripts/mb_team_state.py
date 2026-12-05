@@ -103,6 +103,10 @@ def team_file(bank: str, topic: str) -> Path:
 def find_topic(bank: str, topic: str = "", closed_too: bool = False) -> str:
     """The named team, else the only open one; `closed_too` falls back to the newest closed team."""
     if topic:
+        # a name, never a path: a topic outside this bank's reports/ would let a write command touch another bank
+        reports = os.path.realpath(os.path.join(bank, "reports"))
+        if not TOPIC_RE.fullmatch(topic) or os.path.dirname(os.path.realpath(os.path.join(reports, topic))) != reports:
+            raise TeamError(f"topic '{topic}' must be a team name ({TOPIC_RE.pattern}) inside {bank}/reports")
         if not team_file(bank, topic).is_file():
             raise TeamError(f"no team '{topic}' in {bank}/reports")
         return topic

@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '200224174ae16d25cae8a2dc4a21d88c3918f3cf14d63409653c7dcbd494b951'
+const SCRIPT_SHA = '74443b973e4c5461305c8759449a0ce8dcb0a0c9c0b07cd9dbc49ef8131e61ed'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -31,6 +31,8 @@ const MK = (t) => `mkdir -p -- ${q(rdir(t))}`
 // Files of one run are prefixed with its run id (workflow-args) and start mode, so a later run never overwrites earlier evidence.
 const stem = (t) => `${rdir(t)}/${A.run}-${t.start}`
 const gate = (t) => `${A.gate} ${t.id}`
+// A tiered judge binds its verdict to the tier and policy it was launched for: stale args are refused.
+const BEGIN = (t) => `${A.team} verdict --tracks ${t.id} --begin${t.tier ? ` --tier ${q(t.tier)} --policy ${q(t.policy || '')}` : ''}`
 const opts = (label, phase, role, schema) => {
   const o = { label, phase, schema }
   if (role.agent) o.agentType = role.agent
@@ -89,6 +91,7 @@ You are the executor of MB Team track ${t.id}.
 3. Run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
 Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATUS))
 
+// ponytail: unreachable until MBPIPE-2 — the validator refuses an external executor/fix (provider).
 // command (tier): the executor is an external Pi run; a cheap Claude wrapper writes its prompt and books the stages.
 const executeExternal = (t) => {
   const s = `${stem(t)}-exec`
@@ -208,7 +211,7 @@ Do not re-review the rest of the track: it was judged before. A new problem coun
 The fix ${ctx.unreviewed} is unreviewed (no review round follows it): review that hunk yourself with the same severity scale.` : ''}`
   return agent(`${RULES}
 
-You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, '', 'judge started')}
+You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', 'judge started')}
 ${scope}
 Verify yourself: run the track's tests and named contracts and the linter on changed files, then ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking — the commit would refuse this track.
@@ -219,6 +222,7 @@ Then record your decision, which binds it to the current diff and to your commit
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`judge:${t.id}`, 'Judge', t.judge, JUDGE))
 }
 
+// ponytail: unreachable until MBPIPE-2 — the validator refuses verifier.combined.
 // verifier.combined (tier): one external pass is the DoD check, the review and the verdict; the wrapper
 // runs the rules gate, records the verdict like the judge does and books it. diff: a re-pass over that fix diff only.
 const combined = (t, pass, diff, blocking) => {
@@ -226,7 +230,7 @@ const combined = (t, pass, diff, blocking) => {
   const role = t.verifier
   return agent(`${RULES}
 
-You drive the combined external pass ${pass} (${role.model} ${role.effort}: verifier, reviewer and judge in one) for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, '', `combined pass ${pass} started`)}
+You drive the combined external pass ${pass} (${role.model} ${role.effort}: verifier, reviewer and judge in one) for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', `combined pass ${pass} started`)}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
 ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
@@ -263,6 +267,8 @@ async function runTrack(t) {
   }
   let capped = false // the last allowed round ended in a fix: nothing reviewed it yet
   let lastFile = null
+  // ponytail: automatic climbing is unreachable until MBPIPE-2 — the validator refuses escalate.on_no_go/blocker_rounds;
+  // the orchestrator escalates with `tier escalate`.
   // Tier escalation (ADAPT, AGR-223): blocker_rounds review rounds in a row with a blocker, or a NO_GO,
   // move the track one tier up (escalate.next = that tier's roles from workflow-args); the next fix books
   // `tier escalate` (team.json + board) and runs with the new tier, whose verdict stage then re-judges it.
@@ -288,7 +294,8 @@ async function runTrack(t) {
       if (rv && !/SKIPPED/.test(rv.verdict)) unreviewed = null
       if (!rv || /SKIPPED/.test(rv.verdict)) {
         // a tier's base round is mandatory: without it no verdict may allow the commit
-        if (t.tier && round <= base) missed = `mandatory review round ${round} of ${base} did not run: ${rv ? rv.verdict : 'no result'}`
+        // every round of a tier is mandatory once it is due: a base round, or an extra one a blocker triggered
+        if (t.tier) missed = `mandatory review round ${round} of ${round > base ? max + ' (extra after a blocker)' : base} did not run: ${rv ? rv.verdict : 'no result'}`
         break
       }
       const must = !!t.tier && round < base // the next base round runs over the same scope when nothing changed
@@ -334,6 +341,10 @@ async function runTrack(t) {
   } else if (t.start === 'execute' || t.start === 'verify') {
     if (t.verifier) {
       const v = await (t.verifier.provider || (A.verify && A.verify.command) ? verifyExternal(t) : verifyClaude(t))
+      // a tier's verifier is mandatory: no result, or a FAIL without issues, is a technical BLOCKED, never a pass
+      if (t.tier && (!v || (!v.pass && !v.issues.length))) {
+        return { id: t.id, decision: 'BLOCKED', blocking: [v ? 'verifier failed without issues' : 'verifier returned nothing'], reviews }
+      }
       if (v && !v.pass && v.issues.length) await doFix(v.issues, false)
     }
     if (!fixBlocked) await reviewRounds(t.review_rounds || 0, null)

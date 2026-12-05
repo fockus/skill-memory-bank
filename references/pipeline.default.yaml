@@ -539,10 +539,11 @@ team:
   checks: []
   # Pipeline tiers by track complexity (AGR-223): `track add|set --tier <name>` picks one;
   # a track without a tier runs its size preset as before. Names and count are data: `order`
-  # is also the escalation ladder. A role is a Claude agent `{model, effort}` (verifier may add
-  # `agent`) or an external Pi run `{provider, model, thinking}` (optional `tools`: Pi tool names, space-separated).
-  # `none` drops the role. `verifier.combined: true` = one external pass gives the DoD check,
-  # the review and the GO/GO_WITH_BACKLOG/NO_GO verdict (no review rounds, no judge).
+  # is also the escalation ladder (`tier escalate`, run by the orchestrator). Executor, fix and
+  # judge are Claude agents `{model, effort}` (optional `agent`); verifier and review may be an
+  # external Pi run `{provider, model, thinking}` (optional `tools`: Pi tool names, space-separated).
+  # `none` drops verifier or review. Not yet (MBPIPE-2, refused by the validator): an external
+  # executor/fix, `verifier.combined`, automatic escalation.
   # `review.rounds` always run; `extra_on_blocker` more run only after a round with a blocker.
   # Models are examples: a project overrides them in its pipeline.yaml. pi_command drops
   # OPENAI_API_KEY so a subscription login never turns into paid API calls (override to change).
@@ -552,12 +553,14 @@ team:
     order: [simple, medium, complex]
     pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
     levels:
+      # ponytail: until MBPIPE-2 (external DeepSeek executor + combined Sol pass, AGR-223) simple runs
+      # a Claude executor, the Sol verifier and the Opus judge, without review rounds.
       simple:
-        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
-        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, combined: true}
+        executor: {model: sonnet, effort: medium}
+        fix: {model: sonnet, effort: medium}
+        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
         review: none
-        judge: none
+        judge: {model: opus, effort: high}
       medium:
         executor: {model: sonnet, effort: xhigh}
         fix: {model: sonnet, effort: xhigh}
@@ -586,8 +589,7 @@ team:
         security: [security, безопасн, auth, доступ, permission, secret, секрет, token, токен]
         concurrency: [concurren, конкурен, daemon, демон, supervisor, супервизор, recovery, восстановлен, locking, race condition]
         paid: [paid, платн, billing, model call, вызов модел]
-    # Automatic climb one tier up for the next fix: a judge NO_GO (on_no_go), or blocker_rounds
-    # review rounds / combined NO_GO passes in a row; booked by `tier escalate <ID> --from <tier>`.
+    # Automatic climb (MBPIPE-2): off. The orchestrator escalates with `tier escalate <ID>`.
     escalate:
-      on_no_go: true
-      blocker_rounds: 2
+      on_no_go: false
+      blocker_rounds: 0

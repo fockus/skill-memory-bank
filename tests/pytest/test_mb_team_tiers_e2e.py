@@ -12,6 +12,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest  # noqa: E402
+
+# ponytail: both scenarios run a simple track through the external Pi executor and the combined pass,
+# refused by the validator until MBPIPE-2.
+pytestmark = pytest.mark.skip(
+    reason="MBPIPE-2: external executor/fix and the combined pass are off"
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
