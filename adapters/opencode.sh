@@ -19,6 +19,8 @@ OC_JSON="$PROJECT_ROOT/opencode.json"
 MANIFEST="$OC_DIR/.mb-manifest.json"
 OC_GLOBAL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 OC_GLOBAL_AGENT_DIR="$OC_GLOBAL_DIR/agent"
+OC_GLOBAL_PLUGIN_DIR="$OC_GLOBAL_DIR/plugins"
+OC_GLOBAL_PLUGIN="$OC_GLOBAL_PLUGIN_DIR/memory-bank.js"
 OC_GLOBAL_MANIFEST="$OC_GLOBAL_DIR/.mb-global-extensions-manifest.json"
 # shellcheck source=_lib_agents_md.sh
 . "$SKILL_DIR/adapters/_lib_agents_md.sh"
@@ -39,6 +41,21 @@ runtime = (Path(sys.argv[1]) / "adapters/opencode_plugin.mjs").as_uri()
 print("// memory-bank: managed plugin (do not remove marker line)")
 print(f"import {{ createMemoryBankPlugin }} from {json.dumps(runtime)};")
 print(f"export default createMemoryBankPlugin({{ extended: {str(sys.argv[2] == '1').lower()} }});")
+PY
+}
+
+# Global lifecycle plugin: loaded by OpenCode in every project, but the plugin
+# itself stays inert outside a bank and when a project-local plugin exists.
+global_plugin_body() {
+  python3 - "$SKILL_DIR" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+runtime = (Path(sys.argv[1]) / "adapters/opencode_plugin.mjs").as_uri()
+print("// memory-bank: managed global plugin (do not remove marker line)")
+print(f"import {{ createMemoryBankPlugin }} from {json.dumps(runtime)};")
+print("export default createMemoryBankPlugin({ extended: true, global: true });")
 PY
 }
 
@@ -174,6 +191,21 @@ render_opencode_agents() {
 
 install_opencode() {
   adapter_require_jq "opencode-adapter" || exit 1
+  # Global-plugin mode (accepted parity extensions): the lifecycle plugin,
+  # slash commands and subagents live in ~/.config/opencode, so project-local
+  # copies would both duplicate hooks and make the bank look project-installed.
+  if [ "${MB_OC_GLOBAL_PLUGIN:-0}" = 1 ]; then
+    if [ -f "$MANIFEST" ]; then
+      adapter_remove_manifest_files "$MANIFEST" "$OC_DIR" || return 1
+      rm -f "$MANIFEST" || return 1
+    fi
+    if [ -f "$PROJECT_ROOT/.mb-agents-owners.json" ]; then
+      agents_md_uninstall "$PROJECT_ROOT" "opencode" || return 1
+    fi
+    rmdir "$PLUGIN_DIR" "$COMMANDS_DIR" "$AGENT_DIR" "$OC_DIR" 2>/dev/null || true
+    echo "[opencode-adapter] global plugin mode: project-local artifacts removed"
+    return 0
+  fi
   local pipeline
   pipeline="$(_opencode_project_pipeline)" || return $?
   "${MB_PYTHON:-python3}" "$SKILL_DIR/adapters/opencode_models.py" "$pipeline" >/dev/null || return $?
@@ -226,12 +258,13 @@ _opencode_limits() {
   }'
 }
 
-# Explicit accept-path only. No global lifecycle plugin is installed.
+# Explicit accept-path only. Installs the global agent roster and the global
+# lifecycle plugin; the plugin itself is inert outside a bank.
 install_global_extensions() {
   adapter_require_jq "opencode-adapter" || return 1
   _mb_strict_file regular "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_DIR" || return 1
   _opencode_begin_io "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_DIR" || return 1
-  local f dst agent_count=0 failed=0
+  local f dst plugin_tmp plugin_installed=0 agent_count=0 failed=0
   for f in "$SKILL_DIR"/agents/*.md; do
     [ -f "$f" ] || continue
     _opencode_agent_is_partial "$f" && continue
@@ -241,11 +274,37 @@ install_global_extensions() {
     else failed=1; fi
     [ ! -f "$_MB_OC_IO_CONTEXT/failed" ] && [ ! -f "$_MB_OC_IO_CONTEXT/pending.json" ] || return 1
   done
+  # Do not leave an active lifecycle plugin behind a failed agent roster: the
+  # extension is only recorded when both halves installed.
+  if [ "$failed" -eq 0 ]; then
+    plugin_tmp="$(mktemp)" || return 1
+    if global_plugin_body > "$plugin_tmp" &&
+      _opencode_write_owned "$OC_GLOBAL_PLUGIN" "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_DIR" "$plugin_tmp"; then
+      plugin_installed=1
+    else
+      failed=1
+    fi
+    rm -f "$plugin_tmp"
+    [ ! -f "$_MB_OC_IO_CONTEXT/failed" ] && [ ! -f "$_MB_OC_IO_CONTEXT/pending.json" ] || return 1
+  fi
   _opencode_save_manifest "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_DIR" "" \
-    "{\"agents_installed\": $agent_count, $(_opencode_limits)}" || return 1
+    "{\"agents_installed\": $agent_count, \"global_plugin\": $([ "$plugin_installed" = 1 ] && echo true || echo false), $(_opencode_limits)}" || return 1
   [ "$failed" = 0 ] || { echo "[opencode-adapter] partial global install; preserved modified/unmanaged paths" >&2; return 1; }
   echo "[opencode-adapter] global agents: $agent_count installed -> $OC_GLOBAL_AGENT_DIR"
+  echo "[opencode-adapter] global plugin: $OC_GLOBAL_PLUGIN"
   [ "$agent_count" -gt 0 ]
+}
+
+uninstall_global_extensions() {
+  adapter_require_jq "opencode-adapter" || return 1
+  if [ ! -f "$OC_GLOBAL_MANIFEST" ]; then
+    echo "[opencode-adapter] no global extensions manifest, nothing to uninstall"
+    return 0
+  fi
+  adapter_remove_manifest_files "$OC_GLOBAL_MANIFEST" "$OC_GLOBAL_DIR" || return 1
+  rm -f "$OC_GLOBAL_MANIFEST" || return 1
+  rmdir "$OC_GLOBAL_AGENT_DIR" "$OC_GLOBAL_PLUGIN_DIR" 2>/dev/null || true
+  echo "[opencode-adapter] global extensions uninstalled"
 }
 
 uninstall_opencode() {
@@ -269,7 +328,7 @@ opencode_subinvoke_cmd() {
   env -u MB_SUBINVOKE_CMD MB_AGENT=opencode bash "$SKILL_DIR/scripts/mb-subinvoke-resolve.sh" --agent opencode
 }
 
-case "$ACTION" in install|install-global-agents|render-agents) trap _mb_oc_exit EXIT ;; esac
+case "$ACTION" in install|install-global-agents|install-global-extensions|render-agents) trap _mb_oc_exit EXIT ;; esac
 case "$ACTION" in
   preflight) opencode_preflight ;;
   preflight-remove)
@@ -278,8 +337,9 @@ case "$ACTION" in
   subinvoke) opencode_subinvoke_cmd ;;
   install) install_opencode ;;
   uninstall) uninstall_opencode ;;
-  install-global-agents) install_global_extensions ;;
+  install-global-agents|install-global-extensions) install_global_extensions ;;
+  uninstall-global-extensions) uninstall_global_extensions ;;
   render-agents) render_opencode_agents "${3:-}" ;;
-  *) echo "Usage: $0 install|uninstall|subinvoke|install-global-agents [PROJECT_ROOT] | render-agents PROJECT_ROOT [PIPELINE]" >&2; exit 1 ;;
+  *) echo "Usage: $0 install|uninstall|subinvoke|install-global-agents [PROJECT_ROOT] | render-agents PROJECT_ROOT [PIPELINE] | uninstall-global-extensions" >&2; exit 1 ;;
 esac
 adapter_contract_require_functions install_opencode uninstall_opencode opencode_subinvoke_cmd >/dev/null

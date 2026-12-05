@@ -32,7 +32,7 @@ setup() {
   PYTHONUSERBASE="$(python3 -m site --user-base || true)"
   export PYTHONUSERBASE
   export HOME="$SANDBOX_HOME"
-  unset XDG_CONFIG_HOME MB_PATH MB_SKILLS_ROOT MB_OC_PARITY_ACCEPTED
+  unset XDG_CONFIG_HOME MB_PATH MB_SKILLS_ROOT MB_OC_PARITY_ACCEPTED MB_OC_GLOBAL_PLUGIN
   unset MB_SUMMARIZE_BIN MB_UPDATE_NOTIFY_BIN MB_AGENTS_LIB MB_AUTO_REFRESH
   unset MB_SESSION_CAPTURE MB_AUTO_CAPTURE MB_CAPTURE_SUBPROCESS MB_MANIFEST_PATH
   export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
@@ -290,15 +290,60 @@ await plugin.dispose();
 JS
 }
 
-@test "opencode V2: global roles honor XDG and never enable a global plugin" {
+@test "opencode V2: global roles honor XDG and install the global lifecycle plugin" {
   export XDG_CONFIG_HOME="$SANDBOX_HOME/custom config"
   run_adapter install-global-agents "$PROJECT"
   [ "$status" -eq 0 ]
   [ -f "$XDG_CONFIG_HOME/opencode/agent/mb-backend.md" ]
   [ -f "$XDG_CONFIG_HOME/opencode/.mb-global-extensions-manifest.json" ]
+  [ -f "$XDG_CONFIG_HOME/opencode/plugins/memory-bank.js" ]
+  grep -q 'global: true' "$XDG_CONFIG_HOME/opencode/plugins/memory-bank.js"
+  jq -e --arg plugin "$XDG_CONFIG_HOME/opencode/plugins/memory-bank.js" \
+    '(.files | index($plugin)) != null and .global_plugin == true' \
+    "$XDG_CONFIG_HOME/opencode/.mb-global-extensions-manifest.json" >/dev/null
   [ ! -e "$HOME/.config/opencode/agent" ]
-  [ ! -e "$XDG_CONFIG_HOME/opencode/plugins" ]
   [ ! -e "$PROJECT/.opencode" ]
+}
+
+@test "opencode V2: global plugin registers rules, commands, hooks and the pipeline host" {
+  run_adapter install-global-agents "$PROJECT"
+  [ "$status" -eq 0 ]
+  mkdir -p "$HOME/.config/opencode"
+  printf '<!-- mb-key-rules:start -->\nGlobal key rule sentinel\n<!-- mb-key-rules:end -->\n' > "$HOME/.config/opencode/AGENTS.md"
+  printf '<!-- mb-key-rules:start -->\nProject key rule sentinel\n<!-- mb-key-rules:end -->\n' > "$PROJECT/AGENTS.md"
+  printf 'Bank rules\n' > "$PROJECT/.memory-bank/RULES.md"
+  export MB_V2_PLUGIN="$HOME/.config/opencode/plugins/memory-bank.js"
+  v2_node <<'JS'
+const plugin = await loadV2();
+assert(plugin.hooks.has('session.context'));
+assert(plugin.hooks.has('tool.execute.before'));
+assert(plugin.hooks.has('shell.create.before'));
+assert(plugin.commands.some(c => c.name === 'mb'));
+assert(plugin.commands.some(c => c.name === 'work'));
+const context = request();
+await plugin.hook('session.context', context);
+const text = context.system.map(p => p.text).join('\n');
+assert(text.includes('Global key rule sentinel'));
+assert(text.includes('Project key rule sentinel'));
+assert(text.includes(path.join(directory, '.memory-bank/RULES.md')));
+const shell = { cwd: directory, command: 'printf safe', env: {} };
+await plugin.hook('shell.create.before', shell);
+assert.equal(shell.env.MB_PIPELINE_HOST, 'opencode');
+await plugin.dispose();
+JS
+}
+
+@test "opencode V2: global plugin is inert without a bank" {
+  run_adapter install-global-agents "$PROJECT"
+  [ "$status" -eq 0 ]
+  local no_bank
+  no_bank="$(mktemp -d)"
+  PROJECT="$no_bank" MB_V2_PLUGIN="$HOME/.config/opencode/plugins/memory-bank.js" v2_node <<'JS'
+const plugin = await loadV2();
+assert.equal(plugin.hooks.size, 0);
+assert.equal(plugin.commands.length, 0);
+await plugin.dispose();
+JS
 }
 
 @test "opencode V2: dangerous native shell input is blocked before execution" {

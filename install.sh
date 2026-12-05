@@ -701,38 +701,23 @@ mb_install_host_extensions() {
       fi
       ;;
     opencode)
-      # adapter-parity T5 (REQ-011/012): two artifacts, one accept.
-      #   1. Global agent roster (~/.config/opencode/agent/*.md) — installed
-      #      right here via the dedicated opencode.sh action (mirrors pi's
-      #      install-global-extensions call above), independent of which
-      #      project accepted the offer.
-      #   2. THIS project's plugin.js gains session-start context injection
-      #      + per-turn session capture — NOT written here (the per-client
-      #      adapter loop, Step 8 below, has not run yet at this point in
-      #      the script). MB_OC_PARITY_ACCEPTED=1 is exported so that
-      #      LATER, unconditional `adapters/opencode.sh install` call (Step
-      #      8, still gated on "opencode" being a --clients target) writes
-      #      the extended plugin variant instead of the base one — single
-      #      write, no double-write/revert race with the global agents step.
-      #      A declined/no-flag install never sets this var, so
-      #      adapters/opencode.sh's own default (extended=0) applies and the
-      #      plugin stays the pre-T5-shaped base variant (NFR-001).
-      #      Codex review fix (major): the export MUST happen only AFTER
-      #      install-global-agents succeeds — exporting first and returning 1
-      #      on failure left the var set for the rest of the process, so
-      #      Step 8's unconditional plugin write still upgraded to the
-      #      EXTENDED variant despite the host never being recorded in
-      #      EXTENSIONS_INSTALLED (a dishonest, NFR-001-adjacent state: a
-      #      failed accept leaving capture-enabled code behind). The
-      #      global-agents install itself carries no MB_OC_PARITY_ACCEPTED
-      #      dependency, so evaluating it first and exporting only on success
-      #      is a pure reorder, not a behavior change on the success path.
-      echo -e "  ${GREEN}✓${NC} opencode parity extensions: session-start plugin (this project) + global agents"
+      # adapter-parity T5: one accept installs both global artifacts in
+      # ~/.config/opencode:
+      #   1. the agent roster (~/.config/opencode/agent/*.md);
+      #   2. the lifecycle plugin (~/.config/opencode/plugins/memory-bank.js),
+      #      which is inert outside a bank and defers to a project-local plugin.
+      # MB_OC_GLOBAL_PLUGIN=1 tells Step 8's project adapter to remove stale
+      # project-local copies instead of writing a second lifecycle plugin.
+      # Both exports happen only AFTER install-global-agents succeeds, so a
+      # failed accept never leaves capture-enabled code or a half-recorded
+      # extension behind.
+      echo -e "  ${GREEN}✓${NC} opencode parity extensions: global agents + global lifecycle plugin"
       if ! MB_LANGUAGE="$LANGUAGE" bash "$SOURCE_SKILL_DIR/adapters/opencode.sh" install-global-agents "$PROJECT_ROOT"; then
-        echo -e "  ${RED}✗${NC} opencode parity extensions: global agents install failed" >&2
+        echo -e "  ${RED}✗${NC} opencode parity extensions: global agents/plugin install failed" >&2
         return 1
       fi
       export MB_OC_PARITY_ACCEPTED=1
+      export MB_OC_GLOBAL_PLUGIN=1
       ;;
     *)
       echo "[install.sh] mb_install_host_extensions: unknown host '$host'" >&2
