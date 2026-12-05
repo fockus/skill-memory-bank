@@ -134,7 +134,8 @@ team:
   track's files before and after its run; any change is an issue.
 - **Review rounds.** Every `rounds` round of a tier is mandatory, even after a clean round; with
   `rounds: 2` (complex) both run.
-  - The next round sees the last fix diff, or the same scope when nothing changed.
+  - A round after a fix sees only the fix diff and the previous findings. A mandatory base round without
+    a fix (complex round 2 after a clean round 1) reviews the full scope: an independent second review.
   - `extra_on_blocker` adds rounds on top, and only after a round with a blocker.
   - A due round that did not run (SKIPPED or no result) stops the track as BLOCKED. This covers a base
     round and an extra round a blocker triggered.
@@ -165,5 +166,7 @@ A track that is too big or does not converge is split (AGR-226, `references/adap
   another fix: `decision: ADAPT, reason: not_converging`.
 - A tier's NO_GO carries `adapt.action`.
 
+The stop drops the verdict, and no GO is accepted until `adapt split` or `adapt clear`. `policy` also
+covers `team.adapt` and `team.checks`, so args made under another ADaPT or checks setting are stale.
 `team.adapt.on_trouble` picks `split` (`adapt split <ID>` creates the sub-tracks) or `escalate` (a
 hint: run `tier escalate`). The defaults: split when not converging, escalate on NO_GO.

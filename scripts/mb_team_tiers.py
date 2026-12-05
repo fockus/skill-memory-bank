@@ -91,9 +91,14 @@ def _role(spec, template: str, tree: str, agent: str) -> dict | None:
     }
 
 
-def policy(tiers: dict, name: str) -> str:
-    """Revision of a tier's acceptance policy: a verdict started under another revision is stale."""
+def policy(team: dict, name: str) -> str:
+    """Revision of a tier's acceptance policy over the effective team block: the tier's level and command,
+    escalation, `team.adapt` (when a loop stops) and `team.checks` (what every verifier reruns). A verdict
+    begun under another revision is stale. Computed the same way by workflow-args and by `verdict`."""
+    tiers = _dict(team.get("tiers"))
     blob = {
+        "adapt": team.get("adapt"),
+        "checks": team.get("checks"),
         "tier": name,
         "level": _dict(tiers.get("levels")).get(name),
         "pi_command": tiers.get("pi_command"),

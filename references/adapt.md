@@ -149,7 +149,7 @@ team:
 
 **Triggers**
 - **Executor signal** (any track). The executor puts a `complexity_escalation` block in its report and
-  runs `mb-team.sh adapt record <ID> --reason complexity_escalation --from <report>`. The block is
+  returns ADAPT. The Workflow books `mb-team.sh adapt record <ID> --reason complexity_escalation --from <report>`. The block is
   validated as above. The track goes `blocked`, and the Workflow returns
   `decision: ADAPT, proposed_subitems, next`.
 - **Not converging** (a tiered track). A review round number `review_rounds`, or a later one, still
@@ -166,8 +166,21 @@ team:
   and the parent's task, DoD, role, deps and tier.
 - The parent is cancelled and keeps `split_into`. The sub-tracks run through the same pipeline.
 
-Later review rounds of a track see only the fix diff and the previous findings, never the whole track
-again.
+Review rounds after a fix see only the fix diff and the previous findings. A mandatory base round
+that follows a clean round, with no fix (complex round 2), reviews the full scope again: it is an
+independent second review.
+
+**Acceptance while stopped.** `adapt record` drops the track's judge start and verdict. While the stop
+is active, `verdict` refuses everything but NO_GO, so `team commit` refuses the track. The stop ends
+either with `adapt split`, or with `adapt clear <ID> --note N`, which sends the track back to
+`planned` (e.g. after `tier escalate`).
+
+**Split is atomic.** The parent's cancel, every sub-track and the re-pointed deps land in one
+`team.json` write; an error, even on the last sub-track, writes nothing. A track that depended on the
+parent depends on all its parts afterwards.
+
+**Recording.** The Workflow returns ADAPT only after `adapt record` succeeded. A failed record is a
+technical BLOCKED.
 
 ## Lite slice vs the full spec
 

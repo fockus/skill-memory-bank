@@ -39,7 +39,7 @@ _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
-    "  if (p === 'adapt') return {status: 'DONE', summary: 'booked'};\n"
+    "  if (p === 'adapt') return sc.adaptFail ? {status: 'BLOCKED', summary: 'board refused'} : {status: 'DONE', summary: 'booked'};\n"
     "  if (p === 'exec' && sc.adaptExec) return {status: 'ADAPT', summary: 'too big',\n"
     "    proposed_subitems: [{title: 'core', files: ['f/core.py']}, {title: 'docs', files: ['f/docs.md']}]};\n"
     "  if (p === 'exec') return",
@@ -50,9 +50,16 @@ TEAM = "bash /s/scripts/mb-team.sh --mb /b --topic demo"
 MBPIPE2 = pytest.mark.skip(
     reason="MBPIPE-2: combined pass, external executor/fix and automatic escalation are off"
 )
-TIERS = load_configs(str(ROOT / "references" / "pipeline.default.yaml"))[2]["tiers"]
+TEAM_CFG = load_configs(str(ROOT / "references" / "pipeline.default.yaml"))[2]
+TIERS = TEAM_CFG["tiers"]
 WRAPPER = {"agent": "codex-reviewer", "model": "opus", "effort": "low"}
-CTX = {"tree": "/t", "team_cmd": TEAM, "template": "/s/workflows/r.md", "wrapper": WRAPPER}
+CTX = {
+    "tree": "/t",
+    "team_cmd": TEAM,
+    "template": "/s/workflows/r.md",
+    "wrapper": WRAPPER,
+    "team": TEAM_CFG,
+}
 MAJOR = {
     "verdict": "CHANGES_REQUESTED",
     "file": "/r1",
@@ -368,7 +375,7 @@ def test_judge_begins_with_its_tier_and_policy():
 
 def test_executor_complexity_escalation_stops_the_track_for_a_split():
     out = _run(_tiered("medium"), adaptExec=True)
-    assert _labels(out) == ["exec"]
+    assert _labels(out) == ["exec", "adapt"]  # the Workflow books the stop before it reports ADAPT
     res = out["res"][0]
     assert (res["decision"], res["reason"], res["action"]) == (
         "ADAPT",
@@ -377,11 +384,12 @@ def test_executor_complexity_escalation_stops_the_track_for_a_split():
     )
     assert [s["title"] for s in res["proposed_subitems"]] == ["core", "docs"]
     assert res["next"].endswith("adapt split A")
-    ex = _prompt(out, "exec")
+    assert "complexity_escalation" in _prompt(
+        out, "exec"
+    ) and "the Workflow books the stop" in _prompt(out, "exec")
     assert (
-        "complexity_escalation" in ex
-        and "adapt record A --reason complexity_escalation --action split --from /b/reports/demo/A.md"
-        in ex
+        "adapt record A --reason complexity_escalation --action split --from /b/reports/demo/A.md"
+        in _prompt(out, "adapt")
     )
     # the signal is open to a track without a tier too
     assert _run(_track(), adaptExec=True)["res"][0]["decision"] == "ADAPT"
@@ -450,3 +458,45 @@ def test_later_rounds_see_only_the_fix_diff_and_the_previous_findings():
         "This round reviews ONLY the fix diff /b/reports/demo/A-review/R1-execute-fix1.diff" in r2
     )
     assert "the previous findings are in /r1" in r2 and "Build the track's changes" not in r2
+
+
+def test_adapt_stands_only_when_its_record_landed():
+    res = _run(_tiered("medium"), adaptExec=True, adaptFail=True)["res"][0]
+    assert (
+        res["decision"] == "BLOCKED" and "adapt record failed: board refused" in res["blocking"][0]
+    )
+    out = _run(
+        _tiered("medium"),
+        rv={"1": {**BLOCKER, "file": "/r1"}, "2": {**BLOCKER, "file": "/r2"}},
+        adaptFail=True,
+    )
+    assert out["res"][0]["decision"] == "BLOCKED"
+    clean = {"verdict": "APPROVED", "file": "/r1", "findings": []}
+    out = _run(
+        _tiered("medium"),
+        judges=["NO_GO"],
+        rv={"1": clean},
+        adaptFail=True,
+        adapt={**ADAPT, "on_trouble": {"no_go": "split"}},
+    )
+    assert out["res"][0]["decision"] == "BLOCKED" and "adapt" not in out["res"][0]
+
+
+def test_args_asking_for_mbpipe2_roles_spawn_no_agent():
+    ext = {
+        "provider": "opencode-go",
+        "model": "m",
+        "effort": "max",
+        "command": "pi < {prompt} > {out}",
+    }
+    for track in (
+        _tiered("medium", provider="opencode-go"),
+        _tiered("medium", fix={**ext, "agent": "x"}),
+        _tiered("medium", verifier={**_tiered("medium")["verifier"], "combined": True}),
+        _tiered("medium", escalate={**_tiered("medium")["escalate"], "on_no_go": True}),
+        _tiered("medium", escalate={**_tiered("medium")["escalate"], "blocker_rounds": 2}),
+    ):
+        out = _run(track)
+        assert out["calls"] == [], out["calls"]
+        res = out["res"][0]
+        assert res["decision"] == "BAD_ARGS" and "comes in MBPIPE-2" in res["blocking"][0]

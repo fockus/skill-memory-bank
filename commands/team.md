@@ -344,7 +344,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, `--tier T`, pipeline attributes, `--layer` |
 | `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
 | `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
-| `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` (`references/adapt.md` § MB Team tracks) |
+| `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` · `clear <id> --note N` (`references/adapt.md` § MB Team tracks) |
 | `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |
 | `next` · `status` | `--json` |

@@ -108,13 +108,13 @@ def _judged_paths(csv: str) -> list[str]:
     return sorted(out)
 
 
-def tier_problems(tiers: dict, t: dict, decision: str, begun: tuple[str, str], evidence) -> list[str]:
+def tier_problems(team_cfg: dict, t: dict, decision: str, begun: tuple[str, str], evidence) -> list[str]:
     """A tiered track's verdict binds to its tier and policy revision (workflow-args `policy`): a judge
     begun from stale args, or a verdict of the wrong kind for the tier, is refused."""
     tier = t.get("tier")
     if not tier:
         return []
-    now = (tier, tiers_mod.policy(tiers, tier))
+    now = (tier, tiers_mod.policy(team_cfg, tier))
     if not decision:
         return [] if begun == now else [
             f"{t['id']}: judge begun for tier {begun[0] or '<none>'} (policy {begun[1] or '<none>'}) but the track is "
@@ -125,9 +125,9 @@ def tier_problems(tiers: dict, t: dict, decision: str, begun: tuple[str, str], e
     out = [] if (start.get("tier"), start.get("policy")) == now else [
         f"{t['id']}: the judge began under tier {start.get('tier')} / policy {start.get('policy')}, "
         f"the track is now {now[0]} / {now[1]}: re-run the judge"]
-    if tiers_mod.combined(tiers, tier) and not evidence:
+    if tiers_mod.combined(team_cfg["tiers"], tier) and not evidence:
         out.append(f"{t['id']}: tier {tier} is combined: its verdict needs --evidence and --exit-code")
-    if not tiers_mod.combined(tiers, tier) and evidence:
+    if not tiers_mod.combined(team_cfg["tiers"], tier) and evidence:
         out.append(f"{t['id']}: tier {tier} has a judge: --evidence belongs to a combined tier")
     return out
 
@@ -146,9 +146,12 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: lis
         unknown = [i for i in ids if i not in by_id]
         if unknown or not ids:
             raise TeamError(f"--tracks: unknown {unknown or 'empty'}; tracks {list(by_id)}")
+        stopped = [tid for tid in ids if by_id[tid].get("adapt") and decision != "NO_GO"]
+        if stopped:
+            raise TeamError(f"verdict refused: {stopped} stopped for ADaPT; `adapt split` or `adapt clear` first", 1)
         tiered = [by_id[tid] for tid in ids if by_id[tid].get("tier")]
-        tiers = st.configs(bank)[2]["tiers"] if tiered else {}
-        wrong = [x for t in tiered for x in tier_problems(tiers, t, decision, begun, evidence)]
+        team_cfg = st.configs(bank)[2] if tiered else {}
+        wrong = [x for t in tiered for x in tier_problems(team_cfg, t, decision, begun, evidence)]
         if wrong:
             raise TeamError("verdict refused:\n  " + "\n  ".join(wrong), 1)
         changed = st.changed(team)

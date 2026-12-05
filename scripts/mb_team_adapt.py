@@ -4,6 +4,7 @@
 Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_adapt.py adapt record <ID> --reason complexity_escalation|not_converging|no_go [--action split|escalate] [--from FILE]
   mb_team_adapt.py adapt split <ID> [--from FILE] [--tier T]
+  mb_team_adapt.py adapt clear <ID> --note N                     # resolved without a split (e.g. escalated)
 
 record: the Workflow stops a track for a split — the executor's `complexity_escalation` block
   (its report, `--from`; validated like /mb work: 2–5 sub-items with Files), or a review loop that
@@ -18,6 +19,7 @@ Exit: 0 ok · 1 refused · 2 bad input · 3 invalid complexity_escalation block.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import sys
@@ -56,6 +58,9 @@ def record(
             if not st.can_move(track["status"], "blocked"):
                 raise TeamError(f"track {tid}: {track['status']} cannot stop for a split", 1)
             track["status"] = "blocked"
+        # an ADaPT stop voids any started or recorded acceptance: no verdict or commit until it is resolved
+        track.pop("judge_start", None)
+        track.pop("verdict", None)
         track["adapt"] = {
             "reason": reason,
             "action": action,
@@ -79,59 +84,87 @@ def record(
     return {"id": tid, "decision": "ADAPT", **track["adapt"]}
 
 
-def split(bank: str, topic: str, tid: str, source: str, tier: str) -> list[str]:
-    team = st.load(bank, topic)
-    parent = next((t for t in team["tracks"] if t["id"] == tid), None)
-    if parent is None:
-        raise TeamError(f"unknown track '{tid}'")
-    if parent["status"] in st.TERMINAL:
-        raise TeamError(f"track {tid} is {parent['status']}: nothing to split", 1)
-    block = _block(source) if source else None
-    subs = (block or {}).get("proposed_subitems") or (parent.get("adapt") or {}).get(
-        "proposed_subitems"
-    )
-    if not subs:
-        raise TeamError(
-            f"track {tid}: no proposed sub-items; pass --from <file with a complexity_escalation block>",
-            3,
+def clear(bank: str, topic: str, tid: str, note: str) -> dict:
+    """Resolve a stop without a split (e.g. after `tier escalate`): the track goes back to planned."""
+    if not note.strip():
+        raise TeamError("adapt clear: --note is required (how the stop was resolved)")
+    with st.locked(bank, topic) as team:
+        track = next((t for t in team["tracks"] if t["id"] == tid), None)
+        if track is None or not track.get("adapt"):
+            raise TeamError(f"track {tid}: no active ADaPT stop", 1)
+        track.setdefault("adapt_history", []).append(
+            {**track.pop("adapt"), "cleared": note, "cleared_at": st.now()}
         )
-    ids = [f"{tid}{i}" for i in range(1, len(subs) + 1)]
-    bad = [i for i in ids if not st.ID_RE.fullmatch(i) or any(t["id"] == i for t in team["tracks"])]
-    if bad:
-        raise TeamError(f"track {tid}: sub-track ids {bad} are invalid or taken", 1)
-    # the parent goes terminal first, so its globs never block the sub-tracks' commits
-    with st.locked(bank, topic) as locked:
-        p = next(t for t in locked["tracks"] if t["id"] == tid)
-        if not st.can_move(p["status"], "cancelled"):
-            raise TeamError(f"track {tid}: {p['status']} cannot be split", 1)
-        p["status"] = "cancelled"
-        p["split_into"] = ids
-    for sid, sub in zip(ids, subs, strict=True):
-        argv = [
-            "track",
-            "add",
-            sid,
-            "--task",
-            f"Part of {tid}: {sub['title']}\n\n{parent['task']}",
-            "--title",
-            sub["title"][:80],
-            "--files",
-            ",".join(sub["files"]),
-            "--role",
-            parent["role"],
-            "--mb",
-            bank,
-            "--topic",
-            topic,
-        ] + (["--followup"] if team.get("closed") else [])
-        argv += [x for d in parent["dod"] for x in ("--dod", d)]
-        if parent.get("deps"):
-            argv += ["--deps", ",".join(parent["deps"])]
-        if tier or parent.get("tier"):
-            argv += ["--tier", tier or parent["tier"]]
-        r = st.run([sys.executable, str(st.HERE / "mb_team_tracks.py"), *argv])
-        if r.returncode != 0:
-            raise TeamError(f"sub-track {sid}: {r.stderr.strip()}", 1)
+        track["status"] = "planned"
+    st.board(bank, "STATUS", f"{tid} ADAPT cleared: {note}", track=tid)
+    return {"id": tid, "status": "planned"}
+
+
+# Fields a sub-track never inherits: its own run, acceptance and ADaPT state start fresh.
+_FRESH = {
+    "status": "planned",
+    "run_id": None,
+    "fix_cycle": 0,
+    "collected": False,
+    "dispatched_at": None,
+    "returned_at": None,
+    "summary": None,
+}
+_DROP = ("adapt", "split_into", "verdict", "judge_start", "escalations")
+
+
+def split(bank: str, topic: str, tid: str, source: str, tier: str) -> list[str]:
+    """Parent cancelled + every sub-track + re-pointed deps in ONE team.json write: any error writes nothing."""
+    block = _block(source) if source else None
+    tiers = st.configs(bank)[2]["tiers"]
+    if tier and tier not in (tiers.get("order") or []):
+        raise TeamError(f"--tier '{tier}' is not in team.tiers.order {tiers.get('order')}")
+    with st.locked(bank, topic) as team:
+        parent = next((t for t in team["tracks"] if t["id"] == tid), None)
+        if parent is None:
+            raise TeamError(f"unknown track '{tid}'")
+        if not st.can_move(parent["status"], "cancelled"):
+            raise TeamError(f"track {tid} is {parent['status']}: nothing to split", 1)
+        subs = (block or {}).get("proposed_subitems") or (parent.get("adapt") or {}).get(
+            "proposed_subitems"
+        )
+        if not subs:
+            raise TeamError(
+                f"track {tid}: no proposed sub-items; pass --from <file with a complexity_escalation block>",
+                3,
+            )
+        ids = [f"{tid}{i}" for i in range(1, len(subs) + 1)]
+        bad = [
+            i for i in ids if not st.ID_RE.fullmatch(i) or any(t["id"] == i for t in team["tracks"])
+        ]
+        if bad:
+            raise TeamError(f"track {tid}: sub-track ids {bad} are invalid or taken", 1)
+        base = f"reports/{topic}"
+        children = []
+        for sid, sub in zip(ids, subs, strict=True):
+            child = {k: copy.deepcopy(v) for k, v in parent.items() if k not in _DROP}
+            child.update(
+                _FRESH,
+                id=sid,
+                title=sub["title"][:80],
+                files=list(sub["files"]),
+                task=f"Part of {tid}: {sub['title']}\n\n{parent['task']}",
+                source=f"{base}/tracks/{sid}.prompt.md",
+                prompt=f"{base}/tracks/{sid}.prompt.md",
+                report=f"{base}/{sid}.md",
+                tier=tier or parent.get("tier"),
+            )
+            st.resolve_track(bank, team, child)  # raises before anything is written
+            children.append(child)
+        parent["status"], parent["split_into"] = "cancelled", ids
+        for t in team["tracks"]:  # a track that waited for the parent now waits for all its parts
+            if tid in (t.get("deps") or []) and t["id"] not in ids:
+                t["deps"] = [d for d in t["deps"] if d != tid] + ids
+        team["tracks"] += children
+        team["closed"] = False
+        for sid in ids:
+            st.render_prompt(bank, team, sid)
+        st.refresh_brief(bank, team)
     st.board(bank, "STATUS", f"{tid} split into {', '.join(ids)}", track=tid)
     return ids
 
@@ -139,7 +172,8 @@ def split(bank: str, topic: str, tid: str, source: str, tier: str) -> list[str]:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="mb_team_adapt.py")
     parser.add_argument("cmd", choices=("adapt",))
-    parser.add_argument("action", choices=("record", "split"))
+    parser.add_argument("action", choices=("record", "split", "clear"))
+    parser.add_argument("--note", default="", help="with clear: how the stop was resolved")
     parser.add_argument("id")
     parser.add_argument("--mb", required=True)
     parser.add_argument("--topic", default="")
@@ -157,7 +191,9 @@ def main(argv: list[str]) -> int:
     bank = os.path.abspath(args.mb)
     try:
         topic = st.find_topic(bank, args.topic, closed_too=True)
-        if args.action == "record":
+        if args.action == "clear":
+            print(json.dumps(clear(bank, topic, args.id, args.note), ensure_ascii=False))
+        elif args.action == "record":
             print(
                 json.dumps(
                     record(bank, topic, args.id, args.reason, args.source, args.react),

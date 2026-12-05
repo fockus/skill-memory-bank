@@ -75,7 +75,7 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
     nxt = r["escalate"]["to"]
     return {
         "tier": r["tier"],
-        "policy": tiers_mod.policy(tiers, r["tier"]),  # `verdict --begin` binds the judge to it
+        "policy": tiers_mod.policy(ctx["team"], r["tier"]),  # `verdict --begin` binds the judge to it
         "model": ex["model"],
         "effort": ex["effort"],
         "command": ex["command"],
@@ -161,7 +161,7 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         )
         if t.get("tier"):
             ctx = {"tree": team["tree"], "team_cmd": team_cmd, "template": template,
-                   "wrapper": tracks[-1]["wrapper"]}
+                   "wrapper": tracks[-1]["wrapper"], "team": cfg}
             tracks[-1].update(tier_roles(cfg["tiers"], t, t["tier"], ctx))
     return {
         "topic": topic,

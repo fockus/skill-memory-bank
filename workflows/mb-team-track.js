@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '90dfa8396ca2b3200dddcc8fb219dd98fce0f3c90ef83c0c832559c58ec1051e'
+const SCRIPT_SHA = '635b5023cc5326d0fbc0815d220dcddcc46a3cc74ce5ad4aecd8743f8a3f075f'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -81,7 +81,7 @@ const JUDGE = { type: 'object', properties: { decision: { type: 'string' }, rati
 // ADaPT (AGR-226): the bookkeeping of a track stopped for a split or an escalation hint.
 const ADAPT_REC = (t, reason, action, src) => `${A.team} adapt record ${t.id} --reason ${reason} --action ${action}${src ? ' --from ' + q(src) : ''}`
 const execTask = (t) => `Task and DoD: ${t.prompt} (read it and the brief first).
-- If the track turns out not to fit (it needs a new subsystem or clearly more than one track), stop instead of pushing on: put a \`complexity_escalation\` block in the report (${A.skill}/references/adapt.md: reason, estimate, 2–5 proposed_subitems with title and Files that together cover the track) with STATUS: BLOCKED, run ${ADAPT_REC(t, 'complexity_escalation', 'split', t.report)} instead of the "returned" booking, and return status ADAPT with proposed_subitems.
+- If the track turns out not to fit (it needs a new subsystem or clearly more than one track), stop instead of pushing on: put a \`complexity_escalation\` block in the report (${A.skill}/references/adapt.md: reason, estimate, 2–5 proposed_subitems with title and Files that together cover the track) with STATUS: BLOCKED, skip the "returned" booking (the Workflow books the stop) and return status ADAPT with proposed_subitems.
 - Do the task with TDD: a failing test first for every behaviour, then the code. Keep the diff minimal and inside the track's globs (${(t.files || []).join(', ') || 'see the prompt'}).
 - Run the track's tests, the linter on changed files, and any contract the prompt names. ${HANDIN(t)}
 - Write your report to ${t.report}: Files · Tests (red → green with output) · Remaining · Questions · Follow-ups, last line STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED.
@@ -95,6 +95,8 @@ You are the executor of MB Team track ${t.id}.
 3. Unless you stopped with ADAPT, run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
 Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATUS))
 
+// An ADaPT decision stands only when its record landed in team.json and on the board.
+const adaptBooked = (r) => !!(r && /DONE/.test(r.status))
 const bookAdapt = (t, reason, action, src) => agent(`${RULES}
 
 Book the ADaPT stop of MB Team track ${t.id} (${reason}; reaction ${action}). Run exactly:
@@ -257,9 +259,17 @@ Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_check
 
 const finding = (f) => `${f.severity}${f.where ? ' ' + f.where : ''}: ${f.text}`
 
+// ponytail: until MBPIPE-2 the args themselves may not ask for what the validator refuses — saved or
+// hand-made args with a fresh script_sha are checked here, before the first agent.
+const notYet = (t) => (t.provider || (t.fix && t.fix.provider) ? 'an external executor/fix'
+  : t.verifier && t.verifier.combined ? 'the combined pass'
+  : t.escalate && (t.escalate.on_no_go || t.escalate.blocker_rounds) ? 'automatic escalation' : null)
+
 // The full stage results live in the run's journal.jsonl; the return value stays short for the notification.
 async function runTrack(t) {
   if (!STARTS.includes(t.start)) return { id: t.id, decision: 'BAD_ARGS', blocking: [`start '${t.start}' not in ${STARTS.join('|')}`] }
+  const off = notYet(t)
+  if (off) return { id: t.id, decision: 'BAD_ARGS', blocking: [`${off} comes in MBPIPE-2: relaunch workflow-args from a valid config`] }
   const blocking = t.blocking || []
   const fixDiffs = []
   const reviews = []
@@ -345,6 +355,8 @@ async function runTrack(t) {
   if (t.start === 'execute') {
     const ex = await execute(t)
     if (ex && /ADAPT/.test(ex.status)) {
+      const booked = await bookAdapt(t, 'complexity_escalation', 'split', t.report)
+      if (!adaptBooked(booked)) return { id: t.id, decision: 'BLOCKED', blocking: [`adapt record failed: ${booked ? booked.summary : 'no result'}`] }
       return { id: t.id, decision: 'ADAPT', reason: 'complexity_escalation', action: 'split',
         proposed_subitems: ex.proposed_subitems || [], next: `${A.team} adapt split ${t.id}` }
     }
@@ -386,7 +398,8 @@ async function runTrack(t) {
   const nextFor = (act) => (act === 'split' ? `${A.team} adapt split ${t.id} --from <a complexity_escalation block>` : `${A.team} tier escalate ${t.id} --reason <R>`)
   if (troubled && !fixBlocked) {
     const act = action('not_converging')
-    await bookAdapt(t, troubled.reason, act, troubled.src)
+    const booked = await bookAdapt(t, troubled.reason, act, troubled.src)
+    if (!adaptBooked(booked)) return { id: t.id, decision: 'BLOCKED', blocking: [`adapt record failed: ${booked ? booked.summary : 'no result'}`], reviews }
     log(`${t.id}: ADAPT not_converging -> ${act}`)
     return { id: t.id, decision: 'ADAPT', reason: troubled.reason, action: act, reviewFile: troubled.src, reviews, next: nextFor(act) }
   }
@@ -416,7 +429,10 @@ async function runTrack(t) {
   // AGR-226: a tier's final NO_GO carries the configured reaction; split also books the stop for the planner
   if (t.tier && /NO_GO/.test(j.decision)) {
     const act = action('no_go')
-    if (act === 'split') await bookAdapt(t, 'no_go', act, t.report)
+    if (act === 'split') {
+      const booked = await bookAdapt(t, 'no_go', act, t.report)
+      if (!adaptBooked(booked)) return { ...res, decision: 'BLOCKED', blocking: [`adapt record failed: ${booked ? booked.summary : 'no result'}`, ...(j.blocking || [])] }
+    }
     res.adapt = { reason: 'no_go', action: act, next: nextFor(act) }
   }
   return res
