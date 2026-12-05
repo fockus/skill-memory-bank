@@ -68,7 +68,7 @@ PLANS_DIR="$MB_U/plans"
 
 # Delegate the heavy lifting to python3 — YAML-ish frontmatter + section composition.
 # --check computes the expected block in memory and exits 1 when stale (no write).
-python3 - "$MB_PATH" "$(cd "$(dirname "$0")" && pwd)" "$MODE" <<'PY'
+python3 - "$MB_PATH" "$(cd "$(dirname "$0")" && pwd)" "$MODE" "$MB_U" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -98,8 +98,10 @@ from mb_roadmap_plans import PlanReadError, collect_plans  # noqa: E402
 
 mb = Path(sys.argv[1])
 mode = sys.argv[3] if len(sys.argv) > 3 else "write"
-roadmap_path = mb / "roadmap.md"
-plans_dir = mb / "plans"
+# Personal dir (users/<nick>/ in a multi-user bank); specs stay in the bank root.
+udir = Path(sys.argv[4]) if len(sys.argv) > 4 else mb
+roadmap_path = udir / "roadmap.md"
+plans_dir = udir / "plans"
 
 # An unreadable plan is exit 4, never a silently shortened roadmap (finding 7).
 try:

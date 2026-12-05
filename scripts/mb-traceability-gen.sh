@@ -119,13 +119,11 @@ COVERS_TOKEN_RE = rq.COVERS_TOKEN_RE
 
 
 def plan_paths() -> list[Path]:
+    # A multi-user bank keeps plans in users/<nick>/plans/; traceability covers everyone's.
     out: list[Path] = []
-    for p in sorted(plans_dir.glob("*.md")):
-        out.append(p)
-    done = plans_dir / "done"
-    if done.is_dir():
-        for p in sorted(done.glob("*.md")):
-            out.append(p)
+    for pdir in [plans_dir, *sorted(mb.glob("users/*/plans"))]:
+        out.extend(sorted(pdir.glob("*.md")))
+        out.extend(sorted((pdir / "done").glob("*.md")))
     return out
 
 

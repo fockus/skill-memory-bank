@@ -203,3 +203,17 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
   grep -q 'T1' "$MB/users/alice/orchestrator-console.md"
   [ ! -f "$MB/orchestrator-console.md" ]
 }
+
+@test "users mode: a new plan reaches the user's roadmap and /mb work picks it" {
+  rmdir "$MB"
+  export MB_USER=alice
+  bash "$REPO_ROOT/scripts/mb-init-bank.sh" --users --project-root="$PROJECT" >/dev/null
+  plan="$(bash "$REPO_ROOT/scripts/mb-plan.sh" feature login "$MB" | tail -1)"
+  [[ "$plan" == "$MB/users/alice/plans/"* ]]
+  run bash "$REPO_ROOT/scripts/mb-plan-sync.sh" "$plan" "$MB"
+  [[ "$output" == *"plans=1"* ]]
+  grep -qF 'login' "$MB/roadmap.md"
+  run bash "$REPO_ROOT/scripts/mb-work-resolve.sh" --mb "$MB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/users/alice/plans/"*"_feature_login.md" ]]
+}

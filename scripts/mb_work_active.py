@@ -37,7 +37,9 @@ def _closed(dep: str, bank: Path) -> bool:
     rel += "" if rel.endswith(".md") else ".md"
     if ".." in Path(rel).parts:
         return False
-    if (bank / "plans" / "done" / Path(rel).name).is_file() or fm_value(
+    # rel may be users/<nick>/plans/x.md in a multi-user bank: done/ sits next to it.
+    done = bank / Path(rel).parent / "done" / Path(rel).name
+    if done.is_file() or fm_value(
         _fm(bank / rel), "status"
     ) == "done":
         return True
