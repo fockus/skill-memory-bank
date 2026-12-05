@@ -14,7 +14,7 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 361 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 363 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
@@ -26,7 +26,7 @@ Read this file whole: 361 lines — one Read call, no offset or limit. Sections 
 - L293–L307 · 8. Team review cycles — `review`
 - L308–L323 · 9. Hosts
 - L324–L338 · 10. Safety
-- L339–L361 · Reference
+- L339–L363 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -180,7 +180,7 @@ team workflow-args --tracks A,B > "$BANK/reports/$TOPIC/workflow-args.json"   # 
 
 Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"` (installed also as `name:
 "mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the judge's
-last blocking items). The track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
+last blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles, external Pi executor/fixer, combined pass and escalation from `team.tiers`; otherwise the track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
 commit's rules gate, read-only) → `review_rounds` cross-model rounds (0 for `review: none`; later rounds see only the fix
 diff; a `large` track gets one more on its last fix diff, blocker/major findings → one fix) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
@@ -341,8 +341,10 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | Subcommand | Attributes |
 |---|---|
 | `init <topic>` | `--goal G \| --no-goal`, `--plan`, `--tree`, `--mirror`, `--max-parallel`, `--budget`, `--team-review`, `--title`, `--host`, pipeline attributes |
-| `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, pipeline attributes, `--layer` |
-| `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, or pipeline attributes with `--layer` |
+| `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, `--tier T`, pipeline attributes, `--layer` |
+| `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
+| `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
+| `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` · `clear <id> --note N` (`references/adapt.md` § MB Team tracks) |
 | `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |
 | `next` · `status` | `--json` |

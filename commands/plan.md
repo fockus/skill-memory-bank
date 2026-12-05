@@ -55,6 +55,10 @@ and checks. There is no file, test or time limit per stage and no minimum stage 
 Plan coarse; decompose as needed — ADaPT: an item that turns out too big is split during `/mb work`,
 only that item (`references/adapt.md`).
 
+**MB Team plans:** split into tracks of at most `team.tiers.suggest.split_lines` changed lines (1–1.5k) and mark
+each track `Tier: simple|medium|complex` with one reason; a complex track becomes a complex core plus
+simple/medium satellites. Rules and `tier suggest`: `references/team-tiers.md`.
+
 | Shape of the work | Target structure | Plan file(s) |
 |-------------------|------------------|--------------|
 | One coherent change, one session | **Plain plan** (no Phase/Sprint) | 1 file, usually 1 stage |

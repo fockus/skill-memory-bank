@@ -534,3 +534,71 @@ team:
     effort: ""
     max_rounds: 2
     command: perl -e 'alarm 1800; exec @ARGV' codex exec --sandbox read-only -C {tree} -m {model} -c model_reasoning_effort={effort} - < {prompt} > {out} 2>&1
+  # Project checks (AGR-224, e.g. `[uv run lint-imports, uv run pytest -q tests/arch]`): every
+  # executor and fixer runs them green before handing in, every verifier (any tier or size) reruns them.
+  checks: []
+  # ADaPT in tracks (AGR-226, references/adapt.md § MB Team tracks): a tiered track whose review
+  # round number review_rounds (or later) still finds a blocker stops without another fix
+  # (not_converging); on_trouble picks the reaction: split (`adapt record` + `adapt split`) or
+  # escalate (a hint: the orchestrator runs `tier escalate`).
+  adapt:
+    review_rounds: 2
+    on_trouble:
+      not_converging: split
+      no_go: escalate
+  # Pipeline tiers by track complexity (AGR-223): `track add|set --tier <name>` picks one;
+  # a track without a tier runs its size preset as before. Names and count are data: `order`
+  # is also the escalation ladder (`tier escalate`, run by the orchestrator). Executor, fix and
+  # judge are Claude agents `{model, effort}` (optional `agent`); verifier and review may be an
+  # external Pi run `{provider, model, thinking}` (optional `tools`: Pi tool names, space-separated).
+  # `none` drops verifier or review. Not yet (MBPIPE-2, refused by the validator): an external
+  # executor/fix, `verifier.combined`, automatic escalation.
+  # `review.rounds` always run; `extra_on_blocker` more run only after a round with a blocker.
+  # Models are examples: a project overrides them in its pipeline.yaml. pi_command drops
+  # OPENAI_API_KEY so a subscription login never turns into paid API calls (override to change).
+  # pi_command placeholders: {tree} {provider} {model} {thinking} {tools} (workflow-args),
+  # {prompt} {out} (each run). Docs: references/team-tiers.md.
+  tiers:
+    order: [simple, medium, complex]
+    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
+    levels:
+      # ponytail: until MBPIPE-2 (external DeepSeek executor + combined Sol pass, AGR-223) simple runs
+      # a Claude executor, the Sol verifier and the Opus judge, without review rounds.
+      simple:
+        executor: {model: sonnet, effort: medium}
+        fix: {model: sonnet, effort: medium}
+        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
+        review: none
+        judge: {model: opus, effort: high}
+      medium:
+        executor: {model: sonnet, effort: xhigh}
+        fix: {model: sonnet, effort: xhigh}
+        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
+        review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
+        judge: {model: opus, effort: high}
+      complex:
+        executor: {model: opus, effort: medium}
+        fix: {model: opus, effort: medium}
+        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
+        review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 2, extra_on_blocker: 0}
+        judge: {model: opus, effort: high}
+    # `tier suggest <ID>`: any marker (task, DoD, title, files; case-insensitive substring)
+    # → the last tier; simple needs no marker, at most simple_max_lines and every file under
+    # simple_files or a simple_markers word; above medium_max_lines → the last tier; above
+    # split_lines (or any last-tier track with split_top_tier) → split hint: core + satellites.
+    suggest:
+      simple_max_lines: 300
+      medium_max_lines: 1000
+      split_lines: 1500
+      split_top_tier: true
+      simple_files: ['docs/**', '**/*.md', 'tests/**', 'references/**']
+      simple_markers: [docs, documentation, документац, wiring by recipe, по рецепту, tests only, только тесты]
+      complex_markers:
+        data: [migration, миграц, backup, бэкап, резервн, restore, schema change, data loss]
+        security: [security, безопасн, auth, доступ, permission, secret, секрет, token, токен]
+        concurrency: [concurren, конкурен, daemon, демон, supervisor, супервизор, recovery, восстановлен, locking, race condition]
+        paid: [paid, платн, billing, model call, вызов модел]
+    # Automatic climb (MBPIPE-2): off. The orchestrator escalates with `tier escalate <ID>`.
+    escalate:
+      on_no_go: false
+      blocker_rounds: 0

@@ -7,6 +7,7 @@
 - [`complexity_escalation` block](#complexity_escalation-block)
 - [Fork — auto vs HITL](#fork--auto-vs-hitl)
 - [/mb work handling (implemented in Stage 2)](#mb-work-handling-implemented-in-stage-2)
+- [MB Team tracks](#mb-team-tracks)
 - [Lite slice vs the full spec](#lite-slice-vs-the-full-spec)
 
 ADaPT (As-Needed Decomposition and Planning, Prasad et al., 2023, arXiv 2311.05772): plan coarse,
@@ -133,6 +134,53 @@ that item and report it.
 
 **Summary.** The end-of-run summary has one line per escalation: item, trigger (signal / verify guard /
 token guard), and outcome (split into ids / continue / simplify / skip / refused at depth).
+
+## MB Team tracks
+
+Tracks of `/mb team` (AGR-226, `workflows/mb-team-track.js`) use the same block. The reaction is
+configured in `team.adapt` of `pipeline.yaml`:
+
+```yaml
+team:
+  adapt:
+    review_rounds: 2                # the round from which a blocker means "not converging"
+    on_trouble: {not_converging: split, no_go: escalate}   # split | escalate
+```
+
+**Triggers**
+- **Executor signal** (any track). The executor puts a `complexity_escalation` block in its report and
+  returns ADAPT. The Workflow books `mb-team.sh adapt record <ID> --reason complexity_escalation --from <report>`. The block is
+  validated as above. The track goes `blocked`, and the Workflow returns
+  `decision: ADAPT, proposed_subitems, next`.
+- **Not converging** (a tiered track). A review round number `review_rounds`, or a later one, still
+  finds a blocker. No further fix runs, and the reaction comes from `on_trouble.not_converging`.
+  Both reactions are booked by `adapt record --reason not_converging --action split|escalate`:
+  - `split`: `decision: ADAPT` with the review file;
+  - `escalate`: a hint to the orchestrator to run `tier escalate`.
+- **NO_GO** (a tiered track). The final result carries `adapt: {reason: no_go, action, next}`. With
+  `split`, the stop is booked too.
+
+**Split.** The orchestrator or the planner runs `mb-team.sh adapt split <ID> [--from <file with a block>] [--tier T]`.
+- The block comes from `--from`, or else the recorded one. A not-converging stop needs the planner's block.
+- Follow-up tracks `<ID>1`…`<ID>N` are created, one per sub-item: its title, its `Files` as globs,
+  and the parent's task, DoD, role, deps and tier.
+- The parent is cancelled and keeps `split_into`. The sub-tracks run through the same pipeline.
+
+Review rounds after a fix see only the fix diff and the previous findings. A mandatory base round
+that follows a clean round, with no fix (complex round 2), reviews the full scope again: it is an
+independent second review.
+
+**Acceptance while stopped.** `adapt record` drops the track's judge start and verdict. While the stop
+is active, `verdict` refuses everything but NO_GO, so `team commit` refuses the track. The stop ends
+either with `adapt split`, or with `adapt clear <ID> --note N`, which sends the track back to
+`planned` (e.g. after `tier escalate`).
+
+**Split is atomic.** The parent's cancel, every sub-track and the re-pointed deps land in one
+`team.json` write; an error, even on the last sub-track, writes nothing. A track that depended on the
+parent depends on all its parts afterwards.
+
+**Recording.** The Workflow returns ADAPT only after `adapt record` succeeded. A failed record is a
+technical BLOCKED.
 
 ## Lite slice vs the full spec
 

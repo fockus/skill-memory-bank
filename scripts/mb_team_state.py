@@ -100,14 +100,28 @@ def team_file(bank: str, topic: str) -> Path:
     return Path(bank) / "reports" / topic / "team.json"
 
 
+def _own_reports(bank: str) -> str:
+    """<bank>/reports as a real directory of this bank (canonical bank path): a link to another bank's
+    reports would let every write command touch that bank's teams."""
+    reports = os.path.join(os.path.realpath(bank), "reports")
+    if os.path.lexists(reports) and os.path.realpath(reports) != reports:
+        raise TeamError(f"{bank}/reports is a link out of the bank; refusing to touch its teams")
+    return reports
+
+
 def find_topic(bank: str, topic: str = "", closed_too: bool = False) -> str:
     """The named team, else the only open one; `closed_too` falls back to the newest closed team."""
+    reports = _own_reports(bank)
     if topic:
+        # a name, never a path: a topic outside this bank's reports/ would let a write command touch another bank
+        if not TOPIC_RE.fullmatch(topic) or os.path.dirname(os.path.realpath(os.path.join(reports, topic))) != reports:
+            raise TeamError(f"topic '{topic}' must be a team name ({TOPIC_RE.pattern}) inside {bank}/reports")
         if not team_file(bank, topic).is_file():
             raise TeamError(f"no team '{topic}' in {bank}/reports")
         return topic
     teams = [json.loads(p.read_text(encoding="utf-8")) | {"_topic": p.parent.name}
-             for p in sorted((Path(bank) / "reports").glob("*/team.json"))]
+             for p in sorted(Path(reports).glob("*/team.json"))
+             if os.path.dirname(os.path.realpath(p.parent)) == reports]  # same rule as a named topic
     open_teams = [t["_topic"] for t in teams if not t.get("closed")]
     if closed_too and not open_teams and teams:
         return max(teams, key=lambda t: t.get("created") or "")["_topic"]

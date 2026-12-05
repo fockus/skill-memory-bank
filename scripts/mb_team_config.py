@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import mb_pipeline_validate_team as schema  # noqa: E402
+import mb_team_tiers as tiers_mod  # noqa: E402
 from mb_pipeline_minimal_yaml import minimal_pipeline_load  # noqa: E402
 
 DEFAULT_PIPELINE = HERE.parent / "references" / "pipeline.default.yaml"
@@ -116,6 +117,10 @@ def effective_team(project: dict, bundled: dict) -> dict:
         "resources": {**BUILTIN_RESOURCES, **_block(b, "resources"), **_block(p, "resources")},
         "checkpoint": {**_block(b, "checkpoint"), **_block(p, "checkpoint")},
         "external_review": {**_block(b, "external_review"), **_block(p, "external_review")},
+        "checks": list(p.get("checks") or b.get("checks") or []),
+        "adapt": {**_block(b, "adapt"), **_block(p, "adapt"),
+                  "on_trouble": {**_block(_block(b, "adapt"), "on_trouble"), **_block(_block(p, "adapt"), "on_trouble")}},
+        "tiers": tiers_mod.merge(_block(b, "tiers"), _block(p, "tiers")),
     }
 
 
@@ -143,7 +148,12 @@ def load_configs(pipeline: str = "", bank: str = "") -> tuple[dict, dict, dict]:
     schema.validate(project.get("team"), errors.append, text)  # normalizes in place
     if errors:
         raise ConfigError(errors)
-    return project, bundled, effective_team(project, bundled)
+    team = effective_team(project, bundled)
+    tiers = team["tiers"]
+    missing = [n for n in tiers.get("order") or [] if not isinstance(tiers["levels"].get(n), dict)]
+    if missing:  # checked after the merge: a project order may name bundled levels
+        raise ConfigError([f"team.tiers.order: {missing} have no team.tiers.levels entry"])
+    return project, bundled, team
 
 
 def resource_json(team: dict, name: str, bank: str) -> dict:

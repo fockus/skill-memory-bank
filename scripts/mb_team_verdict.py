@@ -13,6 +13,10 @@ keeps the digest; any other change to the set or to a file invalidates it. `team
 with no verdict, a NO_GO verdict or a digest that no longer matches. Only this command writes it.
 --begin (the judge's first step) drops the verdict and records the digest the judge reviews; a GO is
 recorded only when the diff still has that digest, so a file saved during the judge is never approved.
+--evidence OUT --exit-code N (a combined external pass): GO/GO_WITH_BACKLOG is refused unless N is 0,
+OUT ends with that VERDICT line and its ISSUES block is empty or "none".
+A tiered track: `--begin --tier T --policy P` must match its current tier and policy revision (stale
+workflow args are refused); judge_start keeps them and an allowing decision needs the same pair still.
 Exit: 0 ok · 1 GO refused · 2 bad input.
 """
 
@@ -28,10 +32,33 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mb_team_state as st  # noqa: E402
+import mb_team_tiers as tiers_mod  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 ALLOW = ("GO", "GO_WITH_BACKLOG")
 DECISIONS = (*ALLOW, "NO_GO")
+HEADERS = ("ISSUES:", "BACKLOG:", "COMMIT_PATHS:", "VERDICT:")
+
+
+def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
+    """Why an external pass's output cannot back an allowing decision; "" when it can.
+
+    The output must come from a run that exited 0, end with `VERDICT: <decision>` and list no ISSUES
+    (or "none"): a GO next to a known defect is never recorded."""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    if exit_code != 0:
+        return f"the external pass exited {exit_code}"
+    if not lines or lines[-1] != f"VERDICT: {decision}":
+        return f"the output does not end with 'VERDICT: {decision}'"
+    if "ISSUES:" not in lines:
+        return "the output has no ISSUES block"
+    issues = []
+    for line in lines[lines.index("ISSUES:") + 1:]:
+        if line.startswith(HEADERS):
+            break
+        if line.lower() != "none":
+            issues.append(line)
+    return f"ISSUES lists {len(issues)} item(s)" if issues else ""
 BANK_PREFIX = ".memory-bank/"
 
 
@@ -81,13 +108,52 @@ def _judged_paths(csv: str) -> list[str]:
     return sorted(out)
 
 
-def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = ()) -> int:
-    """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing."""
+def tier_problems(team_cfg: dict, t: dict, decision: str, begun: tuple[str, str], evidence) -> list[str]:
+    """A tiered track's verdict binds to its tier and policy revision (workflow-args `policy`): a judge
+    begun from stale args, or a verdict of the wrong kind for the tier, is refused."""
+    tier = t.get("tier")
+    if not tier:
+        return []
+    now = (tier, tiers_mod.policy(team_cfg, tier))
+    if not decision:
+        return [] if begun == now else [
+            f"{t['id']}: judge begun for tier {begun[0] or '<none>'} (policy {begun[1] or '<none>'}) but the track is "
+            f"tier {now[0]} (policy {now[1]}): relaunch workflow-args"]
+    if decision not in ALLOW:
+        return []
+    start = t.get("judge_start") or {}
+    out = [] if (start.get("tier"), start.get("policy")) == now else [
+        f"{t['id']}: the judge began under tier {start.get('tier')} / policy {start.get('policy')}, "
+        f"the track is now {now[0]} / {now[1]}: re-run the judge"]
+    if tiers_mod.combined(team_cfg["tiers"], tier) and not evidence:
+        out.append(f"{t['id']}: tier {tier} is combined: its verdict needs --evidence and --exit-code")
+    if not tiers_mod.combined(team_cfg["tiers"], tier) and evidence:
+        out.append(f"{t['id']}: tier {tier} has a judge: --evidence belongs to a combined tier")
+    return out
+
+
+def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = (),
+                evidence: tuple[str, int] | None = None, begun: tuple[str, str] = ("", "")) -> int:
+    """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing.
+    evidence: (output file, exit code) of an external combined pass; an allowing decision must agree with it."""
+    if evidence and decision in ALLOW:
+        path = Path(evidence[0])
+        why = evidence_refusal(decision, path.read_text(encoding="utf-8") if path.is_file() else "", evidence[1])
+        if why:
+            raise TeamError(f"verdict refused: {why}; record NO_GO", 1)
     with st.locked(bank, topic) as team:
         by_id = {t["id"]: t for t in team["tracks"]}
         unknown = [i for i in ids if i not in by_id]
         if unknown or not ids:
             raise TeamError(f"--tracks: unknown {unknown or 'empty'}; tracks {list(by_id)}")
+        stopped = [tid for tid in ids if by_id[tid].get("adapt") and decision != "NO_GO"]
+        if stopped:
+            raise TeamError(f"verdict refused: {stopped} stopped for ADaPT; `adapt split` or `adapt clear` first", 1)
+        tiered = [by_id[tid] for tid in ids if by_id[tid].get("tier")]
+        team_cfg = st.configs(bank)[2] if tiered else {}
+        wrong = [x for t in tiered for x in tier_problems(team_cfg, t, decision, begun, evidence)]
+        if wrong:
+            raise TeamError("verdict refused:\n  " + "\n  ".join(wrong), 1)
         changed = st.changed(team)
         now = {tid: digest(team, by_id[tid], changed) for tid in ids}  # what the judge started on: no --paths
         final = {tid: digest(team, by_id[tid], changed, paths) for tid in ids}
@@ -106,6 +172,8 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: lis
             t.pop("verdict", None)
             if not decision:
                 t["judge_start"] = {"digest": now[tid], "at": st.now()}
+                if t.get("tier"):
+                    t["judge_start"].update(tier=t["tier"], policy=begun[1])
                 print(f"judge start {tid}: {now[tid][:12]}")
                 continue
             t.pop("judge_start", None)
@@ -124,6 +192,10 @@ def main(argv: list[str]) -> int:
     step.add_argument("--begin", action="store_true")
     step.add_argument("--decision", choices=DECISIONS)
     parser.add_argument("--paths", default="", help="the judge's commit path list, csv (with --decision)")
+    parser.add_argument("--evidence", default="", help="output file of an external combined pass (with --decision)")
+    parser.add_argument("--exit-code", type=int, default=None, help="its exit code (with --evidence)")
+    parser.add_argument("--tier", default="", help="the tier the judge runs under (with --begin; workflow-args)")
+    parser.add_argument("--policy", default="", help="that tier's policy revision (with --begin; workflow-args)")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
@@ -133,6 +205,8 @@ def main(argv: list[str]) -> int:
         return cmd_verdict(
             bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.decision or "",
             _judged_paths(args.paths),
+            (args.evidence, args.exit_code if args.exit_code is not None else -1) if args.evidence else None,
+            (args.tier, args.policy),
         )
     except TeamError as exc:
         print(f"[team] {exc}", file=sys.stderr)

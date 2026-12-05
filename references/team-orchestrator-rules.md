@@ -11,6 +11,7 @@ session never sees them. Off: `MB_TEAM_GUARD=off` or `team_guard=off` in `<bank>
    - standard: + 1 Astra round → fix;
    - large: + Astra on the fix diff.
    Models and efforts per role come from `pipeline.yaml`; `team_attrs` never override presets.
+   A track with `--tier` follows `team.tiers` instead (`references/team-tiers.md`; `tier suggest` proposes, you decide).
 3. **Commit.** Only through `team commit`, after judge GO or GO_WITH_BACKLOG and with the commit
    rules gate green. Never push.
 4. **Autonomy.** Work on your own inside the agreed scope and log every own decision to

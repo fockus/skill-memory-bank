@@ -21,6 +21,10 @@ SKILL_DIR="${MB_SKILLS_ROOT:-${SKILL_DIR:-$HOME/.claude/skills/memory-bank}}"
 
 `/mb work <target>` resolves a named workflow from `pipeline.yaml`, defaulting to `medium` (`implement → verify → done`, verifier once at plan end — **review is off by default**). Complexity presets: `simple` < `medium` < `complex` < `governed` (old names `execution` / `governed-execution` stay as aliases). Opt into review/judge per run (`--review`/`--judge`) or persist with `review.enabled: true` / `<stage>.enabled: true`; projects can also select `full` (the whole chain), `full-cycle`, planning-only, review-only, or custom loops with different `max_cycles`. Different teams need different defaults — review severity tolerance, max review cycles, role-to-agent mapping, protected-paths policy. Hard-coding these would lock the engine. `pipeline.yaml` makes them per-project and version-controlled.
 
+MB Team tracks also read `team.tiers` (pipeline per complexity: roles, models, review rounds, combined
+pass, escalation, `tier suggest` rules) and `team.checks` (project architecture checks for every executor
+and verifier) — how to configure them: `references/team-tiers.md`.
+
 ## Resolution
 
 Effective config = first match wins:

@@ -34,7 +34,7 @@ Work in a Memory Bank project follows this order. Depth scales with task complex
 
 **Grooming (any stage).** `/mb groom <topic>` (also `grooming`) runs a critical grooming session outside the fixed order — for a raw idea, a task that already has a spec, or a decision worth revisiting. Unlike `/mb discuss`, the goal is not a spec: the agent challenges necessity and approach, proposes its own solutions, covers white spots; the summary lands in `context/<topic>-groom.md`, confirmed decisions go to `agreements.md` / backlog (ADR/Ideas), and the session ends with proposed next steps (e.g. `/mb sdd`).
 
-**Pipeline.** The whole chain can be encoded in `<bank>/pipeline.yaml` as a named workflow (steps, per-role `model`/`thinking`, severity gates, protected paths, budget). When present, `/mb work` resolves it automatically (`mb-workflow.sh`) and follows the configured steps — e.g. governed `implement → verify → review → judge → fix → done` — without per-run flags. Manage with `/mb pipeline` / `/mb config`; validate with `/mb config validate`. Defaults never change without opt-in: no pipeline and no flags = simple implement → verify.
+**Pipeline.** The whole chain can be encoded in `<bank>/pipeline.yaml` as a named workflow (steps, per-role `model`/`thinking`, severity gates, protected paths, budget). When present, `/mb work` resolves it automatically (`mb-workflow.sh`) and follows the configured steps — e.g. governed `implement → verify → review → judge → fix → done` — without per-run flags. Manage with `/mb pipeline` / `/mb config`; validate with `/mb config validate`. Defaults never change without opt-in: no pipeline and no flags = simple implement → verify. `/mb team` tracks take a complexity tier (`--tier`, `team.tiers`: roles, models, rounds, escalation, `tier suggest`) — `references/team-tiers.md`.
 
 **Command index — all `/mb` subcommands** (know these exist; suggest them to the user when relevant; details per subcommand → `commands/mb.md` or `/mb help <sub>`):
 
@@ -242,6 +242,7 @@ sees every active agreement without being reminded.
 - Orchestrator console (running tracks, open questions, post-compaction checks): `references/orchestrator-console.md`
 - Effort tiers (sizing a task to trivial … extra and matching plan/tests/docs/checks): `references/effort-tiers.md`
 - MB Team orchestrator rules (injected once into a team-mode session by the guard hook): `references/team-orchestrator-rules.md`
+- MB Team pipeline tiers by complexity (roles, `tier suggest`, escalation): [`references/team-tiers.md`](references/team-tiers.md)
 - ADaPT-lite — decompose only a stuck item, `complexity_escalation`: [`references/adapt.md`](references/adapt.md)
 - `/mb work` reference material (workflow modes, JSON schema, examples, scripts, parallel runs): `references/work-reference.md`
 - `/mb work` loop reference (target-resolution forms, worktree rule, flag table, hard-stop epilogue): `references/work-loop-reference.md`
