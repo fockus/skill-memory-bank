@@ -252,6 +252,10 @@ mb_is_allowed_plan_path() {
   path=$(mb_resolve_real_path "$path")
   plans_dir="$bank/plans"
   specs_dir="$bank/specs"
+  # Multi-user bank: users/<nick>/plans/*.md is a plans dir too.
+  case "$(dirname "$path")" in
+    "$bank"/users/*/plans) [ "$(dirname "$(dirname "$(dirname "$path")")")" = "$bank/users" ] && plans_dir="$(dirname "$path")" ;;
+  esac
   if [ "${path#"$plans_dir"/}" != "$path" ] && [ "$(dirname "$path")" = "$plans_dir" ]; then
     case "$path" in
       *.md) return 0 ;;
@@ -322,8 +326,8 @@ mb_resolve_path() {
   local _d="$PWD" _f
   while [ "$_d" != "/" ] && [ -n "$_d" ]; do
     if [ "${_d##*/}" = ".memory-bank" ]; then
-      for _f in status.md progress.md checklist.md roadmap.md COORDINATION.md; do
-        if [ -f "$_d/$_f" ]; then
+      for _f in status.md progress.md checklist.md roadmap.md COORDINATION.md users; do
+        if [ -e "$_d/$_f" ]; then
           printf '%s\n' "$_d"
           return 0
         fi
@@ -1243,3 +1247,7 @@ mb_next_backlog_id() {
   fi
   printf 'I-%03d\n' $((max + 1))
 }
+
+# Multi-user bank helpers: mb_user_nick, mb_user_dir, mb_users_rebuild.
+# shellcheck source=_lib_users.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh"

@@ -3,7 +3,10 @@
 #
 # Usage:
 #   mb-init-bank.sh [--lang=XX] [--storage=local|global] [--agent=NAME]
-#                   [--project-root=PATH] [--mb-root=PATH] [--force]
+#                   [--project-root=PATH] [--mb-root=PATH] [--force] [--users]
+#
+# --users: multi-user bank — personal files go to users/<nick>/ (mb-users.sh);
+# a bank that already has users/ is scaffolded the same way without the flag.
 #
 # Storage modes:
 #   local  (default) — bank lives at <project_root>/.memory-bank/. Backward
@@ -82,6 +85,7 @@ STORAGE_MODE=""
 AGENT_FLAG=""
 PROJECT_ROOT_FLAG=""
 FORCE=0
+USERS_MODE=0
 
 while [ $# -gt 0 ]; do
   arg="$1"
@@ -109,6 +113,7 @@ while [ $# -gt 0 ]; do
     --agent=*)        AGENT_FLAG="${arg#--agent=}" ;;
     --project-root=*) PROJECT_ROOT_FLAG="${arg#--project-root=}" ;;
     --force)          FORCE=1 ;;
+    --users)          USERS_MODE=1 ;;
     -h|--help)
       cat <<'USAGE'
 mb-init-bank — scaffold .memory-bank/ from a locale template bundle.
@@ -130,6 +135,7 @@ Options:
   --project-root=PATH Project root (default: $PWD). Used to derive project id
                       and the registry key for global mode.
   --mb-root=PATH      Backward-compat alias for --project-root in local mode.
+  --users             Multi-user bank: personal files in users/<nick>/.
   --force             Allow global init when a local .memory-bank/ already
                       exists (no data is copied — use a separate migration).
 
@@ -223,16 +229,25 @@ fi
 
 # ── Scaffold filesystem ──────────────────────────────────────────────────────
 mkdir -p "$BANK"
+[ "$USERS_MODE" = 1 ] && mkdir -p "$BANK/users"
+PERSONAL_DIR="$(mb_user_dir "$BANK")" || exit 2
+# Personal entries go to users/<nick>/ in a multi-user bank, the rest to the root.
+_dest() {
+  case "$1" in
+    status.md | roadmap.md | checklist.md | progress.md | plans | plans/done | notes) printf '%s\n' "$PERSONAL_DIR" ;;
+    *) printf '%s\n' "$BANK" ;;
+  esac
+}
 for d in "${CORE_DIRS[@]}"; do
-  mkdir -p "$BANK/$d"
+  mkdir -p "$(_dest "$d")/$d"
 done
 
 for f in "${CORE_FILES[@]}"; do
-  if [ -f "$BANK/$f" ]; then
+  if [ -f "$(_dest "$f")/$f" ]; then
     # never clobber user content
     continue
   fi
-  cp "$SRC/$f" "$BANK/$f"
+  cp "$SRC/$f" "$(_dest "$f")/$f"
 done
 
 # ADR registry (AGR-062): the header is a canonical English anchor in every
@@ -399,6 +414,10 @@ except Exception:
         os.unlink(tmp)
     raise
 PY
+fi
+
+if mb_users_enabled "$BANK"; then
+  bash "$SCRIPT_DIR/mb-users.sh" enable "$BANK" >/dev/null
 fi
 
 if [ "$STORAGE_MODE" = "global" ]; then
