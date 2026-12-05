@@ -10,7 +10,7 @@ class MemoryBank < Formula
   #   e.g. via `brew bump-formula-pr fockus/tap/memory-bank --url "<pypi-sdist-url>"`
   #   (it re-downloads the sdist and rewrites both fields); see docs/release-process.md.
   url "https://files.pythonhosted.org/packages/source/m/memory-bank-skill/memory_bank_skill-5.7.1.tar.gz"
-  sha256 "043a5627619d6ebdccc516536a0f80efb866462fc5765167e600efd2c14551d3"
+  sha256 "80d35b2f43b523972be9f9b366f1ac62c64d68d034956631472feddab5c91ebd"
   license "MIT"
   head "https://github.com/fockus/skill-memory-bank.git", branch: "main"
 
