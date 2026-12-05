@@ -78,6 +78,7 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
         "model": ex["model"],
         "effort": ex["effort"],
         "command": ex["command"],
+        "provider": ex["provider"],  # the backend: external Pi when set, else a Claude agent
         "verifier": verifier,
         "fix": r["fix"],
         "judge": r["judge"],
@@ -87,7 +88,7 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
         "review": {**review, "template": ctx["template"]} if review else None,
         "escalate": {
             **r["escalate"],
-            "command": f"{ctx['team_cmd']} tier escalate {t['id']} --reason",
+            "command": f"{ctx['team_cmd']} tier escalate {shlex.quote(t['id'])}",
             "next": tier_roles(tiers, t, nxt, ctx) if nxt else None,
         },
     }
@@ -96,6 +97,9 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
 def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     team = st.load(bank, topic)
     by_id = {t["id"]: t for t in team["tracks"]}
+    bad = [i for i in ids if not st.ID_RE.fullmatch(i)]
+    if bad:
+        raise TeamError(f"--tracks: invalid track ids {bad}; ids match {st.ID_RE.pattern}")
     unknown = [i for i in ids if i not in by_id]
     if unknown or not ids:
         raise TeamError(f"--tracks: unknown {unknown or 'empty'}; tracks {list(by_id)}")
@@ -104,9 +108,8 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     cost = models_mod.resolve_cost(project, bundled, host)
     judge_model = _model(models_mod.resolve_model("judge", project, bundled, host, cost)[0])
     rv = external_review(project, bundled, cfg)
-    command = rv["command"]
-    for key, value in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"])):
-        command = command.replace("{" + key + "}", shlex.quote(value))
+    values = {"tree": team["tree"], "model": rv["model"], "effort": rv["effort"]}
+    command = tiers_mod.fill(rv["command"], {k: shlex.quote(v) for k, v in values.items()})
     rv = {**rv, "command": command}
     q = shlex.quote
     team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
@@ -114,6 +117,11 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     tracks = []
     for tid in ids:
         t, pipe = by_id[tid], by_id[tid]["pipeline"] or {}
+        root = os.path.realpath(bank)
+        for key in ("prompt", "report"):
+            path = os.path.realpath(os.path.join(bank, t[key]))
+            if os.path.commonpath([root, path]) != root:
+                raise TeamError(f"track {tid}: {key} {t[key]} leaves the bank")
         models = pipe.get("models") or {}
         # Tracks resolved before per-role efforts existed carry none: the defaults apply.
         efforts = {**EFFORT_DEFAULTS, **(pipe.get("efforts") or {})}

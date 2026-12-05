@@ -573,11 +573,12 @@ team:
     # `tier suggest <ID>`: any marker (task, DoD, title, files; case-insensitive substring)
     # → the last tier; simple needs no marker, at most simple_max_lines and every file under
     # simple_files or a simple_markers word; above medium_max_lines → the last tier; above
-    # split_lines → split into a core (last tier) and satellites (lower tiers).
+    # split_lines (or any last-tier track with split_top_tier) → split hint: core + satellites.
     suggest:
       simple_max_lines: 300
       medium_max_lines: 1000
       split_lines: 1500
+      split_top_tier: true
       simple_files: ['docs/**', '**/*.md', 'tests/**', 'references/**']
       simple_markers: [docs, documentation, документац, wiring by recipe, по рецепту, tests only, только тесты]
       complex_markers:
@@ -585,8 +586,8 @@ team:
         security: [security, безопасн, auth, доступ, permission, secret, секрет, token, токен]
         concurrency: [concurren, конкурен, daemon, демон, supervisor, супервизор, recovery, восстановлен, locking, race condition]
         paid: [paid, платн, billing, model call, вызов модел]
-    # NO_GO of the judge (or the combined pass), or blocker_rounds review rounds in a row with
-    # a blocker, stop the track and propose the next tier for the fix (`tier escalate <ID>`).
+    # Automatic climb one tier up for the next fix: a judge NO_GO (on_no_go), or blocker_rounds
+    # review rounds / combined NO_GO passes in a row; booked by `tier escalate <ID> --from <tier>`.
     escalate:
       on_no_go: true
       blocker_rounds: 2

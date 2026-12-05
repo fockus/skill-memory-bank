@@ -41,10 +41,11 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 2. More than `medium_max_lines` lines sends it to the last tier.
 3. At most `simple_max_lines`, no marker, and either every file is under `simple_files` or the text
    has a `simple_markers` word (docs, tests only, wiring by recipe): the **first** tier.
-4. Anything else goes to the **middle** tier. Without `--lines` the size is unknown and size rules
-   1–3 cannot fire.
+4. Anything else goes to the **middle** tier. Without `--lines` only the size rules (2 and 3) are
+   off; a marker still sends the track to the last tier.
 
-Above `split_lines`, or for any last-tier track, the output also has a `split` hint (core + satellites).
+Above `split_lines`, or for any last-tier track while `split_top_tier: true`, the output also has a
+`split` hint: a core in the last tier plus satellites in the lower ones.
 
 ## Configure
 
@@ -87,6 +88,10 @@ team:
   external Pi run `{provider, model, thinking, tools}`.
 - `none` drops the verifier, the review or the judge. Executor and fix are required.
 - A tier without a judge needs a combined verifier.
+- The judge is always a Claude agent: a judge with `provider` is refused. The wrapper of external
+  stages is Claude too (see below).
+- Types are strict: `on_no_go: 'false'` or `combined: 'yes'` is an error, not a silent policy flip.
+  `order` holds unique names. `pi_command` must contain `{prompt}` and `{out}`.
 
 **Pi tools.** The reviewer only reads (`read grep find ls`). The verifier also gets `bash` for tests.
 An external executor or fixer also gets `edit write`.
@@ -108,26 +113,36 @@ An external executor or fixer also gets `edit write`.
   2. It reads the STATUS line of the report.
   3. It books every stage through `mb-team.sh` and builds the fix diff itself.
 
+  A run counts only when the command exits 0 and the report changed in this run: the executor's report
+  ends with a STATUS line, the fixer's report has a new Fix section. Otherwise the track is booked
+  `blocked`. External read-only passes hash the content of the track's files (not the whole tree)
+  before and after the run. Any change is an issue.
+
   The wrapper takes the tier judge's model. Without a judge it takes a Claude verifier's model, else
   the team default (effort low).
 - **Combined** (`verifier.combined: true`):
   - One external pass checks the DoD, reviews the diff and ends with `VERDICT: GO|GO_WITH_BACKLOG|NO_GO`.
   - The wrapper reruns `team.checks` and `commit-check`, then records `team verdict`.
-  - On `NO_GO`, one fix runs, then a re-pass over the fix diff only.
-- **Review rounds.** `rounds` always run. `extra_on_blocker` more rounds run only after a round with
-  a blocker (AGR-222 (7)).
+  - A NO_GO, or a GO next to any ISSUES line (recorded as NO_GO), counts as a blocker round. The
+    first one gets a fix in the same tier and a re-pass over the fix diff only. If that re-pass is
+    GO, the track is done without escalation. A second NO_GO in a row (`blocker_rounds: 2`) climbs.
+- **Review rounds.** Every `rounds` round of a tier is mandatory, even after a clean round. With
+  `rounds: 2` (complex) both run (AGR-222 (7)). The next round sees the last fix diff, or the same
+  scope when nothing changed. `extra_on_blocker` adds rounds on top of that, only after a round with
+  a blocker. A track without a tier keeps the early stop of its size preset.
 
 ## Escalation (ADAPT)
 
 `team.tiers.escalate`:
-- `on_no_go`: a NO_GO from the judge or the combined pass.
-- `blocker_rounds`: that many review rounds in a row with a blocker.
+- `on_no_go`: a judge NO_GO climbs at once.
+- `blocker_rounds`: that many review rounds in a row with a blocker, or combined NO_GO passes in a row.
 
 Either one moves the track **automatically** one step up `order`:
 
 1. The next fix runs with the higher tier's fixer. Its first command is
-   `mb-team.sh tier escalate <ID> --reason R`, which updates the tier in `team.json` and posts an
-   entry on the board.
+   `mb-team.sh tier escalate <ID> --from <tier> --reason NO_GO|blocker_rounds`. It updates the tier in
+   `team.json` and posts an entry on the board. With `--from` a retry never climbs twice. A board
+   entry that failed is posted by the retry. The reason is a fixed kind; details stay in the report.
 2. The higher tier's verdict stage re-judges only that fix.
 3. The result carries `escalated_from` / `escalated_to`.
 

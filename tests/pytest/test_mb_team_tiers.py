@@ -80,6 +80,7 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
         "agent": "mb-developer",
         "model": "sonnet",
         "effort": "xhigh",
+        "provider": "",
         "command": "",
     }
     assert m["verifier"]["combined"] is False and "--thinking high" in m["verifier"]["command"]
@@ -90,7 +91,13 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
         "--tools read,grep,find,ls " in m["review"]["command"]
         and Path(m["review"]["template"]).is_file()
     )
-    assert m["judge"] == {"agent": "mb-judge", "model": "opus", "effort": "high", "command": ""}
+    assert m["judge"] == {
+        "agent": "mb-judge",
+        "model": "opus",
+        "effort": "high",
+        "provider": "",
+        "command": "",
+    }
     assert (c["model"], c["effort"], c["review_rounds"], c["review_extra"]) == (
         "opus",
         "medium",
@@ -117,7 +124,7 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
     assert m["wrapper"]["model"] == "opus" and m["wrapper"]["effort"] == "low"
     assert s["wrapper"] == _args(_tiered(tmp_path / "plain", P=""), "P")["tracks"][0]["wrapper"]
     assert (
-        "tier escalate S --reason" in s["escalate"]["command"]
+        s["escalate"]["command"].endswith("tier escalate S")
         and s["escalate"]["blocker_rounds"] == 2
     )
 
@@ -207,3 +214,99 @@ def test_project_checks_reach_workflow_args_for_every_track(tmp_path):
     bank = _tiered(tmp_path, pipeline, P="")
     assert _args(bank, "P")["checks"] == ["uv run lint-imports", "uv run pytest -q tests/arch"]
     assert _args(_tiered(tmp_path / "b", None, Q=""), "Q")["checks"] == []
+
+
+def _show_errors(tmp_path: Path, tiers_yaml: str) -> str:
+    bank = _bank(tmp_path)
+    (bank / "pipeline.yaml").write_text(
+        "version: 1\nteam:\n  tiers:\n" + tiers_yaml, encoding="utf-8"
+    )
+    r = _run(bank, "show", script="mb_team_config.py")
+    assert r.returncode == 2
+    return r.stderr
+
+
+def test_strict_types_and_placeholders_are_enforced(tmp_path):
+    err = _show_errors(
+        tmp_path,
+        "    order: [simple, medium, simple]\n"
+        "    pi_command: pi -p < {prompt}\n"
+        "    escalate:\n      on_no_go: 'false'\n"
+        "    suggest: [x]\n"
+        "    levels:\n      medium:\n"
+        "        judge: {provider: openai, model: m}\n"
+        "        verifier: {provider: openai, model: m, combined: 'yes'}\n",
+    )
+    for msg in (
+        "team.tiers.order: duplicate tier names",
+        "team.tiers.pi_command: must contain {prompt} and {out}",
+        "team.tiers.escalate.on_no_go: must be true or false",
+        "team.tiers.suggest: must be a mapping",
+        "team.tiers.levels.medium.judge.provider: the judge is a Claude agent",
+        "team.tiers.levels.medium.verifier.combined: must be true or false",
+    ):
+        assert msg in err
+
+
+def test_empty_pi_command_is_refused(tmp_path):
+    assert "team.tiers.pi_command: must be a non-empty command" in _show_errors(
+        tmp_path, "    pi_command: ''\n"
+    )
+
+
+def test_workflow_args_refuse_a_bad_track_id_and_paths_outside_the_bank(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    r = _run(bank, "workflow-args", "--tracks", "S;rm")
+    assert r.returncode == 2 and "invalid track ids" in r.stderr
+    team_json = bank / "reports" / "demo" / "team.json"
+    data = json.loads(team_json.read_text(encoding="utf-8"))
+    data["tracks"][0]["report"] = "../../outside.md"
+    team_json.write_text(json.dumps(data), encoding="utf-8")
+    r = _run(bank, "workflow-args", "--tracks", "S")
+    assert r.returncode == 2 and "leaves the bank" in r.stderr
+
+
+def test_escalate_from_is_idempotent_and_retries_the_board(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    board = bank / "COORDINATION.md"
+    assert (
+        _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO").returncode == 0
+    )
+    again = _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO")
+    assert again.returncode == 0 and json.loads(again.stdout)["to"] == "medium"
+    assert _team(bank)["tracks"][0]["tier"] == "medium"
+    assert board.read_text(encoding="utf-8").count("S escalated: tier simple -> medium") == 1
+    wrong = _run(bank, "tier", "escalate", "S", "--from", "complex", "--reason", "NO_GO")
+    assert wrong.returncode == 1 and "tier is medium, not complex" in wrong.stderr
+
+
+def test_escalate_fails_loudly_when_the_board_refuses_and_a_retry_posts(tmp_path):
+    bank = _tiered(tmp_path, S="simple")
+    board = bank / "COORDINATION.md"
+    board.write_text("# board\n", encoding="utf-8")
+    board.chmod(0o444)
+    try:
+        r = _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO")
+    finally:
+        board.chmod(0o644)
+    assert r.returncode == 1 and "rerun the same command" in r.stderr
+    assert _team(bank)["tracks"][0]["escalations"][0]["posted"] is False
+    assert (
+        _run(bank, "tier", "escalate", "S", "--from", "simple", "--reason", "NO_GO").returncode == 0
+    )
+    assert _team(bank)["tracks"][0]["tier"] == "medium"
+    assert board.read_text(encoding="utf-8").count("S escalated: tier simple -> medium") == 1
+
+
+def test_fill_substitutes_once_and_split_top_tier_is_data():
+    from mb_team_tiers import fill, suggest
+
+    assert fill("a {model} {out}", {"model": "'{out}$&'", "out": "o"}) == "a '{out}$&' o"
+    tiers = {
+        "order": ["simple", "complex"],
+        "suggest": {"split_top_tier": False, "complex_markers": {"data": ["backup"]}},
+    }
+    track = {"id": "B", "task": "nightly backup", "files": ["src/**"]}
+    assert suggest(tiers, track, 100)["split"] is None
+    tiers["suggest"]["split_top_tier"] = True
+    assert "core" in suggest(tiers, track, 100)["split"]

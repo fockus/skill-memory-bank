@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '2a8f722d0c2b89d65ce7fb2c1281ea641d46de01542cc76711d985de8b2b558c'
+const SCRIPT_SHA = '5b13b79100bbad1d33ed44b94388967e78484f7fd2133b151d2dc21776a33a9c'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -27,6 +27,7 @@ const catchUp = (t) => {
   return `${book(t, 'dispatched', `work done before this run (start ${t.start})`)} && ${book(t, 'returned', 'ready for ' + t.start)} && `
 }
 const rdir = (t) => `${A.bank}/reports/${A.topic}/${t.id}-review`
+const MK = (t) => `mkdir -p -- ${q(rdir(t))}`
 // Files of one run are prefixed with its run id (workflow-args) and start mode, so a later run never overwrites earlier evidence.
 const stem = (t) => `${rdir(t)}/${A.run}-${t.start}`
 const gate = (t) => `${A.gate} ${t.id}`
@@ -38,7 +39,8 @@ const opts = (label, phase, role, schema) => {
   return o
 }
 // An external role (tier with provider): its command with this run's prompt and output files.
-const ext = (role, s) => role.command.replace('{prompt}', q(`${s}.prompt.md`)).replace('{out}', q(`${s}.out.md`))
+// One pass with a callback over the original command: a path is never scanned again and `$&` stays literal.
+const ext = (role, s) => role.command.replace(/\{(prompt|out)\}/g, (_, k) => q(`${s}.${k === 'prompt' ? 'prompt' : 'out'}.md`))
 // AGR-222 (1): the executor makes the gate and linters green itself before it hands in.
 const CHECKS = () => ((A.checks || []).length ? `the project checks (${A.checks.join('; ')}), ` : '')
 const RECHECK = () => ((A.checks || []).length ? `Run the project checks yourself: ${A.checks.join('; ')}; a red one is an issue. ` : '')
@@ -48,11 +50,15 @@ const SHORT = 'summary: at most 15 lines (result, test counts, open questions); 
 const RUN_EXT = (cmd, what) => `Run exactly, in the background, and wait for it to finish (it can take 15–60 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the CLI is missing or unauthenticated, or ${what}, stop and report it loudly — never a silent success.`
+// The tree guard of an external read-only pass: content hashes of the track's files only, so a parallel
+// track's edit is no false alarm and a same-size rewrite is still caught; the wrapper's own artifacts stay out.
+const HASHES = (t, file) => `Hash the content of every file of the track's globs (${(t.files || []).join(', ') || 'see the prompt'}) that exists — git ls-files -co --exclude-standard -- <globs> | sort, then sha256 of each (shasum -a 256) — into ${q(file)}, leaving out everything under ${q(rdir(t))}.`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
 
 const RULES = `Repository ${A.tree}; work only there. Team brief (binding: rules, contract, severity scale, test commands): ${A.brief}.
 Never commit, push, change permissions or configuration, read secrets (.env*), or touch protected paths; no network or paid model calls in tests.
-Bookkeeping commands below are mandatory; run them exactly — they update team.json, the COORDINATION board and the orchestrator console.`
+Bookkeeping commands below are mandatory; run them exactly — they update team.json, the COORDINATION board and the orchestrator console.
+Paths may contain spaces or shell characters: single-quote every path you put into a shell command.`
 const TRACK_DIFF = `the track's changes vs HEAD (git diff HEAD -- <the track globs> — staged changes too, plus each new untracked file via git diff --no-index /dev/null <file>; no caches or build output)`
 const GATE = (t) => `the team commit rules gate, exactly: ${gate(t)}
    It is the check \`team commit\` runs (SRP size limit including tests, the project's rules_gate lint, the track's globs and contract, open HANDOVER/BLOCKED entries for the track).`
@@ -86,30 +92,31 @@ const executeExternal = (t) => {
 
 You drive the external executor (${t.model} ${t.effort}) of MB Team track ${t.id}; you do not write code yourself.
 1. Run: ${book(t, 'dispatched', 'external executor started')}
-2. mkdir -p ${rdir(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly this task:
+2. ${MK(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly this task:
 ${execTask(t)}
-3. ${RUN_EXT(ext(t, s), `${t.report} is missing or has no STATUS line`)}
-4. Read ${t.report} and its STATUS line (a missing report or line is BLOCKED with the reason).
-5. Run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
+3. Save the sha256 of ${t.report} (or "missing") into ${q(`${s}.report-before.txt`)}.
+4. ${RUN_EXT(ext(t, s), 'it exits non-zero')}
+5. The run counts only when the command exited 0 and ${t.report} exists, differs from ${s}.report-before.txt (an old report is never this run's) and ends with a STATUS line. Otherwise run ${book(t, 'blocked', 'external executor failed: <exit code | no fresh report | no STATUS line>')} and return BLOCKED with that reason.
+6. Run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
 Return {status, summary} — status from the report; ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t.wrapper, STATUS))
 }
 
-const execute = (t) => (t.command ? executeExternal(t) : executeClaude(t))
+const execute = (t) => (t.provider ? executeExternal(t) : executeClaude(t))
 
 // verify.command (args): the DoD check runs in an external model; a Claude wrapper drives it, runs the gate itself and checks the tree stayed untouched.
 const verifyExternal = (t) => {
   const s = `${stem(t)}-verify`
-  const role = t.verifier.command ? t.verifier : A.verify
+  const role = t.verifier.provider ? t.verifier : A.verify
   const cmd = ext(role, s)
   return agent(`${RULES}
 
 You drive the external verifier (${role.model} ${role.effort}) for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'verifying', 'external verifier started')}
-1. mkdir -p ${rdir(t)}. Save \`git status --porcelain\` and \`git diff HEAD --stat\` of ${A.tree} to ${s}.before.txt.
+1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)}
 2. Write ${s}.prompt.md for the external verifier, self-contained: it is the plan-verifier of the track; working tree ${A.tree}; it must read the task and DoD ${t.prompt}, the brief ${A.brief} and the executor report ${t.report}, check EVERY DoD line against the real code and tests (git diff HEAD plus new untracked files of the track), run the named tests itself (one pytest process at a time, test commands and environment from the brief), and must NOT edit, create or delete any file in the repository, commit, use the network or call models. Output format it must end with: a list "ISSUES:" (one concrete unmet DoD item, regression or failing test per line, with file:line and the command output that proves it; "none" if none), then a last line "VERDICT: PASS" or "VERDICT: FAIL".
 3. Run exactly, in the background, and wait for it to finish (it can take 15–40 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the CLI is missing, unauthenticated or produced no VERDICT line, return pass=false with that as the only issue — loudly, never a silent pass.
-4. Compare \`git status --porcelain\` and \`git diff HEAD --stat\` with ${s}.before.txt: any change made by the verifier is an issue "external verifier changed the tree: <files>" (do not revert it yourself).
+4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is an issue "external verifier changed the tree: <files>" (do not revert it yourself).
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit: put every line it reports into issues.
 6. Issues = the external ISSUES list (verbatim, deduplicated) + step 4 + step 5. pass = VERDICT PASS and no issues.
@@ -134,7 +141,7 @@ const review = (t, round, max, diff, prev) => {
   return agent(`${RULES}
 
 You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at most ${max}, for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'reviewing', `external review r${round} started`)}
-1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it to ${s}.diff (mkdir -p ${rdir(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (mkdir -p ${rdir(t)}).`}
+1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it to ${s}.diff (${MK(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (${MK(t)}).`}
 2. Write ${s}.prompt.md from the template ${rv.template}, filling it from ${t.prompt}, ${t.report} and the brief${diff ? `; use the template's fix-diff shape${prev ? `, the previous findings are in ${prev} and the report's Fix section says which were kept or rejected` : ''}` : ''}.
 3. Run exactly, in the background, and wait for it to finish (it can take 10–30 minutes):
    cd ${q(A.tree)} && ${cmd}
@@ -149,7 +156,7 @@ const fixTask = (t, items, tag, triage) => `${triage ? `Triage every finding fir
 ${numbered(items)}
 - Run the track's tests, the linter on changed files, and any contract the prompt names. ${HANDIN(t)}
 - Append a "Fix ${t.start}-${tag}" section to ${t.report}: per item kept | rejected + reason, red → green per kept item, what was not covered; keep a last STATUS line.`
-const BASE = (t, out) => `Before any edit, save ${TRACK_DIFF} into ${out}.base.diff (mkdir -p ${rdir(t)}).`
+const BASE = (t, out) => `Before any edit, save ${TRACK_DIFF} into ${out}.base.diff (${MK(t)}).`
 const fixDiff = (out) => `Write ONLY the fix changes into ${out}.diff: rebuild HEAD + ${out}.base.diff in a scratch copy (git archive HEAD <paths> | tar -x; git apply), then diff -u that copy against the working tree for the changed files.`
 
 const fix = (t, items, tag, triage, src) => {
@@ -158,17 +165,18 @@ const fix = (t, items, tag, triage, src) => {
   t.escalating = ''
   const head = `MB Team track ${t.id} (task: ${t.prompt}; earlier report: ${t.report}${src ? '; review output: ' + src : ''})`
   const role = t.fix
-  if (role.command) {
+  if (role.provider) {
     return agent(`${RULES}
 
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
 1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
 2. ${BASE(t, out)}
-3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly:
+3. Save the sha256 of ${t.report} into ${q(`${out}.report-before.txt`)}. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly:
 ${fixTask(t, items, tag, triage)}
-4. ${RUN_EXT(ext(role, out), `the report has no new Fix section`)}
-5. ${fixDiff(out)}
-6. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
+4. ${RUN_EXT(ext(role, out), 'it exits non-zero')}
+5. The run counts only when the command exited 0 and ${t.report} changed since ${out}.report-before.txt and has a new "Fix ${t.start}-${tag}" section. Otherwise run ${book(t, 'blocked', 'external fixer failed: <exit code | no new Fix section>')} and return status BLOCKED with that reason.
+6. ${fixDiff(out)}
+7. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
 Return {status, summary, kept, rejected} from the new Fix section — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, FIX))
   }
   return agent(`${RULES}
@@ -214,17 +222,17 @@ const combined = (t, pass, diff, blocking) => {
   const role = t.verifier
   return agent(`${RULES}
 
-You drive the combined external pass ${pass} (${role.model} ${role.effort}: verifier, reviewer and judge in one) for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, 'verifying', `combined pass ${pass} started`)}
-1. mkdir -p ${rdir(t)}. Save \`git status --porcelain\` and \`git diff HEAD --stat\` of ${A.tree} to ${s}.before.txt. ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
+You drive the combined external pass ${pass} (${role.model} ${role.effort}: verifier, reviewer and judge in one) for MB Team track ${t.id}. Run first: ${catchUp(t)}${A.team} verdict --tracks ${t.id} --begin && ${book(t, '', `combined pass ${pass} started`)}
+1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
 ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
 3. ${RUN_EXT(ext(role, s), 'the output has no VERDICT line (then the decision is NO_GO with that reason)')}
-4. Compare the tree with ${s}.before.txt: any change made by the pass is a blocking item "external verifier changed the tree: <files>".
+4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking.
-6. decision = the VERDICT, turned NO_GO by any blocking item of steps 4–5; blocking = ISSUES + steps 4–5; backlog = BACKLOG.
+6. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect is never recorded.
 7. Record and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> && ${book(t, 'done', 'combined <decision>: <one line>')}
-   (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO → drop --status.)
+   (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`combined${pass}:${t.id}`, 'Judge', t.wrapper, JUDGE))
 }
 
@@ -256,12 +264,14 @@ async function runTrack(t) {
   const fromTier = t.tier
   let streak = 0
   const canClimb = (rule) => !!(t.escalate && t.escalate.to && t.escalate.next && t.escalate[rule])
+  // reason: a fixed kind, never diagnostic text (it lands in the journal and on the board); details stay in the report.
   const climb = (reason) => {
-    t.escalating = `${t.escalate.command} ${q(reason)} && `
+    t.escalating = `${t.escalate.command} --from ${q(t.tier)} --reason ${q(reason)} && `
     log(`${t.id}: escalate ${t.tier} -> ${t.escalate.to}: ${reason}`)
     Object.assign(t, t.escalate.next)
   }
-  // base rounds always run; review_extra more only after a round with a blocker (AGR-222 (7)).
+  // A tier's base rounds are all mandatory (AGR-222 (7): complex tracks always get both); review_extra more
+  // run only after a round with a blocker. A track without a tier keeps the early stop of its size preset.
   const reviewRounds = async (base, firstDiff) => {
     const max = base + (t.review_extra || 0)
     let diff = firstDiff
@@ -270,16 +280,18 @@ async function runTrack(t) {
       const rv = await review(t, round, max, diff, prev)
       reviews.push(rv ? rv.verdict : 'NONE')
       if (rv && !/SKIPPED/.test(rv.verdict)) unreviewed = null
-      if (!rv || /SKIPPED/.test(rv.verdict) || !rv.findings.length) break
+      if (!rv || /SKIPPED/.test(rv.verdict)) break
+      const must = !!t.tier && round < base // the next base round runs over the same scope when nothing changed
+      if (!rv.findings.length) { if (must) { prev = rv.file; continue } break }
       const blocker = rv.findings.some((f) => /^blocker$/i.test(f.severity))
       streak = blocker ? streak + 1 : 0
       const stuck = canClimb('blocker_rounds') && streak >= t.escalate.blocker_rounds
-      if (stuck) climb(`${streak} review rounds in a row with a blocker`)
+      if (stuck) climb('blocker_rounds')
       const fd = await doFix(rv.findings.map(finding), true, rv.file)
       if (stuck) { unreviewed = fd; break } // the higher tier's verdict stage reviews this fix
-      if (!fd) break
+      if (!fd) { if (must && !fixBlocked) { prev = rv.file; continue } break }
       unreviewed = fd
-      if (/APPROVED/.test(rv.verdict)) break // minor findings only: no extra round, the judge reviews the fix
+      if (/APPROVED/.test(rv.verdict) && !must) break // minor findings only: no extra round, the judge reviews the fix
       diff = fd
       prev = rv.file
       lastFile = rv.file
@@ -301,17 +313,27 @@ async function runTrack(t) {
     if (!ex || /BLOCKED/.test(ex.status)) return { id: t.id, decision: 'BLOCKED', blocking: [ex ? ex.summary : 'executor returned nothing'] }
   }
   const isCombined = !!(t.verifier && t.verifier.combined)
+  let passes = 0
+  // A combined pass may say GO next to an ISSUES line: a known defect is a NO_GO (its prompt records it so too).
+  const pass = async (diff, items) => {
+    const r = await combined(t, ++passes, diff, items)
+    return r && r.blocking.length && !/NO_GO/.test(r.decision) ? { ...r, decision: 'NO_GO' } : r
+  }
   let pre = null // the verdict of a combined pass that already ran
   if (isCombined && (t.start === 'execute' || t.start === 'verify')) {
-    pre = await combined(t, 1, null, [])
-    if (pre && /NO_GO/.test(pre.decision) && pre.blocking.length) {
+    // A combined NO_GO is a blocker round: blocker_rounds - 1 fixes stay in this tier with a re-pass each;
+    // the next NO_GO in a row climbs (below). A GO re-pass ends it without escalation.
+    pre = await pass(null, [])
+    const sameTier = Math.max(1, ((t.escalate && t.escalate.blocker_rounds) || 2) - 1)
+    for (let k = 0; k < sameTier && pre && /NO_GO/.test(pre.decision) && pre.blocking.length; k++) {
       const items = pre.blocking
       const fd = await doFix(items, false)
-      pre = fd ? await combined(t, 2, fd, items) : fixBlocked ? null : pre
+      if (!fd) { pre = fixBlocked ? null : pre; break }
+      pre = await pass(fd, items)
     }
   } else if (t.start === 'execute' || t.start === 'verify') {
     if (t.verifier) {
-      const v = await (t.verifier.command || (A.verify && A.verify.command) ? verifyExternal(t) : verifyClaude(t))
+      const v = await (t.verifier.provider || (A.verify && A.verify.command) ? verifyExternal(t) : verifyClaude(t))
       if (v && !v.pass && v.issues.length) await doFix(v.issues, false)
     }
     if (!fixBlocked) await reviewRounds(t.review_rounds || 0, null)
@@ -322,17 +344,17 @@ async function runTrack(t) {
   }
   if (!fixBlocked && !t.tier && t.size === 'large' && capped && unreviewed) await lastRound()
   const NONE = { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
-  let passes = pre ? fixDiffs.length + 1 : 0
   // The verdict stage of the track's current tier: the combined pass or the judge; after a fix it sees only that fix.
   const verdict = async (items) => {
     const last = fixDiffs.length ? fixDiffs[fixDiffs.length - 1] : null
-    if (t.verifier && t.verifier.combined) return await combined(t, ++passes, last && items.length ? last : null, last ? items : [])
+    if (t.verifier && t.verifier.combined) return await pass(last && items.length ? last : null, last ? items : [])
     return await judge(t, { unreviewed, fixDiffs, blocking: items, size: t.size, reviewRounds: t.review_rounds || 0, reviews })
   }
   let j = (fixBlocked ? null : pre || await verdict(blocking)) || NONE
-  while (!fixBlocked && /NO_GO/.test(j.decision) && canClimb('on_no_go')) {
+  const climbable = () => canClimb('on_no_go') || (!!(t.verifier && t.verifier.combined) && canClimb('blocker_rounds'))
+  while (!fixBlocked && /NO_GO/.test(j.decision) && climbable()) {
     const items = j.blocking && j.blocking.length ? j.blocking : [j.rationale || 'NO_GO without blocking items']
-    climb(`NO_GO: ${items[0]}`.slice(0, 200))
+    climb('NO_GO')
     unreviewed = await doFix(items, false)
     if (!fixBlocked) j = (await verdict(items)) || NONE
   }

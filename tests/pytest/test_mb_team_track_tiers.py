@@ -31,6 +31,8 @@ _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'exec') return",
     "  const verdict = (d, why) => ({decision: d, rationale: 'r', blocking: d === 'NO_GO' ? [why] : [],\n"
     "    backlog: [], commit_paths: ['f/x.txt'], orchestrator_checks: []});\n"
+    "  if (p.startsWith('combined') && sc.goWithIssue) { sc.goWithIssue = false;\n"
+    "    return {...verdict('GO', ''), blocking: ['major x:1: leak']}; }\n"
     "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', 'missing test x');\n"
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'exec') return",
@@ -108,7 +110,10 @@ def test_no_go_climbs_one_tier_fixes_there_and_re_judges():
     out = _run(_tiered("simple"), combined=["NO_GO", "NO_GO"])
     assert _labels(out) == ["exec", "combined1", "fix", "combined2", "fix", "judge"]
     climb = _calls(out, "fix")[1]
-    assert f"{TEAM} tier escalate A --reason 'NO_GO: missing test x' && " in climb["prompt"]
+    assert f"{TEAM} tier escalate A --from simple --reason NO_GO && " in climb["prompt"]
+    assert (
+        "missing test x" not in climb["prompt"].split("&&")[0]
+    )  # a fixed reason, no diagnostics on the board
     assert "You are the executor fixing" in climb["prompt"]  # medium fixes with a Claude agent
     assert (climb["opts"]["model"], climb["opts"]["effort"]) == ("sonnet", "xhigh")
     judge = _prompt(out, "judge")
@@ -146,9 +151,7 @@ def test_two_blocker_rounds_in_a_row_climb_and_the_higher_tier_fixes():
     out = _run(_tiered("medium"), rv={"1": BLOCKER, "2": BLOCKER})
     assert _labels(out) == ["exec", "verify", "review-r1", "fix", "review-r2", "fix", "judge"]
     climb = _calls(out, "fix")[1]
-    assert (
-        "tier escalate A --reason '2 review rounds in a row with a blocker' && " in climb["prompt"]
-    )
+    assert "tier escalate A --from medium --reason blocker_rounds && " in climb["prompt"]
     assert (climb["opts"]["model"], climb["opts"]["effort"]) == ("opus", "medium")
     assert "tier escalate" not in _calls(out, "fix")[0]["prompt"]
     res = out["res"][0]
@@ -178,3 +181,47 @@ def test_project_checks_bind_the_executor_and_every_verifier():
             out, "exec"
         )
         assert "Run the project checks yourself: uv run lint-imports" in _prompt(out, stage)
+
+
+def test_combined_go_with_an_issue_is_a_no_go_and_gets_fixed():
+    out = _run(_tiered("simple"), goWithIssue=True)
+    assert _labels(out) == ["exec", "combined1", "fix", "combined2"]
+    assert "major x:1: leak" in _prompt(out, "fix")
+    assert "decision = NO_GO whenever blocking is non-empty" in _prompt(out, "combined1")
+    assert out["res"][0]["decision"] == "GO"
+
+
+def test_complex_runs_both_rounds_even_when_the_first_is_clean():
+    clean = {"verdict": "APPROVED", "file": "/r1", "findings": []}
+    out = _run(_tiered("complex"), rv={"1": clean, "2": {**clean, "file": "/r2"}})
+    assert _labels(out) == ["exec", "verify", "review-r1", "review-r2", "judge"]
+    # a track without a tier keeps the early stop of its size preset
+    assert _labels(_run(_track(), rv={"1": clean})) == ["exec", "verify", "review-r1", "judge"]
+
+
+def test_paths_are_quoted_and_substituted_in_one_pass():
+    args = copy.deepcopy(_ARGS)
+    args["bank"] = "/b x/$&{out}"
+    args["tracks"] = [_tiered("simple")]
+    r = subprocess.run(
+        ["node", "-e", _TIER_DRIVER, str(WORKFLOW), json.dumps(args), json.dumps({})],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    ex = json.loads(r.stdout)["calls"][0]["prompt"]
+    rdir = "/b x/$&{out}/reports/demo/A-review"
+    assert f"mkdir -p -- '{rdir}'" in ex
+    assert f"< '{rdir}/R1-execute-exec.prompt.md' > '{rdir}/R1-execute-exec.out.md'" in ex
+
+
+def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
+    out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
+    ex, fx, comb = _prompt(out, "exec"), _prompt(out, "fix"), _prompt(out, "combined1")
+    assert "R1-execute-exec.report-before.txt" in ex and "track set A --status blocked" in ex
+    assert "exited 0" in ex and "an old report is never this run's" in ex
+    assert "R1-execute-fix1.report-before.txt" in fx and "track set A --status blocked" in fx
+    assert "Hash the content of every file of the track's globs (f/**)" in comb
+    assert "leaving out everything under /b/reports/demo/A-review" in comb
+    assert "git status --porcelain" not in comb
+    assert "--status verifying" not in comb  # a finished track may be re-judged

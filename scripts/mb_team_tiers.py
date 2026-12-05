@@ -1,31 +1,27 @@
 #!/usr/bin/env python3
 """Pipeline tiers of /mb team tracks by complexity (AGR-223): `team.tiers` of pipeline.yaml.
 
-Usage (through mb-team.sh, which adds --mb <bank>):
-  mb_team_tiers.py tier show                          # effective team.tiers (JSON)
-  mb_team_tiers.py tier suggest <ID> [--lines N]      # proposed tier + reasons + split hint (JSON)
-  mb_team_tiers.py tier escalate <ID> --reason R      # next tier of the ladder, booked on the board
+The CLI (`mb-team.sh tier show|suggest|escalate`) is mb_team_tier_cli.py.
 
 A tier names the roles of a track: executor and fix (a Claude agent `{model, effort}` or an
 external Pi run `{provider, model, thinking, tools}`), verifier (`combined: true` = one external
 pass gives check, review and verdict), review (external rounds, `extra_on_blocker`) and judge.
 `suggest` only proposes: the orchestrator decides with `track set <ID> --tier <name>`.
-Exit: 0 ok · 1 refused · 2 bad input.
 """
 
 from __future__ import annotations
 
-import argparse
 import fnmatch
-import json
-import os
+import re
 import shlex
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mb_pipeline_validate_tiers import check, dropped  # noqa: E402
+from mb_pipeline_validate_tiers import check, check_pi_command, dropped  # noqa: E402
+
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
 def _dict(value) -> dict:
@@ -53,23 +49,25 @@ def merge(bundled: dict, project: dict) -> dict:
     }
 
 
+def fill(template: str, values: dict) -> str:
+    """One pass over the original template: a substituted value is never scanned again."""
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), template)
+
+
 def _external(spec: dict, template: str, tree: str) -> dict:
     tools = str(spec.get("tools") or "").replace(",", " ").split()
     values = {
         "tree": shlex.quote(tree),
-        "provider": shlex.quote(str(spec["provider"])),
-        "model": shlex.quote(str(spec["model"])),
-        "thinking": shlex.quote(str(spec.get("thinking") or "high")),
+        "provider": shlex.quote(spec["provider"]),
+        "model": shlex.quote(spec["model"]),
+        "thinking": shlex.quote(spec.get("thinking") or "high"),
         "tools": f"--tools {shlex.quote(','.join(tools))}" if tools else "",
     }
-    command = template
-    for key, value in values.items():
-        command = command.replace("{" + key + "}", value)
     return {
         "provider": spec["provider"],
         "model": spec["model"],
-        "effort": str(spec.get("thinking") or "high"),
-        "command": command,
+        "effort": spec.get("thinking") or "high",
+        "command": fill(template, values),
     }
 
 
@@ -80,8 +78,9 @@ def _role(spec, template: str, tree: str, agent: str) -> dict | None:
         return _external(spec, template, tree)
     return {
         "agent": spec.get("agent") or agent,
-        "model": str(spec.get("model") or ""),
-        "effort": str(spec.get("effort") or ""),
+        "model": spec.get("model") or "",
+        "effort": spec.get("effort") or "",
+        "provider": "",
         "command": "",
     }
 
@@ -108,6 +107,8 @@ def resolve(tiers: dict, name: str, tree: str, track_agent: str) -> dict:
         errors.append(
             f"team.tiers.levels.{name}: judge none needs a combined verifier (someone must give the verdict)"
         )
+    if any(isinstance(level.get(r), dict) and level[r].get("provider") for r in level):
+        check_pi_command(errors.append, template)
     if errors:
         raise ValueError("; ".join(errors))
     review = None if dropped(level.get("review")) else level["review"]
@@ -127,7 +128,7 @@ def resolve(tiers: dict, name: str, tree: str, track_agent: str) -> dict:
         "judge": None if combined else _role(level.get("judge"), template, tree, "mb-judge"),
         "escalate": {
             "to": next_tier(tiers, name),
-            "on_no_go": bool(escalate.get("on_no_go", True)),
+            "on_no_go": escalate.get("on_no_go", True),
             "blocker_rounds": int(escalate.get("blocker_rounds", 2)),
         },
     }
@@ -194,7 +195,8 @@ def suggest(tiers: dict, track: dict, lines: int | None) -> dict:
     split = None
     if lines is not None and lines > split_at:
         split = f"above split_lines {split_at}: split into a core ({top}) and satellites ({low}/{mid}) by files"
-    elif tier == top and len(order) > 1:
+    elif tier == top and len(order) > 1 and s.get("split_top_tier", True):
+        # ponytail: core = the last tier, satellites = the lower ones; per-part tiers in config if a project needs them
         split = f"consider a {top} core with the marked parts and {low}/{mid} satellites for the rest (ADAPT)"
     return {
         "id": track.get("id"),
@@ -204,78 +206,3 @@ def suggest(tiers: dict, track: dict, lines: int | None) -> dict:
         "reasons": reasons,
         "split": split,
     }
-
-
-def main(argv: list[str]) -> int:
-    import mb_team_state as st  # lazy: mb_team_config imports this module for merge/check
-    from mb_team_state import TeamError
-
-    parser = argparse.ArgumentParser(prog="mb_team_tiers.py")
-    parser.add_argument("cmd", choices=("tier",))
-    parser.add_argument("action", choices=("show", "suggest", "escalate"))
-    parser.add_argument("id", nargs="?", default="")
-    parser.add_argument("--mb", required=True)
-    parser.add_argument("--topic", default="")
-    parser.add_argument("--lines", type=int, default=None)
-    parser.add_argument("--reason", default="")
-    args = parser.parse_args(argv)
-    bank = os.path.abspath(args.mb)
-    try:
-        tiers = st.configs(bank)[2]["tiers"]
-        if args.action == "show":
-            print(json.dumps(tiers, ensure_ascii=False, indent=2))
-            return 0
-        if not args.id:
-            raise TeamError(f"tier {args.action}: track id required")
-        topic = st.find_topic(bank, args.topic, closed_too=True)
-        if args.action == "suggest":
-            track = next((t for t in st.load(bank, topic)["tracks"] if t["id"] == args.id), None)
-            if track is None:
-                raise TeamError(f"unknown track '{args.id}'")
-            print(json.dumps(suggest(tiers, track, args.lines), ensure_ascii=False, indent=2))
-            return 0
-        if not args.reason:
-            raise TeamError(
-                "tier escalate: --reason is required (e.g. 'NO_GO', '2 blocker rounds')"
-            )
-        with st.locked(bank, topic) as team:
-            track = next((t for t in team["tracks"] if t["id"] == args.id), None)
-            if track is None:
-                raise TeamError(f"unknown track '{args.id}'")
-            old = track.get("tier")
-            new = next_tier(tiers, old) if old else None
-            if not new:
-                raise TeamError(
-                    f"track {args.id}: tier {old or '<none>'} has no next tier in {tiers.get('order')}",
-                    1,
-                )
-            track["tier"] = new
-        st.board(
-            bank,
-            "STATUS",
-            f"{args.id} escalated: tier {old} -> {new}: {args.reason}",
-            track=args.id,
-        )
-        print(
-            json.dumps(
-                {
-                    "id": args.id,
-                    "from": old,
-                    "to": new,
-                    "next": f"workflow-args --tracks {args.id} --start fix",
-                },
-                ensure_ascii=False,
-            )
-        )
-    except ValueError as exc:
-        print(f"[team] {exc}", file=sys.stderr)
-        return 2
-    except TeamError as exc:
-        print(f"[team] {exc}", file=sys.stderr)
-        return exc.code
-    return 0
-
-
-if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    sys.exit(main(sys.argv[1:]))
