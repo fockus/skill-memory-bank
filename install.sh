@@ -1672,7 +1672,25 @@ install_codex_agent_roles
 pi_agents_state="$(SKILL_DIR="$SOURCE_SKILL_DIR" install_pi_global_agents)"
 INSTALLED_FILES+=("$PI_AGENT_DIR/AGENTS.md")
 echo -e "  ${GREEN}✓${NC} Pi AGENTS.md ($pi_agents_state)"
-if MB_PYTHON="$MB_PY" install_pi_settings_skill; then
+# A native installation whose own recorded files are missing or changed cannot
+# authorize a settings write: leave settings and ownership metadata untouched and
+# fall back to the bundled prompts. A pin-only problem is not corruption and still
+# merges the skill, which keeps the retained publication proof valid.
+pi_native_files_intact() {
+  local f recorded
+  [ -f "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" ] || return 0
+  # An unreadable ledger is its own diagnostic further down; do not mask it.
+  [ -f "$PI_AGENT_DIR/.mb-pi-native-owned.json" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || return 1
+    recorded="$(_pi_owned_sha "$f")" || return 1
+    [ -n "$recorded" ] && [ "$recorded" = "$(_pi_sha256 "$f")" ] || return 1
+  done < <(jq -r '.files[]? // empty' "$PI_AGENT_DIR/.mb-global-extensions-manifest.json" 2>/dev/null)
+}
+if ! pi_native_files_intact; then
+  echo "  ! Pi settings.json: native installation files are missing or changed; settings left unchanged" >&2
+elif MB_PYTHON="$MB_PY" install_pi_settings_skill; then
   INSTALLED_FILES+=("$PI_AGENT_DIR/settings.json")
   echo -e "  ${GREEN}✓${NC} Pi settings.json (memory-bank skill merged)"
 else

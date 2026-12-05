@@ -136,7 +136,7 @@ def add_tintin(book: SettingsLedger, data: JSONDict, before: os.stat_result | No
     entry = tintin.entry(source)
     live = tintin.live_witness(rollback, book.tintin, before)
     owned, kind, lost = tintin.authority(book.tintin, source, installed, live)
-    committed: JSONDict = {"tintin_entry": "preexisting", "tintin_source": source}
+    committed = {"tintin_entry": "preexisting", "tintin_source": source}
     if lost:
         committed = disown()
     elif owned is not None:
