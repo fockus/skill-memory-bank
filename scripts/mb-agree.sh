@@ -9,6 +9,11 @@
 #   mb-agree.sh resolve N [mb_path]
 #   mb-agree.sh list [--all] [mb_path]
 #   mb-agree.sh sync [mb_path]
+#   mb-agree.sh promote [mb_path]          # multi-user bank: number all pending decisions
+#
+# Multi-user bank (<bank>/users/ exists): `add` and `question` record the entry
+# without a number in users/<nick>/agreements-pending.md; `promote` numbers every
+# user's pending entries (oldest first) into agreements.md and syncs the block.
 #
 # Effect: `<bank>/agreements.md` is the single source of truth for confirmed
 # decisions (sections Active / Deferred / Open Questions / Archive, IDs
@@ -771,6 +776,37 @@ _sync_block() {
     --targets="$targets" --create-target="$create_target"
 }
 
+# Number every user's pending decisions into the registry, oldest first. An entry the
+# engine refuses (its --supersedes target is gone) stays pending with the reason.
+PROMOTED_AGR=0
+_promote() {
+  local bank="$1" reg="$2" rows file line kind date sup adr src text out f
+  local -a done_rows=()
+  rows="$("${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_agree_pending.py" list "$bank")" || return 1
+  if [ -z "$rows" ]; then
+    echo "[mb-agree] nothing to promote"
+    return 0
+  fi
+  while IFS=$'\x1f' read -r file line kind date sup adr src text; do
+    if [ "$kind" = q ]; then
+      out="$(run_engine question --file="$reg" --text="$text")" || { echo "[mb-agree] kept pending: $text" >&2; continue; }
+    else
+      out="$(run_engine add --file="$reg" --statement="$text" --date="$date" \
+        --source="${src:-user-confirmed}" --supersedes="$sup" --adr="$adr")" \
+        || { echo "[mb-agree] kept pending: $text" >&2; continue; }
+      PROMOTED_AGR=1
+    fi
+    printf '%s: %s\n' "$out" "$text"
+    done_rows+=("$file"$'\x1f'"$line")
+  done <<< "$rows"
+  [ "${#done_rows[@]}" -gt 0 ] || return 0
+  for f in $(printf '%s\n' "${done_rows[@]}" | cut -d$'\x1f' -f1 | sort -u); do
+    # shellcheck disable=SC2046  # one line number per word
+    "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_agree_pending.py" drop "$f" \
+      $(printf '%s\n' "${done_rows[@]}" | awk -F$'\x1f' -v f="$f" '$1 == f { print $2 }')
+  done
+}
+
 main() {
   local sub="${1:-}"
   case "$sub" in
@@ -782,7 +818,7 @@ main() {
   shift
 
   case "$sub" in
-    add | defer | reject | question | resolve | list | sync) ;;
+    add | defer | reject | question | resolve | list | sync | promote) ;;
     *)
       echo "[mb-agree] unknown subcommand: $sub" >&2
       usage >&2
@@ -892,7 +928,7 @@ main() {
         esac
       done
       ;;
-    sync)
+    sync | promote)
       if [ "$#" -gt 0 ]; then
         mb_arg="$1"
         shift
@@ -932,7 +968,11 @@ main() {
   # (REQ-003 names `add`; `question` gets the same courtesy so an unconfirmed
   # hypothesis never requires an unrelated confirmed decision first). Every
   # other mutating subcommand needs a pre-existing registry to act on.
-  if [ "$sub" != "add" ] && [ "$sub" != "question" ] && [ "$sub" != "sync" ] && [ ! -f "$reg" ]; then
+  if [ "$sub" = promote ] && ! mb_users_enabled "$bank"; then
+    echo "[mb-agree] promote needs a multi-user bank ($bank/users/ not found)" >&2
+    exit 1
+  fi
+  if [ "$sub" != "add" ] && [ "$sub" != "question" ] && [ "$sub" != "sync" ] && [ "$sub" != promote ] && [ ! -f "$reg" ]; then
     echo "[mb-agree] $reg not found — run 'mb-agree.sh add' first." >&2
     exit 1
   fi
@@ -955,6 +995,14 @@ main() {
       echo "[mb-agree] usage: '$id_arg' is not a valid id" >&2
       exit 2
     fi
+  fi
+
+  if mb_users_enabled "$bank" && { [ "$sub" = add ] || [ "$sub" = question ]; }; then
+    local nick kind=agr text="$statement"
+    nick="$(mb_user_nick "$bank")" || exit 1
+    if [ "$sub" = question ]; then kind=q; text="$text_arg"; fi
+    exec "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_agree_pending.py" add "$bank/users/$nick/agreements-pending.md" \
+      "$reg" "$nick" "$kind" "$text" "$supersedes_num" "$adr_num" "$source_val"
   fi
 
   mkdir -p "$bank"
@@ -981,7 +1029,7 @@ main() {
   # a committed entry the managed block never reflected, and a retry would
   # duplicate it.
   case "$sub" in
-    add | defer | reject)
+    add | defer | reject | promote)
       _preflight_sync_targets "$project_root" || rc=$?
       ;;
   esac
@@ -1023,6 +1071,9 @@ main() {
     sync)
       _sync_block "$project_root" "$reg" || rc=$?
       ;;
+    promote)
+      _promote "$bank" "$reg" || rc=$?
+      ;;
   esac
 
   if [ "$rc" -ne 0 ]; then
@@ -1032,6 +1083,9 @@ main() {
   case "$sub" in
     add | defer | reject)
       _sync_block "$project_root" "$reg" || rc=$?
+      ;;
+    promote)
+      [ "$PROMOTED_AGR" = 1 ] && { _sync_block "$project_root" "$reg" || rc=$?; }
       ;;
   esac
 
