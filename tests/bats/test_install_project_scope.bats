@@ -59,3 +59,15 @@ install_project() {
   [[ "$output" == *"claude-code, pi, codex"* ]]
   [ -z "$(find "$FAKE_HOME" -mindepth 1 -print -quit)" ]
 }
+
+@test "project scope: a symlink on a target path is refused and its target left untouched" {
+  outside="$(mktemp -d)"
+  printf 'precious\n' > "$outside/agree.md"
+  mkdir -p "$PROJECT/.claude"
+  ln -s "$outside" "$PROJECT/.claude/commands"
+  run install_project --clients claude-code
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"symlink"* ]]
+  [ "$(cat "$outside/agree.md")" = "precious" ]
+  rm -rf "$outside"
+}
