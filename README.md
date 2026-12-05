@@ -124,6 +124,23 @@ cd ~/.claude/skills/skill-memory-bank
 ./install.sh
 ```
 
+### Project-scope install (no global files)
+
+```bash
+memory-bank install --scope project --clients claude-code,pi,codex --project-root .
+# or: ./install.sh --scope project --clients claude-code,pi,codex --project-root .
+```
+
+Puts the skill only into the project, where each host looks for project skills, and nothing under `$HOME`:
+
+| Host | Skill | Commands |
+|------|-------|----------|
+| Claude Code | `.claude/skills/memory-bank` | `.claude/commands/*.md` |
+| Pi | `.agents/skills/memory-bank` (Pi reads project `.agents/skills/` and `.pi/skills/`; needs project trust) | `.pi/prompts/*.md` |
+| Codex | `.agents/skills/memory-bank` (Codex repo skill scope) + Memory Bank block in `AGENTS.md` | — (Codex prompts are user-level only) |
+
+Skill dirs are symlinks to the installed bundle; every installed path is added to a managed block in `.gitignore`. Re-run to update. Hooks are not installed in this scope; other hosts need the global install.
+
 ### Add cross-agent support (Cursor, Windsurf, OpenCode, etc.)
 
 Three ways — pick whichever matches your workflow:
@@ -332,6 +349,16 @@ The through-line: **researchers, reviewers, and the judge maintain these files a
 ## Teams, goals and QA
 
 Three commands turn the single-agent loop into a delivery system. Each one runs on top of `/mb work`, so every gate you configured still applies.
+
+### Team / multi-user mode — one bank, several people
+
+A bank with a `users/` folder is a multi-user bank. Personal files — `status.md`, `checklist.md`, `roadmap.md`, `progress.md`, `plans/`, `notes/`, `orchestrator-console.md` — live in `users/<nick>/`; `agreements.md`, `specs/`, `RULES.md`, `lessons.md`, `backlog.md`, `research.md` stay shared in the root. Without `users/` nothing changes.
+
+- **Who you are:** `MB_USER`; else your `git config user.email` looked up in `users/users.json` (`{"users": {"<nick>": {"emails": [...]}}}`); else the part of the email before `@` (recorded in `users.json` on first use). Neither → `export MB_USER=<nick>`.
+- **Start:** `mb-init-bank.sh --users` for a new bank; `mb-users.sh migrate [--user <nick>] [--dry-run]` moves an existing bank's personal files to `users/<nick>/`.
+- **Shared view:** the root `status.md`, `roadmap.md`, `checklist.md` are built from everyone's files (one section per user, every item tagged `@nick`) — rebuilt after each personal write; after a `git merge` run `mb-users.sh build`. Don't edit them by hand.
+- **progress.md** merges with `merge=union` (`.gitattributes`, written by `enable`/`migrate`/`init --users`).
+- **Decisions:** `mb-agree.sh add|question` records the entry without a number in `users/<nick>/agreements-pending.md`; `mb-agree.sh promote` gives all pending entries their AGR/Q numbers in time order and syncs the managed blocks. No number collisions across branches.
 
 ### `/mb team` — parallel tracks in one working tree
 

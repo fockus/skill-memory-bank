@@ -28,6 +28,11 @@ subcommand from a bare statement.
 | `resolve N` | — | Close open question `Q-N` | `0`; `1` not found |
 | `list` | `[--all]` | Print `## Active` (default) or the whole registry | `0` |
 | `sync` | — | Rebuild the managed block in `CLAUDE.md`/`AGENTS.md` from the file (reconciles hand edits) | `0`; `1` damaged block/file |
+| `promote` | — | Multi-user bank only: number every user's pending entries (oldest first) into the registry, then sync | `0`; `1` not a multi-user bank |
+
+Multi-user bank (`<bank>/users/` exists): `add` and `question` write an unnumbered entry to
+`users/<nick>/agreements-pending.md` and print `pending @<nick>: ...` instead of an id — announce
+it as pending; the AGR/Q number appears after `promote`.
 
 Statements are single-line — an embedded newline is a usage error (exit `2`). Every mutating
 subcommand takes the `<bank>/.agreements.lock` (same `_lock_acquire`/`_lock_release` idiom as

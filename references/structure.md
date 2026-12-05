@@ -19,6 +19,7 @@
   - [`reports/` — free-form reports](#reports--free-form-reports)
   - [`codebase/` — codebase map](#codebase--codebase-map)
 - [Control envelopes](#control-envelopes)
+- [Multi-user bank (`users/`)](#multi-user-bank-users)
 - [Global storage paths](#global-storage-paths)
 - [Old patterns](#old-patterns)
 
@@ -334,6 +335,30 @@ Environment variables that control lifecycle behavior:
 | `MB_UPDATE_CHECK`             | `on`    | SessionStart "newer release?" notice; `off` disables the check entirely (no network, no cache writes) |
 | `MB_UPDATE_CHECK_TTL`         | `86400` | Update-check cache TTL, seconds (24h) — at most one network call per window |
 | `MB_AUTO_UPDATE`              | `off`   | `on` auto-applies an available update for a clean git-clone install only; pipx/pip/brew installs are never auto-run |
+
+## Multi-user bank (`users/`)
+
+The mode is on when `<bank>/users/` exists (`mb-init-bank.sh --users`, `mb-users.sh enable|migrate`).
+
+```
+.memory-bank/
+├── users/
+│   ├── users.json                  # {"users": {"<nick>": {"emails": [...]}}}
+│   └── <nick>/
+│       ├── status.md  checklist.md  roadmap.md  progress.md
+│       ├── orchestrator-console.md  agreements-pending.md
+│       ├── plans/  (plans/done/)
+│       └── notes/
+├── status.md  roadmap.md  checklist.md   # built by mb-users.sh build — do not edit
+├── agreements.md  specs/  RULES.md  lessons.md  backlog.md  research.md   # shared
+└── ...
+```
+
+- Nick: `MB_USER` → git `user.email` via `users.json` → email local part reduced to `[a-z0-9-]` (auto-added to `users.json`; a taken nick gets `-2`).
+- Scripts resolve personal paths with `mb_user_dir <bank>` (`scripts/_lib_users.sh`); it returns the bank itself without `users/`.
+- Built files start with `<!-- mb-users build: ... -->`; one `## @<nick>` section per user (sorted), the user's H1 dropped, headings one level down, list items tagged `@<nick>` after the checkbox. Same inputs → same bytes.
+- `.gitattributes`: `.memory-bank/progress.md merge=union` and `.memory-bank/users/*/progress.md merge=union`.
+- Decisions: `users/<nick>/agreements-pending.md` holds unnumbered entries; `mb-agree.sh promote` numbers them into `agreements.md`.
 
 ## Global storage paths
 

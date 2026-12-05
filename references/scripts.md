@@ -29,6 +29,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | Script | Purpose |
 |--------|---------|
 | `_lib.sh` | Shared helpers sourced by other scripts |
+| `_lib_users.sh` | Multi-user bank helpers (sourced by `_lib.sh`): `mb_user_nick`, `mb_user_dir`, `mb_users_rebuild` |
 | `_mb_skill_python.py` | Interpreter bootstrap for Python entry points: re-execs once under `$MB_PYTHON` or the wheel install's `<prefix>/bin/python3` when a bare `python3` cannot import `memory_bank_skill` |
 | `_install_options.sh` | Sourced by `install.sh`: install options and file ownership when no previous install manifest exists (`pipx install --force`, a cleaned Homebrew keg) |
 | `mb-context.sh [--deep]` | Build context from core files (`STATUS` + `plan` + `checklist` + `RESEARCH` + codebase summary). `--deep` shows full codebase docs, `--full` disables the per-file byte cap (`MB_CONTEXT_MAX_BYTES` / `context_max_bytes`, default 12 KB) |
@@ -188,7 +189,11 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | `mb-notify-send.sh "<text>"` | One owner-chat line through the agents-board plugin's own notify seam: imports `notify` (same synthetic-package path as `mb-inbox.sh`), reads `settings.notify` from the gateway `config.yaml`, takes the token from env or `<hermes home>/.env` (never echoed), applies quiet hours (a digest is non-urgent), spends one token under the same `max_per_hour` policy numbers (default 10) — the bucket is process-local, so this one-shot CLI starts full and the gateway's failure notifications keep their own bucket (no starvation in either direction) — and prints the Bot API receipt JSON (`sent`, `message_id`, `chat_id`). Exit 0 sent · 2 usage · 3 plugin missing · 4 notify disabled/unconfigured · 5 quiet hours · 6 rate limited (defensive only: a fresh process starts with a full bucket, unreachable from the CLI) · 7 send failed |
 | `mb-heartbeat.sh [--agents-dir <dir>\|--mb <bank>] [--state <path>] [--now <iso>] [--min-age-minutes N]` | The whole coordination-heartbeat decision for the cron relay, no LLM and no send: reads pending inboxes with the plugin's read-only `max(.pos, .qpos)` math, keeps rows older than 5 minutes (a `null` oldest — a corrupt/unparseable tail — is digest-worthy immediately and labelled `неизвестен/битые записи`), computes the canonical-row sha256 signature and compares it with `<hermes home>/cache/scratch/heartbeat-last.json`, and honours quiet hours without consuming the digest (no state write, so it fires after the window). Prints one JSON line `{action: digest\|unchanged\|quiet, digest_text, rows}` and exits 0; the caller sends `digest_text` through `mb-notify-send.sh` only for `digest`. Never writes `.pos`/`.qpos`, never appends to an inbox |
 | `mb-peek.sh <agent_id> [--lines N]` | Thin wrapper over `mb-agents.sh peek`: the framed (untrusted-data) tail of another agent's context |
-| `mb-agree.sh` | Single writer for the running list of agreements (`agreements.md`): `add\|defer\|reject\|question\|resolve\|list\|sync` + managed-block sync |
+| `mb-agree.sh` | Single writer for the running list of agreements (`agreements.md`): `add\|defer\|reject\|question\|resolve\|list\|sync\|promote` + managed-block sync; in a multi-user bank `add`/`question` go to `users/<nick>/agreements-pending.md` and `promote` numbers them |
+| `mb_agree_pending.py` | Pending decisions of a multi-user bank behind `mb-agree.sh add\|question\|promote` |
+| `mb-users.sh` | Multi-user bank: `whoami`, `build` (shared status/roadmap/checklist from `users/*/`), `enable`, `migrate [--user] [--dry-run]` |
+| `mb_users_build.py` | Deterministic builder of the shared views behind `mb-users.sh build` |
+| `mb-install-project.sh` | `install.sh --scope project`: skill, commands and AGENTS.md block inside one project (claude-code, pi, codex), nothing under `$HOME` |
 
 ### Team runs and resource locks
 
