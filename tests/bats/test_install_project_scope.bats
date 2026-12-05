@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # install.sh --scope project: skill inside the project's agent dirs, nothing global.
 
+load lib/assert
+
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   PROJECT="$(mktemp -d)"
@@ -25,7 +27,7 @@ install_project() {
   [ -f "$PROJECT/.claude/commands/mb.md" ]
   [ -f "$PROJECT/.pi/prompts/mb.md" ]
   grep -qF "$PROJECT/.claude/skills/memory-bank" "$PROJECT/.claude/commands/agree.md"
-  ! grep -qF '$HOME/.claude/skills/memory-bank' "$PROJECT/.claude/commands/agree.md"
+  refute_grep -F '$HOME/.claude/skills/memory-bank' "$PROJECT/.claude/commands/agree.md"
   grep -qF "$PROJECT/.agents/skills/memory-bank" "$PROJECT/.pi/prompts/agree.md"
   grep -qF '<!-- memory-bank:start -->' "$PROJECT/AGENTS.md"
   grep -qF '.agents/skills/memory-bank/rules/RULES.md' "$PROJECT/AGENTS.md"

@@ -1249,5 +1249,6 @@ mb_next_backlog_id() {
 }
 
 # Multi-user bank helpers: mb_user_nick, mb_user_dir, mb_users_rebuild.
+# Guarded: callers that ship _lib.sh alone (test bundles) never use them.
 # shellcheck source=_lib_users.sh
-. "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh"
+[ ! -f "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh" ] || . "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh"

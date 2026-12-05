@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # Multi-user bank: decisions are recorded without a number and numbered on promote.
 
+load lib/assert
+
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   AGREE="$REPO_ROOT/scripts/mb-agree.sh"
@@ -20,9 +22,9 @@ teardown() {
   MB_USER=alice run bash "$AGREE" add "Use PostgreSQL" "$MB"
   [ "$status" -eq 0 ]
   grep -qF '@alice: Use PostgreSQL' "$MB/users/alice/agreements-pending.md"
-  ! grep -q 'AGR-' "$MB/users/alice/agreements-pending.md"
+  refute_grep 'AGR-' "$MB/users/alice/agreements-pending.md"
   [ ! -f "$MB/agreements.md" ]
-  ! grep -q 'mb-agreements:start' "$PROJECT/AGENTS.md"
+  refute_grep 'mb-agreements:start' "$PROJECT/AGENTS.md"
 }
 
 @test "users mode: promote numbers every user's pending decisions in time order and syncs the block" {
@@ -35,7 +37,7 @@ teardown() {
   grep -q '^- AGR-002 .*Second by alice' "$MB/agreements.md"
   grep -q '^- AGR-003 .*Third by bob' "$MB/agreements.md"
   grep -q 'AGR-003' "$PROJECT/AGENTS.md"
-  ! grep -q '@' "$MB/users/alice/agreements-pending.md" "$MB/users/bob/agreements-pending.md"
+  refute_grep '@' "$MB/users/alice/agreements-pending.md" "$MB/users/bob/agreements-pending.md"
   run bash "$AGREE" promote "$MB"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nothing to promote"* ]]

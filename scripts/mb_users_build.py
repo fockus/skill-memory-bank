@@ -50,8 +50,8 @@ def tag_lines(text: str, nick: str) -> list[str]:
 
 
 def shared_name(bank: Path, name: str) -> str:
-    # Keep a bank's existing STATUS.md spelling (case-insensitive filesystems
-    # would otherwise flip it on every build).
+    # Keep a bank's existing upper-case spelling of the file (case-insensitive
+    # filesystems would otherwise flip it on every build).
     upper = name.upper().replace(".MD", ".md")
     return upper if upper in os.listdir(bank) and name not in os.listdir(bank) else name
 
