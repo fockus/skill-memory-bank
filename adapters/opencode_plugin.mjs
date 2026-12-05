@@ -30,7 +30,7 @@ async function read(file, cap = 32768) {
 }
 
 /** @returns {import('@opencode/plugin').Plugin.Plugin} */
-export function createMemoryBankPlugin({ extended = false } = {}) {
+export function createMemoryBankPlugin({ extended = false, global = false } = {}) {
   return {
     id: 'memory-bank',
     async setup(ctx) {
@@ -50,6 +50,20 @@ export function createMemoryBankPlugin({ extended = false } = {}) {
         } catch { return null; }
       };
       const resolveBank = sid => invoke('resolve', sid);
+      // A global plugin is loaded in every OpenCode project. It must stay inert
+      // where there is no bank and where a project-local plugin already owns the
+      // lifecycle, otherwise every project gets Memory Bank context twice (or
+      // without a bank). The project plugin keeps its historical behaviour.
+      if (global) {
+        const localPlugin = path.join(directory, '.opencode', 'plugins', 'memory-bank.js');
+        const hasLocal = await stat(localPlugin).then(info => info.isFile()).catch(() => false);
+        const bank = hasLocal ? '' : await resolveBank('');
+        if (hasLocal || !bank) {
+          controller.abort();
+          await runner.dispose().catch(() => {});
+          return async () => {};
+        }
+      }
       const memory = createSessionMemory({ ctx, directory, runner, locate: session, resolveBank, signal: controller.signal });
       const tools = createToolHooks({ root: skillDir, directory, runner, locate: session, resolveBank });
       const workflow = createWorkflowBinding({ ctx, root: skillDir, directory, runner, locate: session, resolveBank, signal: controller.signal });

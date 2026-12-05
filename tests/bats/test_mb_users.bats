@@ -53,6 +53,29 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
   [ "$output" = "ivan-2" ]
 }
 
+@test "nick: a users.json nick outside [a-z0-9-] is refused, no dir outside users/" {
+  mkdir -p "$MB/users"
+  printf '{"users": {"../evil": {"emails": ["eve@example.com"]}}}\n' > "$MB/users/users.json"
+  git -C "$PROJECT" config user.email "eve@example.com"
+  run nick
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"invalid nick"* ]]
+  run udir
+  [ "$status" -ne 0 ]
+  [ ! -e "$MB/evil" ]
+  [ ! -e "$MB/users/../evil" ]
+}
+
+@test "user dir: a valid users.json nick still resolves to users/<nick>" {
+  mkdir -p "$MB/users"
+  printf '{"users": {"eve-2": {"emails": ["eve@example.com"]}}}\n' > "$MB/users/users.json"
+  git -C "$PROJECT" config user.email "eve@example.com"
+  run udir
+  [ "$status" -eq 0 ]
+  [ "$output" = "$MB/users/eve-2" ]
+  [ -d "$MB/users/eve-2" ]
+}
+
 @test "nick: neither MB_USER nor email is a clear error with the export hint" {
   mkdir -p "$MB/users"
   run nick

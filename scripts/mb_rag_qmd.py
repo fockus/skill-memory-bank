@@ -27,10 +27,10 @@ def _runtime() -> tuple[Path, Path]:
     package = Path(qmd).resolve().parent.parent
     cwd = Path.cwd()
     for root in (cwd, *cwd.parents):
-        if ((root / ".git").exists() or (root / ".memory-bank").is_dir()) and (
-            executable.is_relative_to(root) or package.is_relative_to(root)
-        ):
-            raise RuntimeError(f"Refusing a project-local QMD runtime. {_INSTALL}")
+        if (root / ".git").exists() or (root / ".memory-bank").is_dir():
+            if executable.is_relative_to(root) or package.is_relative_to(root):
+                raise RuntimeError(f"Refusing a project-local QMD runtime. {_INSTALL}")
+            break
     try:
         info = json.loads((package / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:

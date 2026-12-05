@@ -4,12 +4,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-- Multi-user bank: with a `users/` folder, personal `status.md`, `checklist.md`, `roadmap.md`, `progress.md`, `plans/`, `notes/` and `orchestrator-console.md` live in `users/<nick>/`; shared files stay in the root. The nick comes from `MB_USER`, else the git email via `users/users.json`, else the email's local part (recorded on first use). Without `users/` nothing changes.
-- New `scripts/mb-users.sh`: `build` assembles the root `status.md`/`roadmap.md`/`checklist.md` from everyone's files (deterministic, every item tagged `@nick`; also run after each personal write), `migrate [--user] [--dry-run]` moves a legacy bank, `enable`, `whoami`; `mb-init-bank.sh --users`; `progress.md` merges with `merge=union` via `.gitattributes`.
-- `mb-agree.sh` in a multi-user bank: `add`/`question` record unnumbered entries in `users/<nick>/agreements-pending.md`; new `promote` numbers all users' entries in time order and syncs the managed blocks.
-- Readers follow the current user: `/mb context`, the session hooks, the console and the team guard; hooks fall back to the bank root when the user is unknown.
-- `install.sh --scope project` (`memory-bank install --scope project`): the skill only inside one project for Claude Code (`.claude/skills`, `.claude/commands`), Pi (`.agents/skills`, `.pi/prompts`), Codex (`.agents/skills`, `AGENTS.md` block) and Hermes (`.agents/skills`, `.hermes/skills/mb`, after `hermes skills trust`), git-ignored, nothing under `$HOME`.
-- The orchestrator console is never committed: `/mb init`, `mb-users.sh migrate|enable` and the project installer add `.memory-bank/orchestrator-console.md` and `.memory-bank/users/*/orchestrator-console.md` to `.gitignore` (idempotent).
 - Security: `mb-coord.sh` compaction no longer writes through symlinks inside the bank (a linked or irregular archive path is refused and the board stays as it was), keeps the board's file mode, creates new archive files private (0600), and syncs the archive to disk before replacing the board; lock and temp-file cleanup in `mb-coord.sh`, `mb-agree.sh`, `mb-handoff.sh`, `mb-flow-sync.sh`, `mb-flow-verify.sh` and `mb-work-progress-append.sh` handles quotes in paths.
 - The placeholder scan of Python files no longer reports an ellipsis in type hints, `Protocol` stubs and docstrings (`scripts/mb_python_placeholder_lines.py`); real stubs and a custom deny list work as before.
 - Hermes plugin `memory-bank` now guards MB Team orchestrator sessions (`hermes/memory-bank/team_guard.py`, over `scripts/mb_team_guard_core.py`): `pre_tool_call` blocks main-agent edits into the project tree, terminal writes and raw `git commit` with Hermes's block directive, `pre_llm_call` injects the orchestrator rules once plus a console/bank reminder; child agents and ordinary sessions pass, any error fails open, `MB_TEAM_GUARD=off` disables it.
@@ -21,7 +15,26 @@ All notable changes to this project are documented here. The format follows [Kee
 - MB Team gate fixes: the rules gate prints lines naming another unfinished track's file or a changed file outside the commit as a `not this commit` note instead of refusing; `verdict --decision --paths` adds the judge's commit paths to the verdict digest, so `track set --add-files` with exactly those paths no longer forces a fresh judge.
 - MB Team guards: `team commit` refuses a track without a judge `team verdict` bound to the diff it reviewed (`verdict --begin` then `--decision`; no verdict, not GO, or any edit, mode or symlink change after the judge start), and the `mb-team-track` Workflow returns `STALE_SCRIPT` without spawning agents when its `SCRIPT_SHA` differs from `workflow-args`' `script_sha` (`scripts/mb_team_script_sha.py --refresh`).
 - `mb-team-track` Workflow: stages follow each track's size preset (`review_rounds`, per-role `efforts`), the fix agent triages review findings itself (no triage agent), the verifier and judge run the new read-only `team commit-check`, a re-judge sees only the fix diff and its previous blocking items, new `verify` and `fix-review` starts (a `planned` track starting past execute is booked dispatched → returned first), and `team.max_parallel` caps concurrent tracks; `team commit`/`commit-check` no longer refuse over files of a never-dispatched planned track that depends on the committed one, and refuse when the board cannot be read; a blocked fix blocks the track, track diffs include staged changes, review files carry the run id.
-- Before tagging v5.6.0: update the Homebrew formula `sha256` to the published sdist.
+- Before tagging v5.7.1: update the Homebrew formula `sha256` to the published sdist.
+
+## [5.7.1] — 2026-12-05
+
+### Security
+
+- Multi-user bank: a nick read from `users/users.json` must match `[a-z0-9][a-z0-9-]{0,63}`; anything else (for example `../evil` in a committed users.json) is refused with an error instead of becoming a path, and `mb_user_dir` checks the nick again before creating `users/<nick>/`, so personal files can no longer be written outside `users/`.
+
+### Added
+
+- `scripts/mb-supervise.sh`: runs a role command without a wall-clock cut-off; kills only a stalled process tree (no CPU or output growth for `--idle-seconds`, exit 124), an explicit `--max-seconds` cap exits 125, and it writes stdout/stderr logs plus a pollable `heartbeat.json` (`references/pi-native-integration.md`).
+
+## [5.7.0] — 2026-12-05
+
+- Multi-user bank: with a `users/` folder, personal `status.md`, `checklist.md`, `roadmap.md`, `progress.md`, `plans/`, `notes/` and `orchestrator-console.md` live in `users/<nick>/`; shared files stay in the root. The nick comes from `MB_USER`, else the git email via `users/users.json`, else the email's local part (recorded on first use). Without `users/` nothing changes.
+- New `scripts/mb-users.sh`: `build` assembles the root `status.md`/`roadmap.md`/`checklist.md` from everyone's files (deterministic, every item tagged `@nick`; also run after each personal write), `migrate [--user] [--dry-run]` moves a legacy bank, `enable`, `whoami`; `mb-init-bank.sh --users`; `progress.md` merges with `merge=union` via `.gitattributes`.
+- `mb-agree.sh` in a multi-user bank: `add`/`question` record unnumbered entries in `users/<nick>/agreements-pending.md`; new `promote` numbers all users' entries in time order and syncs the managed blocks.
+- Readers follow the current user: `/mb context`, the session hooks, the console and the team guard; hooks fall back to the bank root when the user is unknown.
+- `install.sh --scope project` (`memory-bank install --scope project`): the skill only inside one project for Claude Code (`.claude/skills`, `.claude/commands`), Pi (`.agents/skills`, `.pi/prompts`), Codex (`.agents/skills`, `AGENTS.md` block) and Hermes (`.agents/skills`, `.hermes/skills/mb`, after `hermes skills trust`), git-ignored, nothing under `$HOME`.
+- The orchestrator console is never committed: `/mb init`, `mb-users.sh migrate|enable` and the project installer add `.memory-bank/orchestrator-console.md` and `.memory-bank/users/*/orchestrator-console.md` to `.gitignore` (idempotent).
 
 ## [5.6.0] — 2026-12-05
 

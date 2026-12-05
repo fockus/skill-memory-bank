@@ -48,6 +48,27 @@ def test_prepare_rejects_project_local_qmd_runtime(tmp_path, runtime, monkeypatc
         qmd.prepare(tmp_path / "models")
 
 
+def test_runtime_allows_global_qmd_under_home_when_project_is_nested(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    package = home / ".npm" / "@tobilu" / "qmd"
+    (package / "bin").mkdir(parents=True)
+    (package / "package.json").write_text(json.dumps({"name": "@tobilu/qmd", "version": "2.8.3"}))
+    for name in ("node", "qmd"):
+        (package / "bin" / name).touch(mode=0o700)
+    (home / ".memory-bank").mkdir()
+    (home / ".git").mkdir()
+    project = home / "project"
+    (project / ".git").mkdir(parents=True)
+    monkeypatch.setenv("PATH", str(package / "bin"))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(project)
+
+    executable, found = qmd._runtime()
+
+    assert executable == (package / "bin" / "node").resolve()
+    assert found == package.resolve()
+
+
 def test_prepare_downloads_only_pinned_gguf_and_reuses_it(tmp_path, runtime, monkeypatch):
     content = b"test model"
     monkeypatch.setattr(qmd, "_SHA256", hashlib.sha256(content).hexdigest())

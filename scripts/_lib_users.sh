@@ -38,6 +38,9 @@ if os.path.exists(path):
 users = data.setdefault("users", {})
 for nick in sorted(users):
     if email.lower() in (e.lower() for e in users[nick].get("emails", [])):
+        # users.json is committed: a nick like ../x would steer writes out of users/.
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", nick):
+            sys.exit(f"[memory-bank] invalid nick {nick!r} in {path}: use [a-z0-9][a-z0-9-]{{0,63}}")
         print(nick)
         sys.exit(0)
 base = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", email.split("@")[0].lower())).strip("-") or "user"
@@ -71,6 +74,12 @@ mb_user_dir() {
     return 0
   fi
   nick="$(mb_user_nick "$bank")" || return 1
+  case "$nick" in
+    '' | -* | *[!a-z0-9-]*)
+      echo "[memory-bank] invalid nick '$nick': use [a-z0-9][a-z0-9-]" >&2
+      return 1
+      ;;
+  esac
   mkdir -p "$bank/users/$nick"
   printf '%s\n' "$bank/users/$nick"
 }

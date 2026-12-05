@@ -30,7 +30,7 @@ setup() {
   command -v jq >/dev/null || skip "jq required"
   command -v rsync >/dev/null || skip "rsync required"
   # MB_MANIFEST_PATH: the manifest must land in the SKILL_SRC copy (asserted below).
-  unset MB_WITH_EXTENSIONS MB_CLIENTS MB_LANGUAGE MB_MANIFEST_PATH CODEX_HOME
+  unset MB_WITH_EXTENSIONS MB_CLIENTS MB_LANGUAGE MB_MANIFEST_PATH CODEX_HOME MB_OC_GLOBAL_PLUGIN MB_OC_PARITY_ACCEPTED
 
   FAKE_HOME="$(mktemp -d)"
   PROJECT="$(mktemp -d)"
@@ -124,12 +124,13 @@ run_install() {
   # pi: T3 landed — real files land in the global Pi extensions dir.
   [ -f "$FAKE_HOME/.pi/agent/extensions/memory-bank-session.ts" ]
   [ -f "$FAKE_HOME/.pi/agent/extensions/memory-bank-graph-rag.ts" ]
-  # opencode: T5 landed — global agent roster lands under
-  # ~/.config/opencode/agent/, and this project's plugin.js is the
-  # EXTENDED variant (session-start context injection + per-turn capture).
+  # opencode: global agent roster AND the global lifecycle plugin land under
+  # ~/.config/opencode/. The project keeps no local plugin: the global one is
+  # inert outside a bank and defers to an existing project-local plugin.
   [ -f "$FAKE_HOME/.config/opencode/agent/mb-developer.md" ]
-  grep -qF 'export default createMemoryBankPlugin({ extended: true });' \
-    "$PROJECT/.opencode/plugins/memory-bank.js"
+  [ -f "$FAKE_HOME/.config/opencode/plugins/memory-bank.js" ]
+  grep -qF 'global: true' "$FAKE_HOME/.config/opencode/plugins/memory-bank.js"
+  refute_file "$PROJECT/.opencode/plugins/memory-bank.js"
   [ -f "$MANIFEST" ]
   jq -e '.extensions_installed == ["pi", "opencode"]' "$MANIFEST" >/dev/null
 }
@@ -204,15 +205,15 @@ run_install() {
   [ -f "$graph_ext" ]
   ! grep -q '__MB_' "$session_ext"
   ! grep -q '__MB_' "$graph_ext"
-  # T5 landed — opencode's real targets: global agent roster + this
-  # project's plugin.js upgraded to the extended (session-start injection +
-  # per-turn capture) variant.
+  # opencode's global targets: agent roster + lifecycle plugin under
+  # ~/.config/opencode. No duplicate project-local plugin is written.
   [ -f "$FAKE_HOME/.config/opencode/agent/mb-developer.md" ]
   refute_grep -q '__MB_' "$FAKE_HOME/.config/opencode/agent/mb-developer.md"
-  grep -qF 'export default createMemoryBankPlugin({ extended: true });' \
-    "$PROJECT/.opencode/plugins/memory-bank.js"
+  [ -f "$FAKE_HOME/.config/opencode/plugins/memory-bank.js" ]
+  grep -qF 'global: true' "$FAKE_HOME/.config/opencode/plugins/memory-bank.js"
+  refute_file "$PROJECT/.opencode/plugins/memory-bank.js"
   # No stray un-designed .opencode/extensions dir — OpenCode's global
-  # artifact is the agent roster, not a project-local extensions/ dir.
+  # artifact is the agent roster/plugin, not a project-local extensions/ dir.
   [ ! -d "$PROJECT/.opencode/extensions" ]
 }
 
@@ -224,7 +225,7 @@ run_install() {
 
   run_install --clients opencode --project-root "$PROJECT" --non-interactive --with-extensions=opencode
   [ "$status" -ne 0 ]
-  [[ "$output" == *"global agents install failed"* ]]
+  [[ "$output" == *"global agents/plugin install failed"* ]]
   [ -f "$FAKE_HOME/.config/opencode/agent" ]
   assert_unchanged "$FAKE_HOME/.config/opencode/agent" "$BATS_TEST_TMPDIR/blocker.before"
   # extensions_installed must NOT record opencode on a failed install.
@@ -232,6 +233,7 @@ run_install() {
   jq -e '.extensions_installed == []' "$MANIFEST" >/dev/null
   jq -e '.adapters_failed == ["opencode"]' "$MANIFEST" >/dev/null
   refute_file "$PROJECT/.opencode/plugins/memory-bank.js"
+  refute_file "$FAKE_HOME/.config/opencode/plugins/memory-bank.js"
 }
 
 # ═══════════════════════════════════════════════════════════════

@@ -2,6 +2,17 @@
 
 Stage 1 replaces the opted-in subagent extension's prompt-only router with native handlers. Installation/package wiring remains Stage 5; do not copy this extension alone into the host (its sibling helpers are required).
 
+## Contents
+
+- [Boundary ports (contract-first)](#boundary-ports-contract-first)
+- [Work invocation and recovery](#work-invocation-and-recovery)
+- [Supervising long role runs (scripts/mb-supervise.sh)](#supervising-long-role-runs-scriptsmb-supervisesh)
+- [Opt-in managed startup and current acceptance boundary](#opt-in-managed-startup-and-current-acceptance-boundary)
+- [Session memory (Stage 2)](#session-memory-stage-2)
+- [GraphRAG and vectors (Stage 3)](#graphrag-and-vectors-stage-3)
+- [Guard hooks (Stage 4)](#guard-hooks-stage-4)
+- [Managed entrypoint install (Stage 5)](#managed-entrypoint-install-stage-5)
+
 ## Boundary ports (contract-first)
 
 - Command host: `registerCommand(name, {description, handler(args, ctx)})`, `sendMessage(message, options)`, `sendUserMessage(text)`.
@@ -27,6 +38,33 @@ Work errors preserve source identity, state slots, child receipts and output fil
 - Ensemble review profiles (the bundled `governed` preset) and non-verify fix return steps currently refuse explicitly before dispatch. They are not silently approximated by a single reviewer. Agentic planning workflows also refuse native work execution until an existing executable plan/spec is selected.
 
 Native work preserves source checkboxes for the main owner even after its durable `done` gate passes. The owner closes accepted plan stages separately. An absent native Eval surface is always reported UNVERIFIED; ordinary test RED/GREEN does not manufacture native Eval proof. Protected-path postchecks use reported changed files; pre-mutation tool guards are Stage 4, not an OS sandbox. The Stage 5 installer must package all sibling helpers and prepare inherited-model role definitions before any real host rollout.
+
+## Supervising long role runs (`scripts/mb-supervise.sh`)
+
+A fixed wall-clock timeout is the wrong control for role runs: it kills productive long sessions and
+usually loses the final receipt. Use the progress-based supervisor instead — it is host-agnostic and
+wraps any role CLI (Pi, Claude Code, Codex):
+
+```bash
+bash scripts/mb-supervise.sh --out DIR [--idle-seconds 900] [--max-seconds 0] \
+  [--warn-at 900,1800,3600] [--interval 5] [--grace 10] -- <command> [args...]
+```
+
+- **No total cap by default.** `--max-seconds 0` means unlimited; a run is never cut for being long.
+- **Stall detection, not duration.** The supervisor samples the process tree's CPU (`ps -o time=`) and
+the growth of `DIR/stdout.log`/`DIR/stderr.log`. Only when neither moves for `--idle-seconds` does it
+kill (TERM, then KILL after `--grace`) and exit **124**. A quiet agent between long tool calls still
+burns CPU; a truly wedged one does neither.
+- **Poll a file, don't block.** `DIR/heartbeat.json` (`state`, `elapsed_s`, `cpu_s`, `bytes`, `warns`)
+is rewritten every interval, and `DIR/supervisor.log` records every state change — an orchestrator can
+watch progress while other work continues.
+- **Soft notices instead of kills** at `--warn-at`; exit **125** is reserved for an explicitly requested
+hard cap, **126** for a command that cannot start, **2** for usage.
+- A killed run keeps its partial output and heartbeat, so the caller can tell "stalled" from "failed" and
+re-dispatch only the missing receipt (read-only) instead of relaunching a writer.
+
+Behavioural contract: `tests/bats/test_mb_supervise.bats` (quiet tree killed, talky and CPU-busy trees
+not killed, hard cap only when asked, soft notices, pollable heartbeat, usage errors).
 
 ## Opt-in managed startup and current acceptance boundary
 

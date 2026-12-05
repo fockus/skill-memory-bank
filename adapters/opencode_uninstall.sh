@@ -23,5 +23,5 @@ fi
 if [ -f "$OPENCODE_DIR/.mb-global-extensions-manifest.json" ]; then
   adapter_remove_manifest_files "$OPENCODE_DIR/.mb-global-extensions-manifest.json" "$OPENCODE_DIR" || return 1
   rm -f "$OPENCODE_DIR/.mb-global-extensions-manifest.json" || return 1
-  rmdir "$OPENCODE_DIR/agent" 2>/dev/null || true
+  rmdir "$OPENCODE_DIR/agent" "$OPENCODE_DIR/plugins" 2>/dev/null || true
 fi

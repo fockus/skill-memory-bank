@@ -27,7 +27,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const directory = process.env.PROJECT;
 async function loadV2(sessions = {}, history = {}) {
-  const file = path.join(directory, '.opencode/plugins/memory-bank.js');
+  const file = process.env.MB_V2_PLUGIN || path.join(directory, '.opencode/plugins/memory-bank.js');
   const copy = path.join(directory, 'plugin-under-test.mjs');
   let bootstrap = fs.readFileSync(file, 'utf8');
   if (process.env.MB_V2_FIXTURE_RUNTIME) bootstrap = bootstrap.replace(/from "[^"]+"/, `from ${JSON.stringify(pathToFileURL(process.env.MB_V2_FIXTURE_RUNTIME).href)}`);
@@ -36,6 +36,7 @@ async function loadV2(sessions = {}, history = {}) {
   assert.equal(typeof definition, 'object', 'V2 needs a default definition, not a V1 function');
   assert.equal(definition.id, 'memory-bank');
   const hooks = new Map();
+  const commands = [];
   let pending, previous, signal;
   const events = [];
   const register = (domain) => async (name, callback) => {
@@ -56,7 +57,18 @@ async function loadV2(sessions = {}, history = {}) {
         return structuredClone(history[sessionID] ?? []);
       },
     },
+    shell: { hook: register('shell') },
     tool: { hook: register('tool') },
+    command: {
+      async transform(fn) {
+        const editor = { add(definition) { commands.push(definition); } };
+        await fn(editor);
+        return { async dispose() {} };
+      },
+      async list() {
+        return { data: commands.map(({ name, description }) => ({ name, description })) };
+      },
+    },
     event: { subscribe(options) {
       signal = options.signal;
       return { [Symbol.asyncIterator]() { return this; }, next() {
@@ -78,6 +90,7 @@ async function loadV2(sessions = {}, history = {}) {
   });
   return {
     hooks,
+    commands,
     async hook(name, event) {
       assert(hooks.has(name), `missing native hook: ${name}`);
       await hooks.get(name)(event);
@@ -92,7 +105,7 @@ async function loadV2(sessions = {}, history = {}) {
     },
     async dispose() {
       await cleanup();
-      assert(signal.aborted, 'event stream must be aborted');
+      if (signal) assert(signal.aborted, 'event stream must be aborted');
       assert.equal(hooks.size, 0, 'registrations must be disposed');
     },
   };
@@ -108,5 +121,5 @@ function completedTurn(userID, answerID, text, answer = 'What changed: Request h
 }
 JS
   cat >> "$script"
-  PROJECT="$PROJECT" MB_V2_FIXTURE_RUNTIME="$fixture_runtime" node "$script"
+  PROJECT="$PROJECT" MB_V2_FIXTURE_RUNTIME="$fixture_runtime" MB_V2_PLUGIN="${MB_V2_PLUGIN:-}" node "$script"
 }

@@ -12,7 +12,7 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 
 ## Metrics
 
-- VERSION: **5.6.0**; scripts: 42 sh / 9 py; hooks: 10; agents: 17 dispatchable + partials; commands: 24
+- VERSION: **5.7.1**; scripts: 42 sh / 9 py; hooks: 10; agents: 17 dispatchable + partials; commands: 24
 - Tests (baseline 2026-06-10): pytest 1190 / bats 779, 0 failed — свежие числа по сессиям в `progress.md`
 - RAG closure verification 2026-11-25: independent installed-wheel recheck PASS; Bats 4156 passed / 16 skipped; pytest 5219 passed / 22 skipped / 6 timeouts (all six passed on serial rerun). The separate `/mb done` test gate returned red; see the override record in `progress.md`.
 - Audit fixes 2026-09-14: R01–R15 закрыты; полный pytest **2614 passed, 1 skipped**, связанные Bats/linters/wheel smoke прошли; независимая проверка 6/6 этапов ([отчёт](reports/2026-09-14_skill-audit-remediation.md)).
