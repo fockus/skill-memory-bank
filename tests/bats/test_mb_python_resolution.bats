@@ -181,7 +181,7 @@ EOF
 
 @test "mb-progress-chain.sh run directly from a wheel layout uses <prefix>/bin/python3" {
   local prefix bank="$TMPDIR/bank"
-  prefix="$(_make_wheel_layout _lib.sh mb-progress-chain.sh)"
+  prefix="$(_make_wheel_layout _lib.sh _lib_users.sh mb-progress-chain.sh)"
   mkdir -p "$bank" && printf '# Progress\n\n## 2026-01-01\n- entry\n' > "$bank/progress.md"
   run env -u MB_PYTHON bash "$prefix/share/memory-bank-skill/scripts/mb-progress-chain.sh" --verify "$bank"
   [ "$status" -eq 0 ]
@@ -225,7 +225,7 @@ EOF
 
 @test "shell callers of memory_bank_skill (profile, consolidate) use <prefix>/bin/python3 from a wheel layout" {
   local prefix bank="$TMPDIR/bank"
-  prefix="$(_make_wheel_layout _lib.sh mb-profile.sh mb-consolidate.sh)"
+  prefix="$(_make_wheel_layout _lib.sh _lib_users.sh mb-profile.sh mb-consolidate.sh)"
   mkdir -p "$bank" && printf '# Progress\n' > "$bank/progress.md"
   run env -u MB_PYTHON bash "$prefix/share/memory-bank-skill/scripts/mb-profile.sh" show
   [ "$(sed -n '1,2p' "$TMPDIR/wheel-python.argv" | tr '\n' ' ')" = "-m memory_bank_skill.rules_profile " ]

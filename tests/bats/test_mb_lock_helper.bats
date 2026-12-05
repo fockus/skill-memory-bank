@@ -23,7 +23,8 @@ setup() {
 
   # Dispatcher runs a helper (or the extracted mb-agree private lock) in its own
   # process, so the bats test shell keeps normal set -e failure detection.
-  sed -n '117,176p' "$REPO_ROOT/scripts/mb-agree.sh" > "$TMPROOT/agree_lock.sh"
+  awk '/^_lock_acquire\(\) \{/ { on = 1 } /^_agreements_disabled\(\) \{/ { on = 0 } on' \
+    "$REPO_ROOT/scripts/mb-agree.sh" > "$TMPROOT/agree_lock.sh"
   cat > "$TMPROOT/lockcli" <<EOF
 #!/usr/bin/env bash
 source "$REPO_ROOT/scripts/_lib.sh"
