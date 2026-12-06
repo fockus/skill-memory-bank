@@ -8,7 +8,9 @@
 #   Behavior:
 #     - TTY without flag       → one prompt per host family present (default N).
 #     - flag/env present       → install without prompting (REQ-005).
-#     - no TTY and no flag     → skip silently (REQ-002 default, NFR-001).
+#     - --only opencode, no explicit choice → native global extension by default.
+#     - --no-extensions / --with-extensions=none → explicit base-mode opt-out.
+#     - no TTY and no flag (multi-host)     → skip silently (REQ-002 default).
 #   Output: manifest (top-level .installed-manifest.json written by install.sh)
 #           records `extensions_installed: [...]` — empty when declined/skipped.
 #   No pi/opencode in --clients → the offer is never shown at all.
@@ -81,10 +83,34 @@ run_install() {
 # Help text documents the flag
 # ═══════════════════════════════════════════════════════════════
 
-@test "extensions-offer: --help documents --with-extensions" {
+@test "extensions-offer: --help documents --with-extensions and --no-extensions" {
   run_install --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--with-extensions"* ]]
+  [[ "$output" == *"--no-extensions"* ]]
+}
+
+@test "extensions-offer: --only opencode installs the native global extension by default" {
+  run_install --only opencode --project-root "$PROJECT" --non-interactive
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"opencode parity extensions"* ]]
+  [ -f "$FAKE_HOME/.config/opencode/plugins/memory-bank.js" ]
+  [ -f "$FAKE_HOME/.config/opencode/agent/mb-developer.md" ]
+  [ ! -e "$PROJECT/.opencode" ]
+  jq -e '.extensions_installed == ["opencode"]' \
+    "$FAKE_HOME/.config/opencode/.mb-install-manifest.json" >/dev/null
+}
+
+@test "extensions-offer: --only opencode --no-extensions keeps the base install" {
+  run_install --only opencode --no-extensions --project-root "$PROJECT" --non-interactive
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"opencode parity extensions"* ]]
+  [ ! -e "$FAKE_HOME/.config/opencode/plugins/memory-bank.js" ]
+  [ ! -e "$FAKE_HOME/.config/opencode/agent/mb-developer.md" ]
+  [ -f "$PROJECT/.opencode/plugins/memory-bank.js" ]
+  grep -qF 'extended: false' "$PROJECT/.opencode/plugins/memory-bank.js"
+  jq -e '.extensions_installed == []' \
+    "$FAKE_HOME/.config/opencode/.mb-install-manifest.json" >/dev/null
 }
 
 # ═══════════════════════════════════════════════════════════════

@@ -67,8 +67,9 @@ Use the existing installer with an explicit scope, from a stable bundle location
 
 ```bash
 memory-bank install --only opencode --project-root ~/my-project --non-interactive
-# Explicit extension opt-in; retained on subsequent installs/updates:
-memory-bank install --only opencode --project-root ~/my-project --non-interactive --with-extensions=opencode
+# OpenCode-only installs the global lifecycle plugin + global agents by default.
+# Opt out to keep the project-local base plugin:
+memory-bank install --only opencode --project-root ~/my-project --non-interactive --no-extensions
 memory-bank uninstall --only opencode --project-root ~/my-project --non-interactive
 ```
 
@@ -82,8 +83,8 @@ and scoped uninstall `--force` are refused before installation writes.
 Fresh scoped installs keep ownership/options in
 `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/.mb-install-manifest.json`, outside the
 package bundle. A plain `memory-bank install` then retains this scope and recorded
-extension opt-in, including after package updates. `mb-upgrade.sh` also accepts
-`--only opencode --with-extensions=opencode`. Package managers independently replace
+extension choice (OpenCode default: `opencode`), including after package updates.
+`mb-upgrade.sh` also accepts `--only opencode --no-extensions`. Package managers independently replace
 their own bundle; the installer cannot isolate those changes for other bundle users.
 
 Edited or hashless resources are preserved with a nonzero refusal. Restore the
@@ -215,19 +216,25 @@ Post-commit auto-captures to `progress.md` (respects `.session-lock`,
 
 ### OpenCode
 
-**OpenCode 2 integration draft: final acceptance is pending.** Enable the native
-memory tier explicitly:
+**OpenCode 2 integration draft: final acceptance is pending.** OpenCode-only
+installs enable the native memory tier by default:
 
 ```bash
-bash install.sh --clients opencode --project-root ~/my-project --with-extensions=opencode
+bash install.sh --only opencode --project-root ~/my-project --non-interactive
+# Multi-host installs still opt in explicitly:
+bash install.sh --clients pi,opencode --project-root ~/my-project --with-extensions=opencode
+# Keep the project-local base plugin instead:
+bash install.sh --only opencode --project-root ~/my-project --non-interactive --no-extensions
 ```
 
 `--clients` selects project adapters only: the full installer still updates global
 host resources. OpenCode host files use `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/`
-(`AGENTS.md`, `commands/`, the skill alias and opted-in roles); the bank registry
-stays at `$HOME/.config/opencode/memory-bank/registry.json`. The project uses shared
-`AGENTS.md`, `.opencode/commands/`, `.opencode/agent/` and the auto-discovered
-`.opencode/plugins/memory-bank.js`. No global lifecycle plugin is installed.
+(`AGENTS.md`, `commands/`, the skill alias, the global agent roster and the global
+lifecycle plugin at `plugins/memory-bank.js`); the bank registry stays at
+`$HOME/.config/opencode/memory-bank/registry.json`. The global plugin is inert
+without a project bank and defers to an existing project-local plugin; `--only
+opencode` removes stale project-local lifecycle copies. The project keeps only its
+bank and optional `.memory-bank/pipelines/opencode.yaml` host pipeline.
 
 **Native boundary.** The bootstrap imports the bundle's
 [`{id, setup(ctx)}` plugin](../adapters/opencode_plugin.mjs). It uses command

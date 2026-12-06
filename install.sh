@@ -341,6 +341,8 @@ ONLY=""
 # Empty value = accept every offered host; non-empty = comma list of hosts.
 WITH_EXTENSIONS_FLAG=0
 WITH_EXTENSIONS_VALUE=""
+# --no-extensions is the explicit opt-out (same as --with-extensions=none).
+NO_EXTENSIONS=0
 KEY_RULES_MODE=""           # default|keep; empty = prompt on a TTY, else default/keep
 
 show_help() {
@@ -376,11 +378,14 @@ Options:
                           memory, subagent dispatch, GraphRAG promotion)
                           without an interactive prompt. Bare flag accepts
                           every offered host; a comma list (e.g. pi,opencode)
-                          scopes acceptance to those hosts only. Same effect
-                          as the MB_WITH_EXTENSIONS env var. Ignored unless
-                          --clients includes pi and/or opencode. Declining
-                          (the fresh-install default) keeps base mode;
-                          recorded extension consent survives reinstall.
+                          scopes acceptance to those hosts only. `none` is the
+                          explicit opt-out. Same effect as the MB_WITH_EXTENSIONS
+                          env var. Ignored unless --clients includes pi and/or
+                          opencode. Recorded extension consent survives reinstall.
+  --no-extensions         Explicitly decline the host parity-extension offer
+                          (same as --with-extensions=none). --only opencode
+                          installs the global lifecycle plugin + global agents
+                          by default; use this flag to keep the base install.
   --help                  Show this message.
 
 A re-install reuses saved scope, extension consent, language, comments
@@ -425,6 +430,8 @@ while [ $# -gt 0 ]; do
       ;;
     --non-interactive)
       NON_INTERACTIVE=1; shift ;;
+    --no-extensions)
+      NO_EXTENSIONS=1; shift ;;
     --key-rules|--key-rules=*)
       if [ "$1" = "--key-rules" ]; then KEY_RULES_MODE="${2:-}"; shift; else KEY_RULES_MODE="${1#--key-rules=}"; fi
       shift
@@ -469,6 +476,14 @@ if [ "$WITH_EXTENSIONS_FLAG" != "1" ] && [ -n "${MB_WITH_EXTENSIONS+x}" ]; then
   WITH_EXTENSIONS_FLAG=1
   WITH_EXTENSIONS_VALUE="$MB_WITH_EXTENSIONS"
 fi
+if [ "$NO_EXTENSIONS" = 1 ]; then
+  if [ "$WITH_EXTENSIONS_FLAG" = 1 ]; then
+    echo "[install.sh] --no-extensions conflicts with --with-extensions/MB_WITH_EXTENSIONS" >&2
+    exit 1
+  fi
+  WITH_EXTENSIONS_FLAG=1
+  WITH_EXTENSIONS_VALUE=none
+fi
 
 mb_opencode_install_scope || exit 1
 mb_validate_opencode_scope || exit 1
@@ -493,6 +508,13 @@ if [ "$WITH_EXTENSIONS_FLAG" = 0 ] && [ -f "$PREV_MANIFEST_SRC" ]; then
       if [ "$WITH_EXTENSIONS_VALUE" = none ]; then WITH_EXTENSIONS_FLAG=0; WITH_EXTENSIONS_VALUE=""; fi
     fi
   fi
+fi
+# --only opencode is the native OpenCode path: accept the global lifecycle
+# extension by default. An explicit --no-extensions / --with-extensions=none
+# or a saved choice that excludes opencode wins.
+if [ "$ONLY" = opencode ] && [ "$WITH_EXTENSIONS_FLAG" = 0 ] && [ "$NO_EXTENSIONS" = 0 ]; then
+  WITH_EXTENSIONS_FLAG=1
+  WITH_EXTENSIONS_VALUE=opencode
 fi
 # No usable manifest (pipx --force / reinstall, a cleaned brew keg): infer the
 # options from what the earlier install left in $HOME and this project.
@@ -655,13 +677,19 @@ for c in "${CLIENTS_ARR[@]}"; do
 done
 
 # Validate --with-extensions / MB_WITH_EXTENSIONS values (adapter-parity T2).
-# The list is a closed set {pi, opencode} — an unrecognized name (e.g. a typo
+# The list is a closed set {pi, opencode, none} — an unrecognized name (e.g. a typo
 # like "pie") must not be silently swallowed into an honest-looking
 # `extensions_installed: []`; automation could then mistake a typo'd flag for
 # "ran, nothing to do". A *valid* name simply absent from --clients still
 # stays a silent no-op — that's the documented REQ-002 default, enforced by
 # _mb_offer_extensions only ever asking about hosts present in --clients.
 if [ "$WITH_EXTENSIONS_FLAG" = "1" ] && [ -n "$WITH_EXTENSIONS_VALUE" ]; then
+  case ",$WITH_EXTENSIONS_VALUE," in
+    *,none,*) [ "$WITH_EXTENSIONS_VALUE" = none ] || {
+      echo "[install.sh] 'none' must be used alone in --with-extensions" >&2
+      exit 1
+    } ;;
+  esac
   IFS=',' read -ra with_ext_arr <<< "$WITH_EXTENSIONS_VALUE"
   for we in "${with_ext_arr[@]}"; do
     # Trim LEADING/TRAILING whitespace only (not internal): `${we// /}` used
@@ -673,7 +701,7 @@ if [ "$WITH_EXTENSIONS_FLAG" = "1" ] && [ -n "$WITH_EXTENSIONS_VALUE" ]; then
     we_trimmed="${we_trimmed%"${we_trimmed##*[![:space:]]}"}"
     [ -z "$we_trimmed" ] && continue
     case "$we_trimmed" in
-      pi|opencode) ;;
+      pi|opencode|none) ;;
       *)
         echo "[install.sh] unknown --with-extensions host '$we_trimmed'. Valid: pi, opencode" >&2
         exit 1

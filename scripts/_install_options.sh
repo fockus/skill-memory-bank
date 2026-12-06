@@ -36,8 +36,8 @@ mb_validate_opencode_scope() {
     return 1
   fi
   case "${WITH_EXTENSIONS_VALUE:-}" in
-    ''|opencode) ;;
-    *) echo '[install] --only opencode accepts only --with-extensions=opencode' >&2; return 1 ;;
+    ''|opencode|none) ;;
+    *) echo '[install] --only opencode accepts --with-extensions=opencode or --with-extensions=none' >&2; return 1 ;;
   esac
   export MB_INSTALL_ONLY=opencode
 }
