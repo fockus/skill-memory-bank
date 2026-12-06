@@ -3,7 +3,7 @@
 
 Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_usage.py track usage <ID> [--stage S [--round N] --tokens N] [--wall SEC] [--estimate N]
-  mb_team_usage.py track usage-collect --workflow-dir DIR
+  mb_team_usage.py track usage-collect [--workflow-dir DIR] [--external]
 
 usage = {tokens_total, by_stage {executor, verifier, review_r<N>, fix, judge, combined, adapt},
          rounds, wall_seconds, estimate_tokens, kinds {input, cache_creation, cache_read, output},
@@ -14,6 +14,9 @@ and each agent-<id>.jsonl transcript holds message.usage per turn (a streamed tu
 times: counted once per message id). tokens = input + cache_creation + cache_read + output; wall = last
 minus first timestamp of the agent. An agent without a transcript is reported in `missing`, never
 guessed; an agent already in `usage.agents` is skipped, so a second collect adds nothing.
+`--external` adds the external models (Pi `--mode json`, codex `exec --json`, AGR-254) from each
+track's reports/<topic>/<ID>-review/*.out.md: kinds, tokens and `cost_usd` (Pi reports it); each file
+once (`usage.sources`); an output without usage (text mode) is listed in `no_usage`.
 Exit: 0 ok · 2 bad input.
 """
 
@@ -23,11 +26,13 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mb_team_ext_usage as ext_usage  # noqa: E402
 import mb_team_state as st  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
@@ -61,6 +66,8 @@ def add(
     wall: float = 0,
     kinds: dict | None = None,
     agent: str | None = None,
+    cost: float | None = None,
+    source: str | None = None,
 ) -> None:
     """Accumulate into track['usage']; the one place that shapes the field."""
     u = track.setdefault(
@@ -76,6 +83,10 @@ def add(
         u.setdefault("kinds", {})[k] = u.get("kinds", {}).get(k, 0) + v
     if agent:
         u.setdefault("agents", []).append(agent)
+    if cost is not None:
+        u["cost_usd"] = round(u.get("cost_usd", 0) + cost, 6)
+    if source:
+        u.setdefault("sources", []).append(source)
 
 
 def _label_key(label: str) -> tuple[str, str | None]:
@@ -163,6 +174,54 @@ def collect(bank: str, topic: str, run_dir: Path) -> dict:
     return report
 
 
+# Workflow output names (mb-team-track.js stems): <run>-<start>-<step>.out.md
+_OUT = re.compile(
+    r"-(?:round(?P<round>\d+)|(?P<verify>verify)|(?P<combined>combined)\d+|(?P<exec>exec)|(?P<fix>fix)\d+)\.out\.md$"
+)
+
+
+def collect_external(bank: str, topic: str) -> dict:
+    """External model outputs (Pi --mode json, codex --json) under reports/<topic>/<ID>-review, once each."""
+    report: dict = {"added": {}, "no_usage": []}
+    base = Path(bank) / "reports" / topic
+    with st.locked(bank, topic) as team:
+        for track in team["tracks"]:
+            rdir = base / f"{track['id']}-review"
+            if not rdir.is_dir():
+                continue
+            done = set((track.get("usage") or {}).get("sources", []))
+            for path in sorted(rdir.glob("*.out.md")):
+                rel = f"{rdir.name}/{path.name}"
+                m = _OUT.search(path.name)
+                if rel in done or not m:
+                    continue
+                usage = ext_usage.parse(path.read_text(encoding="utf-8", errors="replace"))
+                if usage is None:
+                    report["no_usage"].append(rel)
+                    continue
+                key = (
+                    f"review_r{m['round']}"
+                    if m["round"]
+                    else "verifier"
+                    if m["verify"]
+                    else "combined"
+                    if m["combined"]
+                    else "executor"
+                    if m["exec"]
+                    else "fix"
+                )
+                add(
+                    track,
+                    key,
+                    usage["tokens"],
+                    kinds=usage["kinds"],
+                    cost=usage["cost_usd"],
+                    source=rel,
+                )
+                report["added"][rel] = usage["tokens"]
+    return report
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="mb_team_usage.py")
     parser.add_argument("cmd", choices=("track",))
@@ -176,14 +235,21 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--wall", type=float, default=0.0)
     parser.add_argument("--estimate", type=int, default=None)
     parser.add_argument("--workflow-dir", default="")
+    parser.add_argument(
+        "--external", action="store_true", help="also read Pi/codex outputs of the tracks"
+    )
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
         topic = st.find_topic(bank, args.topic, closed_too=True)
         if args.action == "usage-collect":
-            if not args.workflow_dir:
-                raise TeamError("usage-collect: --workflow-dir is required")
-            print(json.dumps(collect(bank, topic, Path(args.workflow_dir)), ensure_ascii=False))
+            if not (args.workflow_dir or args.external):
+                raise TeamError("usage-collect: pass --workflow-dir DIR and/or --external")
+            out = collect(bank, topic, Path(args.workflow_dir)) if args.workflow_dir else {}
+            if args.external:
+                ext = collect_external(bank, topic)
+                out = {**out, "external": ext} if args.workflow_dir else ext
+            print(json.dumps(out, ensure_ascii=False))
             return 0
         if not args.id:
             raise TeamError("track usage: track id required")

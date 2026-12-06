@@ -117,7 +117,7 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
         "effort": "medium",
         "review_rounds": 2,
     }
-    assert "env -u OPENAI_API_KEY pi -p" in s["verifier"]["command"]
+    assert "env -u OPENAI_API_KEY pi --mode json -p" in s["verifier"]["command"]
     assert "--tools read,grep,find,ls,bash" in m["verifier"]["command"]
     # wrapper: the tier judge's model, effort low
     assert (

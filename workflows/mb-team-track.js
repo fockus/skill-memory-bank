@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '12e109b6bd809b2014d76a27e7ada9805e5acf04149d03a36ea6e2333c6492ec'
+const SCRIPT_SHA = '8024b09c2e405385090a5efb7f35b78b570cb15441677f0688bc22fbf12999c1'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -88,6 +88,8 @@ const call = async (prompt, o) => {
 const withUsage = (t, res, started) => ({ ...res, wall_seconds: Math.round((Date.now() - started) / 1000),
   usage: USAGE[t.id] || null,
   ...(USAGE[t.id] ? {} : { usage_note: 'agent() results carry no usage: run `track usage-collect --workflow-dir <run dir>`' }) })
+// The answer of an external model: Pi `--mode json` / codex `--json` events unwrapped, plain text as is (AGR-254).
+const ANSWER = (s) => `python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text ${q(`${s}.out.md`)}`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
 
 const RULES = `Repository ${A.tree}; work only there. Team brief (binding: rules, contract, severity scale, test commands): ${A.brief}.
@@ -167,7 +169,7 @@ You drive the external verifier (${role.model} ${role.effort}) for MB Team track
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is an issue "external verifier changed the tree: <files>" (do not revert it yourself).
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit: put every line it reports into issues.
-6. Issues = the external ISSUES list (verbatim, deduplicated) + step 4 + step 5. pass = VERDICT PASS and no issues.
+6. Read the answer with ${ANSWER(s)}. Issues = its ISSUES list (verbatim, deduplicated) + step 4 + step 5. pass = VERDICT PASS and no issues.
 7. Run: ${book(t, '', 'verifier <PASS|FAIL>: <one line>')}
 Return {pass, issues}.`, opts(`verify:${t.id}`, 'Verify', t.wrapper, VERIFY))
 }
@@ -194,7 +196,7 @@ You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at 
 3. Run exactly, in the background, and wait for it to finish (it can take 10–30 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the reviewer CLI is missing or unauthenticated, return verdict SKIPPED with the reason — loudly, never a silent pass.
-4. The real verdict is the LAST "VERDICT:" block of ${s}.out.md.
+4. Read the model's answer with ${ANSWER(s)} (the raw file holds JSON events with the usage); the real verdict is the LAST "VERDICT:" block of that answer.
 5. Run: ${book(t, '', `external review r${round}: <verdict> <counts>`)}
 Return {verdict, file, findings} — file is the output path.`, opts(`review-r${round}:${t.id}`, 'Review', t.wrapper, REVIEW))
 }
@@ -248,7 +250,7 @@ ${numbered(ctx.blocking)}
 Do not re-review the rest of the track: it was judged before. A new problem counts only when the fix diff introduces it.`
     : `Task and DoD ${t.prompt}, executor report ${t.report}, ${ctx.reviewRounds === 0
       ? `no external review ran for size ${ctx.size} (review_rounds 0) and none is required: judge on the DoD, the tests, the rules gate and the report; never ask for review evidence.`
-      : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; verdict blocks are at the END of each .out.md). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
+      : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; read each .out.md through python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text <file>, its verdict block is at the END). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
 The fix ${ctx.unreviewed} is unreviewed (no review round follows it): review that hunk yourself with the same severity scale.` : ''}`
   return call(`${RULES}
 
@@ -279,7 +281,7 @@ ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking.
-6. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
+6. Read the answer with ${ANSWER(s)}. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
 7. Record and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> --evidence ${q(`${s}.out.md`)} --exit-code <exit code> && ${book(t, 'done', 'combined <decision>: <one line>')}
    The command itself refuses GO/GO_WITH_BACKLOG against that output (exit code, VERDICT line, ISSUES); a refusal means: record NO_GO instead.
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)

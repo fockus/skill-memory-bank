@@ -231,6 +231,13 @@ def dep_status(t: dict, tracks: list[dict]) -> str:
     return f"blocked:dep-cancelled:{dead[0]}" if dead else t["status"]
 
 
+def uncached(usage: dict | None) -> int | None:
+    """Tokens without cache reads: the part that drives a subscription's limit and most of the bill."""
+    if not usage:
+        return None
+    return usage["tokens_total"] - (usage.get("kinds") or {}).get("cache_read", 0)
+
+
 def status_json(bank: str, team: dict) -> dict:
     facts = gather(bank, team)
     locks = _json(["bash", script("mb-lock.sh"), "status", "--json", "--mb", bank])
@@ -240,10 +247,16 @@ def status_json(bank: str, team: dict) -> dict:
             "budget_run_id": team.get("budget_run_id"),
             "tracks": [{"id": t["id"], "status": dep_status(t, team["tracks"]), "pipeline": words(t["pipeline"]),
                         "board": board.get("tracks", {}).get(t["id"]), "report": facts["reports"][t["id"]],
-                        "collected": t.get("collected", False), "usage": t.get("usage")} for t in team["tracks"]],
+                        "collected": t.get("collected", False), "usage": t.get("usage"),
+                        "tokens_uncached": uncached(t.get("usage"))} for t in team["tracks"]],
             "resources": locks.get("resources", []), "open_blocked": board.get("open_blocked", []),
             "open_handover": board.get("open_handover", []),
             "review": (team.get("reviews") or [None])[-1], "next": decide(team, facts)}
+
+
+def _usage_text(u: dict, without_reads: int) -> str:
+    cost = f" · ${u['cost_usd']:g}" if u.get("cost_usd") is not None else ""
+    return f" · tokens {u['tokens_total']} ({without_reads} without cache reads){cost}"
 
 
 def print_status(s: dict) -> None:
@@ -259,7 +272,7 @@ def print_status(s: dict) -> None:
         u = t.get("usage")
         print(f"{t['id']:<6}{t['status']:<20}{t['pipeline']:<22}{board:<40}{rep}"
               f"{' (collected)' if t['collected'] else ''}"
-              f"{' · tokens ' + str(u['tokens_total']) if u else ''}")
+              f"{_usage_text(u, t['tokens_uncached']) if u else ''}")
     for r in s["resources"]:
         h = r.get("holder") or {}
         held = f"held by {h.get('owner')} ({h.get('age_s')}s) {h.get('cmd') or ''}".strip() if r.get("held") else "free"
