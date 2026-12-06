@@ -126,8 +126,16 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
 
 What a run may write:
 - An executor/fix writes only the files of its track's globs (another track's files stay closed even
-  in the same tree), its report and Pi's `auth.json` (token refresh). It never writes `.git` or the
-  bank, even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
+  in the same tree); outside them only its report and the run's temp. Pi's own files (`auth.json`
+  too) stay read-only, so an expired login fails the run loudly. It never writes `.git` or the bank,
+  even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
+- Globs become anchored regexes with every character escaped but `*`, `**`, `?`; a glob with `..`, an
+  absolute path or a double quote is refused. Symlinks are resolved by the kernel: a link out of the
+  globs is refused like any other path.
+- A write the sandbox refuses ends the run BLOCKED: the launcher reads the refused paths from the
+  output, appends them to the report under "Sandbox refusal" with STATUS: BLOCKED and books the
+  track blocked. The globs are never widened by the run; the orchestrator decides (`track set
+  --add-files` or another track).
 - A read-only role (verifier, review, verdict) writes only its temp. Devices: `/dev/null`, `/dev/tty`,
   `/dev/fd`.
 - Secrets in HOME (`.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.docker`, `.kube`, `.codex`, `.claude`,

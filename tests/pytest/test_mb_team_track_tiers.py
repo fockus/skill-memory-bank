@@ -274,6 +274,8 @@ def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
     for prompt in (ex, fx):  # the launcher accepts the run and books blocked itself
         assert "a report this run changed" in prompt and "books the track blocked" in prompt
     assert 'a new "Fix execute-fix1" section with a STATUS line' in fx
+    for prompt in (ex, fx):  # a file outside the globs is a refusal, never a silent widening
+        assert "a needed file outside them means: stop with STATUS: BLOCKED naming the path" in prompt
     assert "Hash the content of every file of the track's globs (f/**)" in comb
     assert "leaving out everything under /b/reports/demo/A-review" in comb
     assert "git status --porcelain" not in comb

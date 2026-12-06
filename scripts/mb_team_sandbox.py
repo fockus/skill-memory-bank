@@ -1,6 +1,6 @@
 """The sandbox of an external (Pi) run of a track (MBPIPE-2): macOS sandbox-exec at its fixed system path
 with references/sandbox/pi-writer.sb plus the per-run writes. A writer (executor/fix) writes only the
-files of its track's globs, its report, Pi's auth file and the run's private temp — never .git or the
+files of its track's globs, its report and the run's private temp — never .git or the
 bank, even when the bank lies inside the tree; a read-only role writes only that temp. HOME secrets are
 unreadable; network: port 443 and DNS. No other backend exists: elsewhere a writer is refused."""
 
@@ -25,8 +25,22 @@ def _q(path: str) -> str:
     return f'"{path}"'
 
 
+def _raw(regex: str) -> str:
+    """An SBPL raw regex literal #"…" (backslashes kept as they are); a double quote cannot be carried."""
+    if '"' in regex or "\n" in regex:
+        raise ValueError(f"cannot quote {regex!r} in a sandbox profile")
+    return f'#"{regex}"'
+
+
+def _check_glob(glob: str) -> None:
+    """A track glob stays inside the tree: relative, no `..` segment (symlinks are resolved by the kernel)."""
+    if glob.startswith("/") or ".." in glob.split("/"):
+        raise ValueError(f"track glob {glob!r} leaves the tree")
+
+
 def glob_regex(root: str, glob: str) -> str:
-    """The track glob (mb_team_state.glob_match semantics) as an anchored POSIX regex under root."""
+    """The track glob (mb_team_state.glob_match semantics) as an anchored POSIX regex under root: every
+    character but the glob's `*`, `**` and `?` is escaped, so `.`, `+`, `[`, `(` stay literal."""
     out, i = "", 0
     while i < len(glob):
         if glob.startswith("**/", i):
@@ -47,22 +61,24 @@ def _parents(root: str, glob: str) -> list[str]:
 
 
 def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str,
-            home: str | None = None, pi_dir: str | None = None) -> list[str]:
+            home: str | None = None) -> list[str]:
     """argv before the command. files: the writer's globs ([] for a read-only role); report: its report
     (None for a read-only role). Paths are resolved: sandbox-exec matches real paths."""
     real = os.path.realpath
     root = real(tree)
     rules = []
+    for g in files:
+        _check_glob(g)
     if files:
-        allowed = [f"(regex #{_q(glob_regex(root, g))})" for g in files]
+        allowed = [f"(regex {_raw(glob_regex(root, g))})" for g in files]
         allowed += [f"(literal {_q(d)})" for g in files for d in _parents(root, g)]
         rules.append("(allow file-write* " + " ".join(allowed) + ")")
     rules.append(f"(deny file-write* (subpath {_q(root + '/.git')}) (subpath {_q(real(bank))}))")
-    pi = real(pi_dir or os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent"))
-    own = [os.path.join(pi, "auth.json")]  # token refresh; Pi's settings and extensions stay read-only
+    # Outside the globs only the report and the run's temp (in the base profile) are writable; Pi's own
+    # files (auth.json included) stay read-only: an expired login fails the run loudly instead.
     if report:
-        own.append(os.path.join(real(os.path.dirname(report) or "."), os.path.basename(report)))
-    rules.append("(allow file-write* " + " ".join(f"(literal {_q(p)})" for p in own) + ")")
+        own = os.path.join(real(os.path.dirname(report) or "."), os.path.basename(report))
+        rules.append(f"(allow file-write* (literal {_q(own)}))")
     text = PROFILE.read_text(encoding="utf-8") + "\n" + "\n".join(rules) + "\n"
     return [BACKEND, "-D", f"HOME={real(home or os.path.expanduser('~'))}", "-D", f"TMP={real(tmp)}",
             "-p", text]

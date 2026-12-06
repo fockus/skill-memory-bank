@@ -11,7 +11,8 @@ It runs as argv inside macOS sandbox-exec (mb_team_sandbox) with a private temp 
 opens STEM.prompt.md (stdin) and STEM.out.md (stdout) itself. A writer (executor/fix) needs the sandbox and
 the track's globs; without either it is refused. A read-only role (verifier/review/verdict) runs confined
 where the sandbox exists, else as before (the wrapper's tree-hash guard checks it).
-A writer's run is accepted here (`accept`): exit 0, a non-empty final answer, a report changed by this run
+A sandbox refusal the output reports (`denied`: a path outside the globs) ends a writer's run BLOCKED with
+the paths appended to its report; the globs are never widened here. Otherwise a writer's run is accepted here (`accept`): exit 0, a non-empty final answer, a report changed by this run
 whose new part ends in a STATUS line (fix: a new "<section>" heading with a STATUS line after it).
 Anything else — and STATUS: BLOCKED — is booked `blocked` on the track by this command.
 Every run leaves STEM.out.md.run.json {track, role, attempt, exit_code, sha256, format}: `verdict
@@ -116,6 +117,33 @@ def accept(
     return ("BLOCKED", f"{role} BLOCKED") if found[-1] == "BLOCKED" else (found[-1], "")
 
 
+_DENIED = re.compile(
+    r"EPERM: operation not permitted, \w+ '([^']+)'|^(?:.*?: )?([^:\n]+): Operation not permitted",
+    re.M,
+)
+
+
+def denied(output: str, tmp: str, tree: str = "/") -> list[str]:
+    """Paths the sandbox refused, as the run's output reports them (shell and Node errors; a relative one
+    resolved against the tree); the temp is the run's own and never counts."""
+    own = (tmp.rstrip("/") + "/", os.path.realpath(tmp).rstrip("/") + "/")
+    out: list[str] = []
+    for m in _DENIED.finditer(output):
+        path = os.path.normpath(os.path.join(tree, (m.group(1) or m.group(2)).strip()))
+        if path and not path.startswith(own) and path not in out:
+            out.append(path)
+    return out
+
+
+def _refused(report: str, paths: list[str]) -> str:
+    """A sandbox refusal ends the run BLOCKED, with the paths in the report; globs are never widened here."""
+    reason = "sandbox refused access outside the track globs: " + ", ".join(paths)
+    with open(report, "a", encoding="utf-8") as f:
+        f.write(f"\n\n## Sandbox refusal\n{reason}\n(the orchestrator decides: `track set --add-files` "
+                "or another track)\nSTATUS: BLOCKED\n")
+    return reason
+
+
 def _stem(bank: str, topic: str, tid: str, stem: str) -> str:
     rdir = os.path.realpath(os.path.join(bank, "reports", topic, f"{tid}-review"))
     if os.path.realpath(os.path.dirname(stem)) != rdir:
@@ -179,21 +207,24 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
         }
     before = _read(report)
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
+    err = ""
     try:
-        pre = (
-            sandbox.command(tree, track["files"] if writer else [], report, bank, tmp)
-            if tool
-            else []
-        )
+        try:
+            pre = sandbox.command(tree, track["files"] if writer else [], report, bank, tmp) if tool else []
+        except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
+            return {"status": "BLOCKED", "reason": str(exc), "exit_code": None}
         with open(prompt, "rb") as fin, open(out, "wb") as fout:
-            code = subprocess.run(
+            proc = subprocess.run(
                 [*pre, *argv],
                 stdin=fin,
                 stdout=fout,
                 cwd=tree,
-                stderr=subprocess.STDOUT if merge else None,
+                stderr=subprocess.STDOUT if merge else subprocess.PIPE,
                 env={**os.environ, "TMPDIR": tmp + "/"},
-            ).returncode
+            )
+        code = proc.returncode
+        err = (proc.stderr or b"").decode("utf-8", errors="replace")
+        sys.stderr.write(err)
     except OSError as exc:  # the command itself is missing
         code = 127
         Path(out).write_text(f"{exc}\n", encoding="utf-8")
@@ -220,7 +251,11 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
             "reason": "" if code == 0 else f"exit code {code}",
             "exit_code": code,
         }
-    answer = ext_usage.final_text(data.decode("utf-8", errors="replace"), fmt)
+    text = data.decode("utf-8", errors="replace")
+    refused = denied(text + "\n" + err, tmp, tree) if tool else []
+    if refused:
+        return {"status": "BLOCKED", "reason": _refused(report, refused), "exit_code": code}
+    answer = ext_usage.final_text(text, fmt)
     status, reason = accept(role, before, _read(report), code, answer, section)
     return {"status": status, "reason": reason, "exit_code": code}
 

@@ -42,7 +42,6 @@ def _run(lay: dict, script: str, files: list[str] | None = None, writer: bool = 
         str(lay["bank"]),
         str(lay["tmp"]),
         home=str(lay["home"]),
-        pi_dir=str(lay["home"] / ".pi" / "agent"),
     )
     return subprocess.run(
         [*pre, "sh", "-c", script], cwd=lay["tree"], capture_output=True
@@ -59,13 +58,42 @@ def test_glob_regex_follows_the_track_globs():
     assert not re.compile(sandbox.glob_regex("/r", "a.b")).match("/r/aXb")
 
 
-def test_profile_refuses_a_path_it_cannot_quote():
-    try:
-        sandbox.command('/t"x', ["a/**"], None, "/b", "/tmp/x")
-    except ValueError as exc:
-        assert "quote" in str(exc)
-    else:
-        raise AssertionError("a path with a double quote must be refused")
+def test_profile_refuses_what_it_cannot_carry_or_what_leaves_the_tree():
+    for tree, files in (('/t"x', ["a/**"]), ("/t", ['a/q"x.py']), ("/t", ["a/../b/**"]), ("/t", ["/etc/x"]),
+                        ("/t", ["../up/**"])):
+        try:
+            sandbox.command(tree, files, None, "/b", "/tmp/x")
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {tree} {files}")
+
+
+def test_glob_metacharacters_are_escaped(tmp_path):
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    t = lay["tree"]
+    (t / "d.o").mkdir()
+    (t / "dXo").mkdir()
+    (t / "br[a]").mkdir()
+    globs = ["d.o/x+y (1).py", "br[a]/**"]
+    assert _run(lay, "echo ok > 'd.o/x+y (1).py' && echo ok > 'br[a]/f.py'", files=globs) == 0
+    # names an unescaped pattern would match: '.' any char, '+' repeat, '[a]' a class, '(1)' a group
+    for bad in ("dXo/x+y (1).py", "d.o/xxy (1).py", "d.o/x+y 1.py", "a/f.py"):
+        assert _run(lay, f"echo bad > '{bad}'", files=globs) != 0 and not (t / bad).exists(), bad
+
+
+def test_symlinks_out_of_the_globs_are_refused(tmp_path):
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    t = lay["tree"]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (t / "a" / "out").symlink_to(outside)
+    (t / "a" / "side").symlink_to(t / "b")
+    assert _run(lay, "echo bad > a/out/x") != 0 and not (outside / "x").exists()
+    assert _run(lay, "echo bad > a/side/x") != 0 and not (t / "b" / "x").exists()
 
 
 def test_a_writer_writes_only_its_own_track_files(tmp_path):
@@ -102,11 +130,11 @@ def test_a_read_only_role_writes_no_tree_file_and_no_report(tmp_path):
     assert _run(lay, "echo t > tmp-run/x", files=[], writer=False) == 0
 
 
-def test_pi_settings_and_home_secrets_stay_closed(tmp_path):
+def test_pi_files_and_home_secrets_stay_closed(tmp_path):
     lay = _layout(tmp_path)
     if not REAL:
         return
     pi = lay["home"] / ".pi" / "agent"
-    assert _run(lay, f"echo tok > '{pi}/auth.json'") == 0
+    assert _run(lay, f"echo tok > '{pi}/auth.json'") != 0  # only the report and the temp lie outside the globs
     assert _run(lay, f"echo evil > '{pi}/settings.json'") != 0
     assert _run(lay, f"cat '{lay['home']}/.ssh/id'") != 0

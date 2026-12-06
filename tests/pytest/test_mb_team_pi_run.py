@@ -184,7 +184,7 @@ def test_a_writer_run_is_accepted_and_confined(tmp_path):
     report = _report(bank, "A")
     report.parent.mkdir(parents=True, exist_ok=True)
     script = (
-        f"echo ok > a/x.py; echo bad > b/y.py; echo forged > .memory-bank/reports/demo/team.json.x;"
+        f"echo ok > a/x.py; echo t > \"$TMPDIR/scratch\";"
         f" echo \"$TMPDIR\" > a/tmpdir.txt; printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n"
         + ANSWER
     )
@@ -199,8 +199,7 @@ def test_a_writer_run_is_accepted_and_confined(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1])["status"] == "DONE"
     tree = bank.parent
-    assert (tree / "a" / "x.py").is_file() and not (tree / "b" / "y.py").exists()
-    assert not (bank / "reports" / "demo" / "team.json.x").exists()
+    assert (tree / "a" / "x.py").is_file()
     tmpdir = (tree / "a" / "tmpdir.txt").read_text(encoding="utf-8").strip()
     assert "mb-pi-" in tmpdir and not Path(tmpdir).exists()  # private per run, removed after it
 
@@ -284,3 +283,30 @@ def _track_policy(bank: Path, tid: str) -> str:
     )
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["tracks"][0]["policy"]
+
+
+def test_a_write_outside_the_globs_is_refused_and_reported_blocked_with_its_path(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    script = (f"echo x > b/needed.py; echo f > .memory-bank/reports/demo/team.json.x; printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n" + ANSWER)
+    r, _ = _launch(bank, "A", "executor", script)
+    if not REAL:
+        assert "no sandbox" in _blocked(bank, "A", r)
+        return
+    reason = _blocked(bank, "A", r)
+    needed = str((bank.parent / "b" / "needed.py").resolve())
+    assert "outside the track globs" in reason and needed in reason
+    text = report.read_text(encoding="utf-8")
+    assert text.rstrip().splitlines()[-1].startswith("STATUS: BLOCKED") and needed in text
+    assert _track(bank, "A")["files"] == ["a/**"]  # never widened silently
+    assert not (bank.parent / "b" / "needed.py").exists()
+    assert not (bank / "reports" / "demo" / "team.json.x").exists() and "team.json.x" in reason
+
+
+def test_denied_paths_are_read_from_the_output():
+    out = ("sh: /r/b/x.py: Operation not permitted\n"
+           "Error: EPERM: operation not permitted, open '/r/c d/y.py'\nok\n")
+    assert pi_run.denied(out, "/tmp/run") == ["/r/b/x.py", "/r/c d/y.py"]
+    assert pi_run.denied("sh: /tmp/run/x: Operation not permitted\n", "/tmp/run") == []
+    assert pi_run.denied("sh: line 1: b/x.py: Operation not permitted\n", "/tmp/run", "/r") == ["/r/b/x.py"]
