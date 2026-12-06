@@ -72,7 +72,7 @@ def test_a_policy_change_after_begin_voids_the_judge(tmp_path):
     yaml = (REPO_ROOT / "references" / "pipeline.default.yaml").read_text(encoding="utf-8")
     medium = yaml.index("      medium:")
     changed = yaml[:medium] + yaml[medium:].replace(
-        "judge: {model: opus, effort: high}", "judge: {model: opus, effort: low}", 1
+        "judge: {model: opus, effort: medium}", "judge: {model: opus, effort: low}", 1
     )
     (bank / "pipeline.yaml").write_text(changed, encoding="utf-8")
     r = _run(bank, "verdict", "--tracks", "S", "--decision", "GO")

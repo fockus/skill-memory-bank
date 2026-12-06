@@ -548,13 +548,17 @@ team:
       no_go: escalate
   # Pipeline tiers by track complexity (AGR-223): `track add|set --tier <name>` picks one;
   # a track without a tier runs its size preset as before. Names and count are data: `order`
-  # is also the escalation ladder (`tier escalate`, run by the orchestrator). Executor, fix and
-  # judge are Claude agents `{model, effort}` (optional `agent`); verifier and review may be an
-  # external Pi run `{provider, model, thinking}` (optional `tools`: Pi tool names, space-separated).
-  # `none` drops verifier or review. Not yet (MBPIPE-2, refused by the validator): an external
-  # executor/fix, `verifier.combined`, automatic escalation.
+  # is also the escalation ladder (`tier escalate`, run by the orchestrator). A role is a Claude
+  # agent `{model, effort}` (optional `agent`) or an external Pi run `{provider, model, thinking}`
+  # (optional `tools`: Pi tool names, space-separated). An external executor/fix writes files, so
+  # it runs in a sandbox (macOS sandbox-exec, references/sandbox/pi-writer.sb: writes only to the
+  # track's tree and report, network only HTTPS); where there is none, workflow-args refuses it.
+  # `none` drops verifier or review. `review.verdict: true` + `judge: none`: one review pass gives the
+  # verdict (GO/GO_WITH_BACKLOG/NO_GO, recorded with --evidence) instead of a judge. `wrapper`
+  # {model, effort}: the Claude agent that drives the external runs of the tier.
   # `review.rounds` always run; `extra_on_blocker` more run only after a round with a blocker.
-  # Models are examples: a project overrides them in its pipeline.yaml. pi_command drops
+  # Not yet (refused by the validator): `verifier.combined`, automatic escalation.
+  # Models are examples (AGR-264): a project overrides them in its pipeline.yaml. pi_command drops
   # OPENAI_API_KEY so a subscription login never turns into paid API calls (override to change).
   # Pi runs with `--mode json` (and the external review with `codex exec --json`, AGR-254): the
   # output keeps the model's usage and cost for `track usage-collect --external`; the Workflow reads
@@ -565,26 +569,27 @@ team:
     order: [simple, medium, complex]
     pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi --mode json -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
     levels:
-      # ponytail: until MBPIPE-2 (external DeepSeek executor + combined Sol pass, AGR-223) simple runs
-      # a Claude executor, the Sol verifier and the Opus judge, without review rounds.
       simple:
-        executor: {model: sonnet, effort: medium}
-        fix: {model: sonnet, effort: medium}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
-        review: none
-        judge: {model: opus, effort: high}
+        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
+        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
+        verifier: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read grep find ls bash}
+        review: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, verdict: true}
+        judge: none
+        wrapper: {model: sonnet, effort: medium}
       medium:
+        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        verifier: {model: sonnet, effort: high}
+        review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
+        judge: {model: opus, effort: medium}
+        wrapper: {model: opus, effort: low}
+      complex:
         executor: {model: sonnet, effort: xhigh}
         fix: {model: sonnet, effort: xhigh}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
-        review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
-        judge: {model: opus, effort: high}
-      complex:
-        executor: {model: opus, effort: medium}
-        fix: {model: opus, effort: medium}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
+        verifier: {provider: openai, model: gpt-6.2-sol, thinking: medium, tools: read grep find ls bash}
         review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 2, extra_on_blocker: 0}
         judge: {model: opus, effort: high}
+        wrapper: {model: opus, effort: low}
     # `tier suggest <ID>`: any marker (task, DoD, title, files; case-insensitive substring)
     # → the last tier; simple needs no marker, at most simple_max_lines and every file under
     # simple_files or a simple_markers word; above medium_max_lines → the last tier; above

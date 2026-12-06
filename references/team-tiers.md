@@ -2,7 +2,7 @@
 
 ## Contents
 
-- [Now and in MBPIPE-2](#now-and-in-mbpipe-2)
+- [What is supported](#what-is-supported)
 - [For agents](#for-agents)
 - [Choose a tier](#choose-a-tier)
 - [Configure](#configure)
@@ -17,25 +17,21 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 
 **Backward compatibility.** A track without `--tier` runs its size preset (`team.presets`) exactly as before.
 
-## Now and in MBPIPE-2
+## What is supported
 
-**Works now (MBPIPE-1):**
-- Tiers as data, each with roles from `workflow-args`.
-- `tier show`, `tier suggest` and a manual `tier escalate`.
-- `track add|set --tier`. A tier change drops the track's verdict.
-- The verdict is bound to the tier and its policy revision.
-- `team.checks` (AGR-224).
-- Mandatory review rounds; a further round runs only after a blocker (AGR-222 (7)).
-- Executor, fix and judge are Claude agents. Verifier and review may be external Pi runs (Sol, Astra).
+**Works (MBPIPE-1 + MBPIPE-2):**
+- Tiers as data, each with roles from `workflow-args`; `tier show`, `tier suggest`, a manual `tier escalate`.
+- `track add|set --tier`; a tier change drops the track's verdict. The verdict is bound to the tier
+  and its policy revision.
+- `team.checks` (AGR-224); mandatory review rounds, a further one only after a blocker (AGR-222 (7)).
+- An external executor/fix through Pi, **in a sandbox** (below).
+- A tier without a judge: `review: {…, verdict: true}` + `judge: none` — one review pass gives the
+  verdict, recorded with `verdict --evidence --exit-code` (AGR-264 `simple`).
+- The wrapper model per tier (`wrapper: {model, effort}`).
 
-**Comes in MBPIPE-2:**
-- An external executor/fix through Pi: DeepSeek for `simple`, per AGR-223.
-- The combined pass (`verifier.combined`).
-- Automatic escalation (`escalate.on_no_go`, `escalate.blocker_rounds`).
-
-The validator refuses each of them with "comes in MBPIPE-2". The Workflow script keeps their code
-unreachable. Until then the bundled `simple` tier is a Sonnet (medium) executor, the Sol verifier
-and the Opus (high) judge, without review rounds.
+**Not supported (the validator refuses):** automatic escalation (`escalate.on_no_go`,
+`escalate.blocker_rounds`) — the orchestrator runs `tier escalate`; `verifier.combined` — use
+`review.verdict`.
 
 ## For agents
 
@@ -75,13 +71,13 @@ has a `split` hint: a core in the last tier plus satellites in the lower ones.
 
 ## Configure
 
-Bundled default levels (MBPIPE-1):
+Bundled default levels (AGR-264):
 
-| Tier | Executor / fixer | Verifier | Review | Judge |
-|---|---|---|---|---|
-| `simple` | Sonnet medium | Sol high | none | Opus high |
-| `medium` | Sonnet xhigh | Sol high | Astra medium, 1 round, +1 on blocker | Opus high |
-| `complex` | Opus medium | Sol high | Astra medium, 2 rounds | Opus high |
+| Tier | Executor / fixer | Verifier | Review | Judge | Wrapper |
+|---|---|---|---|---|---|
+| `simple` | Pi DeepSeek flash high (sandbox) | Pi DeepSeek flash max | Sol high, **gives the verdict** | none | Sonnet medium |
+| `medium` | Pi DeepSeek flash max (sandbox) | Sonnet high | Astra medium, 1 round, +1 on blocker | Opus medium | Opus low |
+| `complex` | Sonnet xhigh | Sol medium | Astra medium, 2 rounds | Opus high | Opus low |
 
 The model ids are **examples**: override them, the roles and the rounds in the project's `pipeline.yaml`.
 A project block overrides levels role by role, and `suggest` / `escalate` key by key.
@@ -93,20 +89,49 @@ team:
     order: [simple, medium, complex]        # names, count and the escalation ladder
     pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi --mode json -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session < {prompt} > {out} 2>&1
     levels:
+      simple:
+        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
+        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
+        verifier: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read grep find ls bash}
+        review: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, verdict: true}
+        judge: none
+        wrapper: {model: sonnet, effort: medium}
       medium:
-        executor: {model: sonnet, effort: xhigh}          # Claude agent; optional `agent`
-        fix: {model: sonnet, effort: xhigh}
-        verifier: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash}
+        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        verifier: {model: sonnet, effort: high}             # Claude agent; optional `agent`
         review: {provider: openai, model: gpt-6.2-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
-        judge: {model: opus, effort: high}
+        judge: {model: opus, effort: medium}
+        wrapper: {model: opus, effort: low}
     suggest: {simple_max_lines: 300, medium_max_lines: 1000, split_lines: 1500}
 ```
 
 **Roles**
-- Executor, fix and judge are Claude agents `{model, effort}`, with an optional `agent`.
-- The verifier is either a Claude agent or an external Pi run `{provider, model, thinking, tools}`.
-  The review is always an external Pi run.
-- `none` drops the verifier or the review.
+- Executor, fix and verifier: a Claude agent `{model, effort}` (optional `agent`) or an external Pi run
+  `{provider, model, thinking, tools}`. The review is always an external run. Judge and wrapper are
+  Claude agents only.
+- `none` drops the verifier or the review. `judge: none` goes with `review.verdict: true`: exactly one
+  role gives the verdict.
+- `wrapper` — the Claude agent that drives the tier's external runs; without it, the judge's model,
+  else a Claude verifier's, else the team default (effort low).
+
+**Sandbox of an external executor/fix.** A Pi executor writes files, so `workflow-args` wraps its
+command in a sandbox (`{sandbox}` placeholder, `scripts/mb_team_sandbox.py`):
+- macOS: `sandbox-exec -f references/sandbox/pi-writer.sb`. Writes go only to the track's tree, its
+  report, temp and Pi's own `~/.pi`. Network: outbound HTTPS (the model provider) and DNS only.
+- Elsewhere no sandbox is known: `workflow-args` refuses the track ("needs a sandbox") instead of
+  running Pi unconfined. `MB_TEAM_SANDBOX_EXEC` may name another sandbox-exec-compatible tool
+  (`-f PROFILE -D K=V … CMD`); `none` disables it, which means refusal.
+- The external run counts only with exit 0, a non-empty answer and a fresh report with a STATUS line;
+  otherwise the track is BLOCKED. Its tokens come from `--mode json` (`track usage-collect --external`).
+
+**Verdict review (`review.verdict: true`).** After the verifier, one external review pass reviews the
+track diff and ends with `VERDICT: GO|GO_WITH_BACKLOG|NO_GO`. The wrapper reruns `team.checks` and
+`commit-check`, then records `verdict --begin --tier --policy` and `--decision … --evidence --exit-code`.
+The command refuses GO unless the run exited 0 and its answer holds ONE ISSUES block (empty or "none")
+and one VERDICT line, the last. A NO_GO gets one fix and a re-pass over the fix diff only. A second
+NO_GO in a row stays NO_GO: the orchestrator decides (`tier escalate` or ADaPT). `team commit` still
+needs that recorded GO.
 
 **Validation**
 - Types are strict: `on_no_go: 'false'` is an error, not a silent policy flip.
@@ -160,7 +185,7 @@ mb-team.sh tier escalate <ID> --reason R [--from <tier>]
 - Each event has a stable id (`<ID>-escN`, in the board title): a retry never posts twice, and with
   `--from` it never climbs twice.
 - The new tier drops the verdict. Relaunch `workflow-args --tracks <ID> --start fix`.
-- `escalate.on_no_go` / `escalate.blocker_rounds` (the automatic climb) come in MBPIPE-2.
+- `escalate.on_no_go` / `escalate.blocker_rounds` (the automatic climb) are not supported yet: the validator refuses them.
 
 ## ADaPT in tracks
 

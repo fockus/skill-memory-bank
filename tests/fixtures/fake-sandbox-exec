@@ -1,0 +1,9 @@
+#!/bin/sh
+# Test stand-in for sandbox-exec (tests/pytest/conftest.py): drops `-f PROFILE` and `-D K=V`, runs the rest.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -f|-D) shift 2 ;;
+    *) break ;;
+  esac
+done
+exec "$@"

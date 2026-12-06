@@ -47,7 +47,7 @@ def _tiered(tmp_path: Path, pipeline: str | None = None, **tracks: str) -> Path:
     return bank
 
 
-def test_bundled_tiers_parse_alike_in_both_parsers_and_match_agr_223():
+def test_bundled_tiers_parse_alike_in_both_parsers_and_match_agr_264():
     import yaml
 
     loaded, fallback = (
@@ -55,11 +55,17 @@ def test_bundled_tiers_parse_alike_in_both_parsers_and_match_agr_223():
         minimal_pipeline_load(DEFAULT)["team"]["tiers"],
     )
     assert loaded["order"] == fallback["order"] == ["simple", "medium", "complex"]
-    assert loaded["levels"]["medium"] == fallback["levels"]["medium"]
-    assert loaded["levels"]["simple"] == fallback["levels"]["simple"] | {"review": "none"}
-    assert fallback["levels"]["simple"]["review"] is None
-    # MBPIPE-1: simple runs a Claude executor and a judge; no automatic escalation
-    assert loaded["levels"]["simple"]["executor"] == {"model": "sonnet", "effort": "medium"}
+    for name in ("medium", "complex"):
+        assert loaded["levels"][name] == fallback["levels"][name]
+    assert loaded["levels"]["simple"] == fallback["levels"]["simple"] | {"judge": "none"}
+    simple = loaded["levels"]["simple"]
+    assert (
+        simple["executor"]["provider"] == "opencode-go" and simple["executor"]["thinking"] == "high"
+    )
+    assert simple["review"]["verdict"] is True and simple["wrapper"] == {
+        "model": "sonnet",
+        "effort": "medium",
+    }
     assert loaded["escalate"] == {"on_no_go": False, "blocker_rounds": 0}
 
 
@@ -67,66 +73,65 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
     bank = _tiered(tmp_path, S="simple", M="medium", C="complex")
     by_id = {t["id"]: t for t in _args(bank, "S,M,C")["tracks"]}
     s, m, c = by_id["S"], by_id["M"], by_id["C"]
-    assert (s["tier"], s["model"], s["effort"], s["command"], s["provider"]) == (
-        "simple",
+    # simple (AGR-264): Pi DeepSeek high executor/fix in the sandbox, Pi DeepSeek max verifier,
+    # Sol high review gives the verdict, no judge, Sonnet medium wrapper
+    assert (
+        s["provider"] == "opencode-go"
+        and "--model deepseek-v4.1-flash --thinking high" in s["command"]
+    )
+    assert s["sandboxed"] is True and s["cmd_template"].startswith("{sandbox} ")
+    assert "-f " in s["cmd_values"]["sandbox"] and "TREE=" in s["cmd_values"]["sandbox"]
+    assert s["fix"]["sandboxed"] is True and "--thinking high" in s["fix"]["command"]
+    assert "--thinking max" in s["verifier"]["command"] and s["verifier"]["combined"] is False
+    assert s["verdict"]["model"] == "gpt-6.2-sol" and s["verdict"]["effort"] == "high"
+    assert s["judge"] is None and s["review"] is None and s["review_rounds"] == 0
+    assert (s["wrapper"]["model"], s["wrapper"]["effort"]) == ("sonnet", "medium")
+    # medium: Pi DeepSeek max executor, Sonnet high verifier, Astra 1 (+1 on blocker), Opus medium judge, Opus low wrapper
+    assert (
+        m["sandboxed"] is True
+        and "--thinking max" in m["command"]
+        and "--thinking max" in m["fix"]["command"]
+    )
+    assert (m["verifier"]["model"], m["verifier"]["effort"], m["verifier"]["command"]) == (
         "sonnet",
-        "medium",
-        "",
+        "high",
         "",
     )
-    assert s["verifier"]["combined"] is False and "gpt-6.2-sol" in s["verifier"]["command"]
-    assert s["review"] is None and s["review_rounds"] == 0 and s["judge"]["model"] == "opus"
-    assert (m["model"], m["effort"], m["command"]) == ("sonnet", "xhigh", "")
-    assert m["fix"] == {
-        "agent": "mb-developer",
-        "model": "sonnet",
-        "effort": "xhigh",
-        "provider": "",
-        "command": "",
-    }
-    assert m["verifier"]["combined"] is False and "--thinking high" in m["verifier"]["command"]
     assert (m["review_rounds"], m["review_extra"]) == (1, 1) and "gpt-6.2-astra" in m["review"][
         "command"
     ]
+    assert (m["judge"]["model"], m["judge"]["effort"]) == ("opus", "medium") and m.get(
+        "verdict"
+    ) is None
+    assert (m["wrapper"]["model"], m["wrapper"]["effort"]) == ("opus", "low")
+    # complex: Sonnet xhigh executor, Sol medium verifier, Astra 2 rounds, Opus high judge, Opus low wrapper
+    assert (c["model"], c["effort"], c["command"], c.get("sandboxed", False)) == (
+        "sonnet",
+        "xhigh",
+        "",
+        False,
+    )
     assert (
-        "--tools read,grep,find,ls " in m["review"]["command"]
-        and Path(m["review"]["template"]).is_file()
+        "gpt-6.2-sol" in c["verifier"]["command"]
+        and "--thinking medium" in c["verifier"]["command"]
     )
-    assert m["judge"] == {
-        "agent": "mb-judge",
-        "model": "opus",
-        "effort": "high",
-        "provider": "",
-        "command": "",
-    }
-    assert (c["model"], c["effort"], c["review_rounds"], c["review_extra"]) == (
-        "opus",
-        "medium",
-        2,
-        0,
-    )
+    assert (c["review_rounds"], c["review_extra"]) == (2, 0) and (
+        c["judge"]["model"],
+        c["judge"]["effort"],
+    ) == ("opus", "high")
+    assert (c["wrapper"]["model"], c["wrapper"]["effort"]) == ("opus", "low")
     assert [t["escalate"]["to"] for t in (s, m, c)] == ["medium", "complex", None]
-    assert not s["escalate"]["on_no_go"]
-    assert (
-        s["escalate"]["next"]["tier"] == "medium"
-        and s["escalate"]["next"]["escalate"]["next"]["tier"] == "complex"
-    )
-    assert c["escalate"]["next"] is None
-    assert {k: m["escalate"]["next"][k] for k in ("model", "effort", "review_rounds")} == {
-        "model": "opus",
-        "effort": "medium",
-        "review_rounds": 2,
-    }
     assert "env -u OPENAI_API_KEY pi --mode json -p" in s["verifier"]["command"]
-    assert "--tools read,grep,find,ls,bash" in m["verifier"]["command"]
-    # wrapper: the tier judge's model, effort low
+
+
+def test_an_external_executor_needs_a_sandbox(tmp_path, monkeypatch):
+    bank = _tiered(tmp_path, S="simple", C="complex")
+    monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "none")
+    r = _run(bank, "workflow-args", "--tracks", "S")
+    assert r.returncode == 2 and "needs a sandbox" in r.stderr
     assert (
-        m["wrapper"]["model"] == s["wrapper"]["model"] == "opus" and m["wrapper"]["effort"] == "low"
-    )
-    assert (
-        s["escalate"]["command"].endswith("tier escalate S")
-        and s["escalate"]["blocker_rounds"] == 0
-    )
+        _run(bank, "workflow-args", "--tracks", "C").returncode == 0
+    )  # a Claude executor needs none
 
 
 def test_track_without_tier_keeps_its_size_preset_args(tmp_path):
@@ -157,14 +162,20 @@ def test_invalid_tier_config_names_the_field(tmp_path):
     assert "team.tiers.levels.medium.boss: unknown role" in r.stderr
 
 
-def test_judge_none_without_combined_verifier_is_refused(tmp_path):
-    pipeline = DEFAULT.replace(
-        "        judge: {model: opus, effort: high}\n      complex:",
-        "        judge: none\n      complex:",
+def test_exactly_one_role_gives_the_verdict(tmp_path):
+    no_judge = DEFAULT.replace(
+        "        judge: {model: opus, effort: medium}\n", "        judge: none\n", 1
     )
-    bank = _tiered(tmp_path, pipeline, M="medium")
+    assert no_judge != DEFAULT
+    bank = _tiered(tmp_path, no_judge, M="medium")
     r = _run(bank, "workflow-args", "--tracks", "M")
-    assert r.returncode == 2 and "judge none needs a combined verifier" in r.stderr
+    assert r.returncode == 2 and "judge none goes with `review.verdict: true`" in r.stderr
+    both = DEFAULT.replace(
+        "        judge: none\n", "        judge: {model: opus, effort: high}\n", 1
+    )
+    bank = _tiered(tmp_path / "b", both, S="simple")
+    r = _run(bank, "workflow-args", "--tracks", "S")
+    assert r.returncode == 2 and "exactly one gives the verdict" in r.stderr
 
 
 def test_escalate_moves_up_one_tier_and_books_the_board(tmp_path):
@@ -323,7 +334,7 @@ def test_order_naming_an_undefined_level_is_refused(tmp_path):
 
 
 def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
-    bank = _tiered(tmp_path, S="simple")
+    bank = _tiered(tmp_path, S="medium")  # a judged tier: its GO needs no --evidence
     (bank.parent / "s").mkdir()
     (bank.parent / "s" / "a.py").write_text("x = 1\n", encoding="utf-8")
     for step in (
@@ -332,7 +343,7 @@ def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
         ["verdict", "--tracks", "S", "--begin", *_begin_args(bank)],
         ["verdict", "--tracks", "S", "--decision", "GO"],
         ["track", "set", "S", "--status", "done"],
-        ["track", "set", "S", "--tier", "simple"],
+        ["track", "set", "S", "--tier", "medium"],
     ):
         assert _run(bank, *step).returncode == 0, step
     assert _team(bank)["tracks"][0]["verdict"]["decision"] == "GO"  # same tier: acceptance stays
@@ -397,19 +408,22 @@ def _go_out(tmp_path: Path) -> Path:
     return out
 
 
-def test_mbpipe2_features_are_refused_with_a_clear_message(tmp_path):
+def test_unsupported_features_are_refused_with_a_clear_message(tmp_path):
     err = _show_errors(
         tmp_path,
         "    escalate:\n      on_no_go: true\n      blocker_rounds: 2\n"
         "    levels:\n      medium:\n"
         "        executor: {provider: opencode-go, model: m}\n"
         "        fix: {provider: opencode-go, model: m}\n"
-        "        verifier: {provider: openai, model: m, combined: true}\n",
+        "        verifier: {provider: openai, model: m, combined: true}\n"
+        "        wrapper: {provider: openai, model: m}\n",
     )
+    assert (
+        "executor.provider" not in err and "fix.provider" not in err
+    )  # an external executor is accepted now
     for msg in (
-        "team.tiers.levels.medium.executor.provider: an external executor (Pi) comes in MBPIPE-2",
-        "team.tiers.levels.medium.fix.provider: an external fix (Pi) comes in MBPIPE-2",
-        "team.tiers.levels.medium.verifier.combined: the combined pass comes in MBPIPE-2",
+        "team.tiers.levels.medium.verifier.combined: not supported; give the verdict with `review:",
+        "team.tiers.levels.medium.wrapper.provider: the wrapper is a Claude agent",
         "team.tiers.escalate.on_no_go: automatic escalation comes in MBPIPE-2",
         "team.tiers.escalate.blocker_rounds: automatic escalation comes in MBPIPE-2",
     ):

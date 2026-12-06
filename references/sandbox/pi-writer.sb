@@ -1,0 +1,16 @@
+;; Sandbox of an external (Pi) executor/fix of an MB Team track (MBPIPE-2, macOS sandbox-exec).
+;; Writes: the track's tree, its report file, temp and Pi's own state dir only.
+;; Network: outbound HTTPS (the model provider) and the DNS resolver only.
+;; Params (sandbox-exec -D): TREE, REPORT, TMP, PI_HOME.
+(version 1)
+(allow default)
+(deny network*)
+(allow network-outbound (remote tcp "*:443"))
+(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+(deny file-write*)
+(allow file-write*
+  (subpath (param "TREE"))
+  (literal (param "REPORT"))
+  (subpath (param "TMP"))
+  (subpath (param "PI_HOME"))
+  (subpath "/dev"))

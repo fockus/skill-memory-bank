@@ -13,15 +13,8 @@ import shlex
 import subprocess
 from pathlib import Path
 
-import pytest  # noqa: E402
 from test_mb_team_state import _bank, _team
 from test_mb_team_track_tiers import WORKFLOW
-
-# ponytail: both scenarios run a simple track through the external Pi executor and the combined pass,
-# refused by the validator until MBPIPE-2.
-pytestmark = pytest.mark.skip(
-    reason="MBPIPE-2: external executor/fix and the combined pass are off"
-)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,6 +23,7 @@ cat > /dev/null
 case "$STUB_MODE" in
   exec) printf 'Files: x\\nSTATUS: DONE\\n' > "$STUB_REPORT" ;;
   fix) printf '\\nFix execute-fix1\\nkept: 1\\nSTATUS: DONE\\n' >> "$STUB_REPORT" ;;
+  pass) printf 'ISSUES:\nnone\nVERDICT: PASS\n' ;;
   go) printf 'ISSUES:\\nnone\\nBACKLOG:\\nnone\\nCOMMIT_PATHS:\\nx\\nVERDICT: GO\\n' ;;
   nogo) printf 'ISSUES:\\nmajor a.py:1 missing test x\\nVERDICT: NO_GO\\n' ;;
   *) echo 'provider down' >&2; exit 3 ;;
@@ -64,6 +58,11 @@ const agent = async (prompt, opts) => {
     if (r.status !== 0) { must(grab(/Otherwise run (.+?) and return BLOCKED/, prompt)); return { status: 'BLOCKED', summary: `exit ${r.status}` } }
     must(grab(/DONE_WITH_CONCERNS → run (.+)$/m, prompt));
     return { status: 'DONE', summary: 'ok' };
+  }
+  if (p === 'verify') {  // the external verifier (Pi): its Run-first booking, then the stub's answer
+    must(grab(/Run first: (.+)$/m, prompt));
+    const r = sh(pi, env);
+    return { pass: r.status === 0, issues: r.status === 0 ? [] : [`verifier exit ${r.status}`] };
   }
   if (p.startsWith('combined')) {
     must(grab(/Run first: (.+)$/m, prompt));
@@ -140,9 +139,11 @@ def test_tiers_run_end_to_end_through_the_workflow_with_a_stub_pi(tmp_path):
         "paths": {tid: f"{tid.lower()}/a.py" for tid in "GFE"},
         "modes": {
             "exec:G": ["exec"],
+            "verify:G": ["pass"],
             "combined1:G": ["go"],
             "exec:F": ["fail"],
             "exec:E": ["exec"],
+            "verify:E": ["pass"],
             "combined1:E": ["nogo"],
             "fix:E": ["fix"],
             "combined2:E": ["nogo"],
@@ -163,23 +164,13 @@ def test_tiers_run_end_to_end_through_the_workflow_with_a_stub_pi(tmp_path):
     assert tracks["G"]["status"] == "done" and tracks["G"]["verdict"]["decision"] == "GO"
     # Pi exit 3: the executor wrapper booked blocked, the run says BLOCKED
     assert res["F"]["decision"] == "BLOCKED" and tracks["F"]["status"] == "blocked"
-    # combined NO_GO, same-tier fix, NO_GO again → climb: the medium fixer booked `tier escalate`, the judge closed it
+    # verdict review NO_GO, the sandboxed Pi fixer, NO_GO again: a NO_GO recorded, no climb (automatic escalation is off)
     assert [c for c in out["calls"] if c.endswith(":E")] == [
         "exec:E",
+        "verify:E",
         "combined1:E",
         "fix:E",
         "combined2:E",
-        "fix:E",
-        "judge:E",
     ]
-    assert (res["E"]["escalated_from"], res["E"]["escalated_to"], res["E"]["decision"]) == (
-        "simple",
-        "medium",
-        "GO",
-    )
-    assert tracks["E"]["tier"] == "medium" and tracks["E"]["escalations"][0]["id"] == "E-esc1"
-    assert (
-        "verdict" not in tracks["E"]
-    )  # the climb dropped the simple tier's NO_GO; the judge records anew
-    board = (bank / "COORDINATION.md").read_text(encoding="utf-8")
-    assert board.count("E escalated: tier simple -> medium: NO_GO [E-esc1]") == 1
+    assert res["E"]["decision"] == "NO_GO" and "escalated_to" not in res["E"]
+    assert tracks["E"]["tier"] == "simple" and tracks["E"]["verdict"]["decision"] == "NO_GO"

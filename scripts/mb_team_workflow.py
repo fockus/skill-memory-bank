@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mb_team_sandbox as sandbox  # noqa: E402
 import mb_team_script_sha as script_sha  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_team_tiers as tiers_mod  # noqa: E402
@@ -60,18 +61,34 @@ def review_rounds(pipe: dict, rv: dict) -> int:
     return min(rv["max_rounds"], rv["max_rounds"] if wanted is None else int(wanted))
 
 
+def _sandboxed(role: dict | None, t: dict, ctx: dict, name: str) -> dict | None:
+    """An external executor/fix writes files: it runs only inside the sandbox (MBPIPE-2)."""
+    if not role or not role.get("provider"):
+        return role
+    tool = sandbox.tool()
+    if not tool:
+        raise TeamError(f"track {t['id']}: the external {name} ({role['model']}) needs a sandbox (macOS "
+                        "sandbox-exec or MB_TEAM_SANDBOX_EXEC); none here, refusing to run it unconfined")
+    pre = sandbox.prefix(ctx["tree"], os.path.join(ctx["bank"], t["report"]), tool)
+    # a placeholder, not text: the Workflow fills {sandbox} with the others in its one pass
+    return {**role, "cmd_template": "{sandbox} " + role["cmd_template"], "command": f"{pre} {role['command']}",
+            "cmd_values": {**role["cmd_values"], "sandbox": pre}, "sandboxed": True}
+
+
 def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
     """Track fields of a tiered track (AGR-223); they replace the size-preset roles.
 
-    ctx: tree, team_cmd, template, wrapper (the team default). The wrapper takes the tier judge's
-    model, else a Claude verifier's, else the default. escalate.next carries the next tier's fields,
+    ctx: tree, team_cmd, template, wrapper (the team default), team, bank. The wrapper is the tier's
+    `wrapper`, else takes the tier judge's model, else a Claude verifier's, else the default. escalate.next carries the next tier's fields,
     so the Workflow script climbs without reading the config."""
     try:
         r = tiers_mod.resolve(tiers, tier, ctx["tree"], t["agent"])
     except ValueError as exc:
         raise TeamError(f"track {t['id']}: {exc}") from exc
-    ex, review, verifier = r["executor"], r["review"], r["verifier"]
+    ex, review, verifier = _sandboxed(r["executor"], t, ctx, "executor"), r["review"], r["verifier"]
     claude = r["judge"] or (verifier if verifier and not verifier["command"] else None)
+    wrapper = ({**ctx["wrapper"], **r["wrapper"]} if r["wrapper"]  # the tier names it (AGR-264)
+               else {**ctx["wrapper"], "model": claude["model"]} if claude and claude["model"] else ctx["wrapper"])
     nxt = r["escalate"]["to"]
     return {
         "tier": r["tier"],
@@ -82,11 +99,13 @@ def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
         "cmd_template": ex.get("cmd_template", ""),
         "cmd_values": ex.get("cmd_values", {}),
         "provider": ex["provider"],  # the backend: external Pi when set, else a Claude agent
+        "sandboxed": bool(ex.get("sandboxed")),
         "agent": ex.get("agent") or t["agent"],  # a tier may name the Claude executor agent
         "verifier": verifier,
-        "fix": r["fix"],
+        "fix": _sandboxed(r["fix"], t, ctx, "fix"),
         "judge": r["judge"],
-        "wrapper": {**ctx["wrapper"], "model": claude["model"]} if claude and claude["model"] else ctx["wrapper"],
+        "verdict": r["verdict"],  # review.verdict: that external pass gives the verdict, judge none
+        "wrapper": wrapper,
         "review_rounds": review["rounds"] if review else 0,
         "review_extra": review["extra_on_blocker"] if review else 0,
         "review": {**review, "template": ctx["template"]} if review else None,
@@ -161,7 +180,7 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         )
         if t.get("tier"):
             ctx = {"tree": team["tree"], "team_cmd": team_cmd, "template": template,
-                   "wrapper": tracks[-1]["wrapper"], "team": cfg}
+                   "wrapper": tracks[-1]["wrapper"], "team": cfg, "bank": bank}
             tracks[-1].update(tier_roles(cfg["tiers"], t, t["tier"], ctx))
     return {
         "topic": topic,

@@ -321,6 +321,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_adapt.py` | `adapt record\|split` behind `mb-team.sh` (AGR-226): stop a track for a split (complexity_escalation, not_converging, no_go) and turn a block into follow-up tracks |
 | `mb_team_usage.py` | `track usage\|usage-collect` behind `mb-team.sh`: the one `usage` field of a track (tokens per stage, rounds, wall seconds, estimate), added by hand or collected from a Workflow run's journal and agent transcripts |
 | `mb_team_ext_usage.py` | `text\|usage FILE`: the answer and the usage (input, output, cache_read, cache_creation, cost) of a Pi `--mode json` or codex `exec --json` output |
+| `mb_team_sandbox.py` | the sandbox of an external (Pi) executor/fix: `sandbox-exec -f references/sandbox/pi-writer.sb` on macOS (writes only to the track tree and report, HTTPS only); none elsewhere, so workflow-args refuses |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |

@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mb_team_ext_usage as ext_usage  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_team_tiers as tiers_mod  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
@@ -43,15 +44,18 @@ HEADERS = ("ISSUES:", "BACKLOG:", "COMMIT_PATHS:", "VERDICT:")
 def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
     """Why an external pass's output cannot back an allowing decision; "" when it can.
 
-    The output must come from a run that exited 0, end with `VERDICT: <decision>` and list no ISSUES
-    (or "none"): a GO next to a known defect is never recorded."""
-    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    The run must have exited 0 and its output hold ONE result: exactly one `ISSUES:` block, empty or
+    "none", and exactly one VERDICT line, the last, equal to the decision. Repeated or partial blocks
+    are ambiguous and refused: a GO next to a known defect is never recorded. A Pi / codex JSON output
+    is read through its final answer (mb_team_ext_usage.final_text)."""
+    lines = [x.strip() for x in ext_usage.final_text(text).splitlines() if x.strip()]
     if exit_code != 0:
         return f"the external pass exited {exit_code}"
-    if not lines or lines[-1] != f"VERDICT: {decision}":
-        return f"the output does not end with 'VERDICT: {decision}'"
-    if "ISSUES:" not in lines:
-        return "the output has no ISSUES block"
+    verdicts = [x for x in lines if x.startswith("VERDICT:")]
+    if len(verdicts) != 1 or lines[-1] != f"VERDICT: {decision}":
+        return f"the output must hold one VERDICT line, the last, 'VERDICT: {decision}'"
+    if lines.count("ISSUES:") != 1:
+        return "the output must hold exactly one ISSUES block"
     issues = []
     for line in lines[lines.index("ISSUES:") + 1:]:
         if line.startswith(HEADERS):
@@ -59,6 +63,8 @@ def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
         if line.lower() != "none":
             issues.append(line)
     return f"ISSUES lists {len(issues)} item(s)" if issues else ""
+
+
 BANK_PREFIX = ".memory-bank/"
 
 
