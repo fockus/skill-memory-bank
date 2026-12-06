@@ -91,7 +91,7 @@ team:
   checks: [uv run lint-imports, uv run pytest -q tests/arch]   # AGR-224, every tier and size
   tiers:
     order: [simple, medium, complex]        # names, count and the escalation ladder
-    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session < {prompt} > {out} 2>&1
+    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi --mode json -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session < {prompt} > {out} 2>&1
     levels:
       medium:
         executor: {model: sonnet, effort: xhigh}          # Claude agent; optional `agent`
@@ -119,6 +119,10 @@ team:
 - `workflow-args` passes the template (`cmd_template`) and the quoted values (`cmd_values`) apart. The
   Workflow fills every placeholder in ONE pass over the original template, so a value is never
   scanned for placeholders again.
+- The bundled template runs Pi with `--mode json`, and the bundled external review runs `codex exec --json`.
+  Their outputs keep the model's usage and cost, so `mb-team.sh track usage-collect --external` records
+  external tokens in `track.usage` (AGR-254). The Workflow reads the answer through
+  `scripts/mb_team_ext_usage.py text`. A text-mode command still works, but its tokens are not counted.
 - The BUNDLED template drops `OPENAI_API_KEY`, so a subscription login never turns into paid API calls.
   That is a property of this template, not a guarantee for a project's own `pi_command`: keep
   `env -u OPENAI_API_KEY` when you override it.

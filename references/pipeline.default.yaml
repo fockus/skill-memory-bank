@@ -533,7 +533,7 @@ team:
     model: ""
     effort: ""
     max_rounds: 2
-    command: perl -e 'alarm 1800; exec @ARGV' codex exec --sandbox read-only -C {tree} -m {model} -c model_reasoning_effort={effort} - < {prompt} > {out} 2>&1
+    command: perl -e 'alarm 1800; exec @ARGV' codex exec --json --sandbox read-only -C {tree} -m {model} -c model_reasoning_effort={effort} - < {prompt} > {out} 2>&1
   # Project checks (AGR-224, e.g. `[uv run lint-imports, uv run pytest -q tests/arch]`): every
   # executor and fixer runs them green before handing in, every verifier (any tier or size) reruns them.
   checks: []
@@ -556,11 +556,14 @@ team:
   # `review.rounds` always run; `extra_on_blocker` more run only after a round with a blocker.
   # Models are examples: a project overrides them in its pipeline.yaml. pi_command drops
   # OPENAI_API_KEY so a subscription login never turns into paid API calls (override to change).
+  # Pi runs with `--mode json` (and the external review with `codex exec --json`, AGR-254): the
+  # output keeps the model's usage and cost for `track usage-collect --external`; the Workflow reads
+  # the answer through `mb_team_ext_usage.py text`.
   # pi_command placeholders: {tree} {provider} {model} {thinking} {tools} (workflow-args),
   # {prompt} {out} (each run). Docs: references/team-tiers.md.
   tiers:
     order: [simple, medium, complex]
-    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
+    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi --mode json -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
     levels:
       # ponytail: until MBPIPE-2 (external DeepSeek executor + combined Sol pass, AGR-223) simple runs
       # a Claude executor, the Sol verifier and the Opus judge, without review rounds.
