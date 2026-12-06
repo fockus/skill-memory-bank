@@ -210,8 +210,6 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         "skill": str(SKILL),
         "team": team_cmd,
         "gate": f"{team_cmd} commit-check --tracks",
-        # the trusted launcher of a tier's external roles: the Workflow adds --track, --role and --stem
-        "launch": f"python3 {q(str(SKILL / 'scripts' / 'mb_team_pi_run.py'))} --mb {q(bank)} --topic {q(topic)}",
         "brief": os.path.join(bank, team["brief"]),
         "checks": cfg["checks"],
         "adapt": cfg[

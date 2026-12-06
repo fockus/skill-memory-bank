@@ -27,7 +27,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -40,12 +39,12 @@ import mb_team_ext_usage as ext_usage  # noqa: E402
 import mb_team_sandbox as sandbox  # noqa: E402
 import mb_team_state as st  # noqa: E402
 from mb_pipeline_validate_tiers import dropped, pi_argv  # noqa: E402
+from mb_team_pi_accept import _refused, accept, denied  # noqa: E402,F401
 from mb_team_state import TeamError  # noqa: E402
 from mb_team_tiers import fill  # noqa: E402
 
 ROLES = ("executor", "fix", "verifier", "review", "verdict")
 WRITERS = ("executor", "fix")
-_STATUS = re.compile(r"^STATUS:\s*(DONE_WITH_CONCERNS|DONE|BLOCKED)\s*$")
 
 
 def _role_spec(cfg: dict, track: dict, role: str) -> tuple[dict, str]:
@@ -95,60 +94,27 @@ def _read(path: str | None) -> str | None:
         return None
 
 
-def accept(
-    role: str, before: str | None, after: str | None, code: int, answer: str, section: str
-) -> tuple[str, str]:
-    """(DONE | DONE_WITH_CONCERNS | BLOCKED, reason) of a writer's run; reason "" when accepted."""
-    if code != 0:
-        return "BLOCKED", f"exit code {code}"
-    if not answer.strip():
-        return "BLOCKED", "empty answer"
-    if after is None or after == before:
-        return "BLOCKED", "no fresh report (missing or unchanged by this run)"
-    new = after[len(before) :] if before and after.startswith(before) else after
-    if role == "fix":
-        heads = [i for i, ln in enumerate(new.splitlines()) if section and section in ln]
-        if not heads:
-            return "BLOCKED", f"no new '{section}' section in the report"
-        new = "\n".join(new.splitlines()[heads[-1] :])
-    found = [m.group(1) for ln in new.splitlines() if (m := _STATUS.match(ln.strip()))]
-    if not found:
-        return "BLOCKED", "no STATUS line in the new part of the report"
-    return ("BLOCKED", f"{role} BLOCKED") if found[-1] == "BLOCKED" else (found[-1], "")
+def _review_dir(bank: str, topic: str, tid: str, stem: str) -> tuple[int, str]:
+    """(fd of the track's review dir, the stem's base name). The dir is no symlink and lies in the bank; its
+    artifacts are opened relative to this fd, so a link swapped in afterwards changes nothing."""
+    rdir = os.path.join(bank, "reports", topic, f"{tid}-review")
+    root = os.path.realpath(bank) + "/"
+    real = os.path.realpath(rdir)
+    if os.path.islink(rdir) or not real.startswith(root) or os.path.realpath(os.path.dirname(stem)) != real:
+        raise TeamError(f"--stem must lie in the track's review dir {rdir} (no symlink, inside the bank)", 2)
+    try:
+        fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise TeamError(f"{rdir}: {exc}", 2) from exc
+    return fd, os.path.basename(stem)
 
 
-_DENIED = re.compile(
-    r"EPERM: operation not permitted, \w+ '([^']+)'|^(?:.*?: )?([^:\n]+): Operation not permitted",
-    re.M,
-)
-
-
-def denied(output: str, tmp: str, tree: str = "/") -> list[str]:
-    """Paths the sandbox refused, as the run's output reports them (shell and Node errors; a relative one
-    resolved against the tree); the temp is the run's own and never counts."""
-    own = (tmp.rstrip("/") + "/", os.path.realpath(tmp).rstrip("/") + "/")
-    out: list[str] = []
-    for m in _DENIED.finditer(output):
-        path = os.path.normpath(os.path.join(tree, (m.group(1) or m.group(2)).strip()))
-        if path and not path.startswith(own) and path not in out:
-            out.append(path)
-    return out
-
-
-def _refused(report: str, paths: list[str]) -> str:
-    """A sandbox refusal ends the run BLOCKED, with the paths in the report; globs are never widened here."""
-    reason = "sandbox refused access outside the track globs: " + ", ".join(paths)
-    with open(report, "a", encoding="utf-8") as f:
-        f.write(f"\n\n## Sandbox refusal\n{reason}\n(the orchestrator decides: `track set --add-files` "
-                "or another track)\nSTATUS: BLOCKED\n")
-    return reason
-
-
-def _stem(bank: str, topic: str, tid: str, stem: str) -> str:
-    rdir = os.path.realpath(os.path.join(bank, "reports", topic, f"{tid}-review"))
-    if os.path.realpath(os.path.dirname(stem)) != rdir:
-        raise TeamError(f"--stem must lie in the track's review dir {rdir}", 2)
-    return os.path.join(rdir, os.path.basename(stem))
+def _new(dfd: int, name: str) -> int:
+    """A fresh artifact in the review dir: O_EXCL|O_NOFOLLOW — an existing name (file or link) stops the run."""
+    try:
+        return os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
+    except FileExistsError as exc:
+        raise TeamError(f"{name} exists in the review dir: a run never reuses an artifact", 2) from exc
 
 
 def _book_blocked(bank: str, topic: str, tid: str, reason: str) -> None:
@@ -181,83 +147,80 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
     spec, template = _role_spec(st.configs(bank)[2], track, role)
     tree = os.path.realpath(team["tree"])
     argv, merge, fmt = _argv(template, spec, tree)
-    stem = _stem(bank, topic, tid, stem)
-    prompt, out = f"{stem}.prompt.md", f"{stem}.out.md"
-    if not os.path.isfile(prompt):
-        raise TeamError(f"{prompt}: no prompt file", 2)
+    dfd, base = _review_dir(bank, topic, tid, stem)
+    try:
+        try:
+            fin = os.open(f"{base}.prompt.md", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dfd)
+        except OSError as exc:
+            raise TeamError(f"{base}.prompt.md: no prompt file ({exc.strerror})", 2) from exc
+        with os.fdopen(fin, "rb") as prompt_f:
+            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, merge, fmt)
+    finally:
+        os.close(dfd)
+
+
+def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, section: str,
+            tree: str, argv: list[str], merge: bool, fmt: str) -> dict:
     writer = role in WRITERS
     report = os.path.join(bank, track["report"]) if writer else None
-    tool = (
-        sandbox.BACKEND
-        if sys.platform == "darwin" and os.access(sandbox.BACKEND, os.X_OK)
-        else None
-    )
+    tool = sandbox.BACKEND if sys.platform == "darwin" and os.access(sandbox.BACKEND, os.X_OK) else None
     if writer and not tool:
-        return {
-            "status": "BLOCKED",
-            "reason": "no sandbox here (macOS sandbox-exec): an external writer "
-            "never runs unconfined",
-            "exit_code": None,
-        }
+        return _blocked("no sandbox here (macOS sandbox-exec): an external writer never runs unconfined")
     if writer and not track.get("files"):
-        return {
-            "status": "BLOCKED",
-            "reason": "the track has no globs: a sandboxed writer needs Files",
-            "exit_code": None,
-        }
-    before = _read(report)
+        return _blocked("the track has no globs: a sandboxed writer needs Files")
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
-    err = ""
     try:
         try:
             pre = sandbox.command(tree, track["files"] if writer else [], report, bank, tmp) if tool else []
         except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
-            return {"status": "BLOCKED", "reason": str(exc), "exit_code": None}
-        with open(prompt, "rb") as fin, open(out, "wb") as fout:
-            proc = subprocess.run(
-                [*pre, *argv],
-                stdin=fin,
-                stdout=fout,
-                cwd=tree,
-                stderr=subprocess.STDOUT if merge else subprocess.PIPE,
-                env={**os.environ, "TMPDIR": tmp + "/"},
-            )
-        code = proc.returncode
-        err = (proc.stderr or b"").decode("utf-8", errors="replace")
-        sys.stderr.write(err)
-    except OSError as exc:  # the command itself is missing
-        code = 127
-        Path(out).write_text(f"{exc}\n", encoding="utf-8")
+            return _blocked(str(exc))
+        before = _read(report)
+        out_fd = _new(dfd, f"{base}.out.md")
+        try:
+            rec_fd = _new(dfd, f"{base}.out.md.run.json")
+        except TeamError:
+            os.close(out_fd)
+            raise
+        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, tree, tmp, merge)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    data = Path(out).read_bytes()
     start = track.get("judge_start") or {}
-    Path(f"{out}.run.json").write_text(
-        json.dumps(
-            {
-                "track": tid,
-                "role": role,
-                "attempt": start.get("attempt") if role == "verdict" else None,
-                "exit_code": code,
-                "sha256": hashlib.sha256(data).hexdigest(),
-                "format": fmt,
-            }
-        ),
-        encoding="utf-8",
-    )
+    with os.fdopen(rec_fd, "w", encoding="utf-8") as rec:
+        rec.write(json.dumps({
+            "track": track["id"], "role": role,
+            "attempt": start.get("attempt") if role == "verdict" else None,
+            "exit_code": code, "sha256": hashlib.sha256(data).hexdigest(), "format": fmt}))
     if not writer:
-        return {
-            "status": "RAN",
-            "reason": "" if code == 0 else f"exit code {code}",
-            "exit_code": code,
-        }
+        return {"status": "RAN", "reason": "" if code == 0 else f"exit code {code}", "exit_code": code}
     text = data.decode("utf-8", errors="replace")
-    refused = denied(text + "\n" + err, tmp, tree) if tool else []
+    refused = denied(text + "\n" + err, tmp, tree)
     if refused:
         return {"status": "BLOCKED", "reason": _refused(report, refused), "exit_code": code}
-    answer = ext_usage.final_text(text, fmt)
-    status, reason = accept(role, before, _read(report), code, answer, section)
+    status, reason = accept(role, before, _read(report), code, ext_usage.final_text(text, fmt), section)
     return {"status": status, "reason": reason, "exit_code": code}
+
+
+def _blocked(reason: str) -> dict:
+    return {"status": "BLOCKED", "reason": reason, "exit_code": None}
+
+
+def _exec(cmd: list[str], prompt_f, out_fd: int, tree: str, tmp: str, merge: bool) -> tuple[int, bytes, str]:
+    """(exit code, output bytes, stderr text) of one run; the output goes to the fresh out_fd."""
+    with os.fdopen(out_fd, "w+b") as fout:
+        try:
+            proc = subprocess.run(cmd, stdin=prompt_f, stdout=fout, cwd=tree,
+                                  stderr=subprocess.STDOUT if merge else subprocess.PIPE,
+                                  env={**os.environ, "TMPDIR": tmp + "/"})
+        except OSError as exc:  # the command itself is missing
+            fout.write(f"{exc}\n".encode())
+            fout.flush()
+            fout.seek(0)
+            return 127, fout.read(), ""
+        fout.seek(0)
+        data = fout.read()
+    err = (proc.stderr or b"").decode("utf-8", errors="replace")
+    sys.stderr.write(err)
+    return proc.returncode, data, err
 
 
 def main(argv: list[str]) -> int:

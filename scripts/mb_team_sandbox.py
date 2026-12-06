@@ -54,10 +54,22 @@ def glob_regex(root: str, glob: str) -> str:
 
 
 def _parents(root: str, glob: str) -> list[str]:
-    """Directories of the glob's literal prefix: a writer may create them (mkdir), nothing more."""
+    """Directories of the glob's literal prefix: a writer may only create them as directories (mkdir) —
+    no file under that name, no rename, no removal."""
     literal = glob.split("*", 1)[0].split("?", 1)[0]
     parts = [p for p in literal.split("/")[:-1] if p]
     return [os.path.join(root, *parts[: i + 1]) for i in range(len(parts))]
+
+
+def _report(report: str, bank: str) -> str:
+    """The writer's report as the kernel sees it: a regular file (or a new one) under the bank's reports/,
+    never a symlink and never team.json — its allowance must not reopen the bank."""
+    real = os.path.realpath
+    path = os.path.join(real(os.path.dirname(report) or "."), os.path.basename(report))
+    reports = real(os.path.join(bank, "reports")) + "/"
+    if os.path.islink(path) or not path.startswith(reports) or not path.endswith(".md"):
+        raise ValueError(f"report {report!r} must be a regular .md file under {reports}")
+    return path
 
 
 def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str,
@@ -71,14 +83,16 @@ def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str
         _check_glob(g)
     if files:
         allowed = [f"(regex {_raw(glob_regex(root, g))})" for g in files]
-        allowed += [f"(literal {_q(d)})" for g in files for d in _parents(root, g)]
         rules.append("(allow file-write* " + " ".join(allowed) + ")")
+        dirs = sorted({d for g in files for d in _parents(root, g)})
+        if dirs:
+            rules.append("(allow file-write-create " + " ".join(
+                f"(require-all (literal {_q(d)}) (vnode-type DIRECTORY))" for d in dirs) + ")")
     rules.append(f"(deny file-write* (subpath {_q(root + '/.git')}) (subpath {_q(real(bank))}))")
     # Outside the globs only the report and the run's temp (in the base profile) are writable; Pi's own
     # files (auth.json included) stay read-only: an expired login fails the run loudly instead.
     if report:
-        own = os.path.join(real(os.path.dirname(report) or "."), os.path.basename(report))
-        rules.append(f"(allow file-write* (literal {_q(own)}))")
+        rules.append(f"(allow file-write* (literal {_q(_report(report, bank))}))")
     text = PROFILE.read_text(encoding="utf-8") + "\n" + "\n".join(rules) + "\n"
     return [BACKEND, "-D", f"HOME={real(home or os.path.expanduser('~'))}", "-D", f"TMP={real(tmp)}",
             "-p", text]

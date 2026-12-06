@@ -130,8 +130,14 @@ What a run may write:
   too) stay read-only, so an expired login fails the run loudly. It never writes `.git` or the bank,
   even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
 - Globs become anchored regexes with every character escaped but `*`, `**`, `?`; a glob with `..`, an
-  absolute path or a double quote is refused. Symlinks are resolved by the kernel: a link out of the
-  globs is refused like any other path.
+  absolute path or a double quote is refused (BLOCKED). Symlinks are resolved by the kernel: a link out
+  of the globs (into the bank too) is refused like any other path. The directories of a glob's literal
+  prefix may only be created as directories (mkdir) — no file, rename or removal there.
+- The report must be a regular `.md` file under the bank's `reports/`, never a symlink.
+- The launcher command is built inside the Workflow script from the skill path; args only say which
+  slot a role fills, and a role naming another slot is refused. The run's artifacts (`.out.md`,
+  `.out.md.run.json`) are created relative to the checked review dir (no symlink, inside the bank) with
+  `O_EXCL|O_NOFOLLOW`: an existing name stops the run.
 - A write the sandbox refuses ends the run BLOCKED: the launcher reads the refused paths from the
   output, appends them to the report under "Sandbox refusal" with STATUS: BLOCKED and books the
   track blocked. The globs are never widened by the run; the orchestrator decides (`track set
@@ -147,8 +153,9 @@ What a run may write:
   runs unconfined as before (read-only tools, the wrapper's tree-hash guard).
 
 The launcher accepts a writer's run itself and books the track blocked otherwise: exit code 0, a
-non-empty final answer, a report this run changed whose new part ends in a STATUS line (a fix: a new
-"Fix <start>-<tag>" section with a STATUS line). STATUS: BLOCKED is booked blocked too. Every run
+non-empty final answer, a report this run APPENDED to (an earlier report kept verbatim) whose new part
+ends with a STATUS line as its last line (a fix: exactly one new heading line "Fix <start>-<tag>", and
+the last line of that section is the STATUS). STATUS: BLOCKED is booked blocked too. Every run
 leaves `<out>.run.json` (track, role, `--begin` attempt, exit code, output sha256, format). Tokens come
 from `--mode json` (`track usage-collect --external`).
 
@@ -159,14 +166,16 @@ then records `verdict --begin --tier --policy` and `--decision … --evidence <o
 `verdict --check <decision>` and only then returns it. The command refuses GO unless the launcher's run
 record belongs to this track and the current `--begin` attempt, the output is unchanged since the run,
 the run exited 0 and its final answer holds ONE ISSUES block (empty or "none") and one VERDICT line,
-the last. After a NO_GO a fix and a re-pass over the fix diff only run up to `extra_on_blocker` times;
-then NO_GO stays: the orchestrator decides (`tier escalate` or ADaPT). The verdict keeps the tier and
+the last. Only a NO_GO with a blocker gets a fix and a re-pass over the fix diff, up to
+`extra_on_blocker` times; a NO_GO with majors only stays NO_GO, and a technical failure of the run
+(launcher exit, no answer) is BLOCKED, never a re-pass. Then NO_GO stays: the orchestrator decides (`tier escalate` or ADaPT). The verdict keeps the tier and
 policy revision: `team commit` refuses it when the config changed since (re-run the verdict).
 
 **Validation**
 - Types are strict: `on_no_go: 'false'` is an error, not a silent policy flip.
 - `order` holds unique names, each defined in `levels` after the merge.
 - `pi_command` must contain `{prompt}` and `{out}` and be one command (no shell operators).
+- `review.verdict: true` needs `rounds` ≥ 1.
 
 **Pi tools.** The reviewer only reads (`read grep find ls`). The verifier also gets `bash` for tests.
 

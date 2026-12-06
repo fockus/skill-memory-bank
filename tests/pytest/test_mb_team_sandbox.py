@@ -138,3 +138,52 @@ def test_pi_files_and_home_secrets_stay_closed(tmp_path):
     assert _run(lay, f"echo tok > '{pi}/auth.json'") != 0  # only the report and the temp lie outside the globs
     assert _run(lay, f"echo evil > '{pi}/settings.json'") != 0
     assert _run(lay, f"cat '{lay['home']}/.ssh/id'") != 0
+
+
+def test_a_usual_glob_builds_a_profile():
+    pre = sandbox.command("/t", ["src/**/*.py"], None, "/b", "/tmp/x")
+    assert r'(regex #"^/t/src/(.*/)?[^/]*\.py$")' in pre[-1]
+
+
+def test_glob_parents_may_only_be_created_as_directories(tmp_path):
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    t = lay["tree"]
+    globs = ["a/new/*.py"]
+    assert _run(lay, "echo bad > a/new", files=globs) != 0 and not (t / "a" / "new").exists()  # no file
+    assert _run(lay, "mkdir -p a/new && echo x > a/new/f.py", files=globs) == 0
+    (t / "a" / "new" / "f.py").unlink()
+    assert _run(lay, "rmdir a/new", files=globs) != 0 and (t / "a" / "new").is_dir()  # create only
+    assert _run(lay, "echo bad > a/f.py", files=globs) != 0 and not (t / "a" / "f.py").exists()
+    assert _run(lay, "mv a a2", files=globs) != 0 and (t / "a").is_dir()
+    assert _run(lay, "mv a/new a/old", files=globs) != 0 and (t / "a" / "new").is_dir()
+
+
+def test_a_symlink_into_the_bank_is_refused(tmp_path):
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    (lay["tree"] / "a" / "bank").symlink_to(lay["bank"])
+    assert _run(lay, "echo forged > a/bank/team.json") != 0
+    assert not (lay["bank"] / "team.json").exists()
+
+
+def test_a_report_that_is_a_symlink_or_outside_the_bank_reports_is_refused(tmp_path):
+    lay = _layout(tmp_path)
+    link = lay["bank"] / "reports" / "L.md"
+    link.symlink_to(lay["bank"] / "team.json")
+    for report in (link, lay["bank"] / "team.json", lay["tree"] / "a" / "r.md"):
+        try:
+            sandbox.command(str(lay["tree"]), ["a/**"], str(report), str(lay["bank"]), str(lay["tmp"]))
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted report {report}")
+
+
+def test_no_role_writes_pi_auth(tmp_path):
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    auth = lay["home"] / ".pi" / "agent" / "auth.json"
+    assert _run(lay, f"echo tok > '{auth}'", files=[], writer=False) != 0 and not auth.exists()

@@ -94,7 +94,7 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
     assert (c["judge"]["model"], c["judge"]["effort"]) == ("opus", "high")
     assert (c["wrapper"]["model"], c["wrapper"]["effort"]) == ("opus", "low")
     assert [t["escalate"]["to"] for t in (s, m, c)] == ["medium", "complex", None]
-    assert args["launch"].startswith("python3 ") and "mb_team_pi_run.py" in args["launch"]
+    assert "launch" not in args  # the Workflow builds the launcher command from the skill path
 
 
 def test_args_carry_no_command_or_isolation_claim_for_a_tier_role(tmp_path):
@@ -394,3 +394,11 @@ def test_unsupported_features_are_refused_with_a_clear_message(tmp_path):
         "team.tiers.escalate.blocker_rounds: automatic escalation comes in MBPIPE-2",
     ):
         assert msg in err
+
+
+def test_a_verdict_review_needs_at_least_one_round(tmp_path):
+    err = _show_errors(
+        tmp_path,
+        "    levels:\n      simple:\n        review: {provider: openai, model: m, verdict: true, rounds: 0}\n",
+    )
+    assert "team.tiers.levels.simple.review.rounds: a verdict review needs at least one round" in err

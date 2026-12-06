@@ -87,7 +87,6 @@ _ARGS = {
     "script_sha": digest(WORKFLOW.read_text(encoding="utf-8")),
     "team": "bash /s/scripts/mb-team.sh --mb /b --topic demo",
     "gate": "bash /s/scripts/mb-team.sh --mb /b --topic demo commit-check --tracks",
-    "launch": "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo",
     "review": {
         "command": "codex exec -C /t < {prompt} > {out}",
         "max_rounds": 2,

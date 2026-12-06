@@ -30,7 +30,7 @@ case "$STUB_MODE" in
   fix) printf '\\nFix execute-fix1\\nkept: 1\\nSTATUS: DONE\\n' >> "$STUB_REPORT"; echo 'fixed' ;;
   pass) printf 'ISSUES:\nnone\nVERDICT: PASS\n' ;;
   go) printf 'ISSUES:\\nnone\\nBACKLOG:\\nnone\\nCOMMIT_PATHS:\\nx\\nVERDICT: GO\\n' ;;
-  nogo) printf 'ISSUES:\\nmajor a.py:1 missing test x\\nVERDICT: NO_GO\\n' ;;
+  nogo) printf 'ISSUES:\\nblocker a.py:1 missing test x\\nVERDICT: NO_GO\\n' ;;
   *) echo 'provider down' >&2; exit 3 ;;
 esac
 """
@@ -79,7 +79,7 @@ const agent = async (prompt, opts) => {
       .replace('<COMMIT_PATHS, comma-separated>', sc.paths[id])
       .replace(dec === 'NO_GO' ? ' --status done' : '\u0000', '');
     if (sh(record(d)).status !== 0) { d = 'NO_GO'; must(record(d)) }
-    return { decision: d, rationale: 'r', blocking: d === 'NO_GO' ? ['major a.py:1 missing test x'] : [], backlog: [],
+    return { decision: d, rationale: 'r', blocking: d === 'NO_GO' ? ['blocker a.py:1 missing test x'] : [], backlog: [],
              commit_paths: [sc.paths[id]], orchestrator_checks: [] };
   }
   if (p === 'fix') {

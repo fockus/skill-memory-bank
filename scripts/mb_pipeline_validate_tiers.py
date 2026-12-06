@@ -174,6 +174,8 @@ def _check_role(err, field: str, role: str, spec: dict) -> None:
         err(f"{field}.provider: the {role} is a Claude agent; an external {role} is not supported")
     if "verdict" in spec and (role != "review" or not isinstance(spec["verdict"], bool)):
         err(f"{field}.verdict: true or false, of the review role only")
+    elif spec.get("verdict") and spec.get("rounds") == 0:
+        err(f"{field}.rounds: a verdict review needs at least one round (its last one gives the verdict)")
     if "combined" in spec:  # the old schema, whatever its value: review.verdict replaced it
         err(f"{field}.combined: not supported; give the verdict with `review: {{…, verdict: true}}` and `judge: none`")
     for key in ("rounds", "extra_on_blocker"):

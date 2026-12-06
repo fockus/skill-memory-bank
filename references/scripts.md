@@ -323,6 +323,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_ext_usage.py` | `text\|usage FILE`: the answer and the usage (input, output, cache_read, cache_creation, cost) of a Pi `--mode json` or codex `exec --json` output |
 | `mb_team_sandbox.py` | the sandbox profile of an external (Pi) run: `/usr/bin/sandbox-exec` with `references/sandbox/pi-writer.sb` plus per-run writes (a writer: its track globs and report, never .git or the bank; a private TMPDIR) |
 | `mb_team_pi_run.py` | trusted launcher of a tier's external role: reads it from the config, runs `pi_command` as one argv command in the sandbox, accepts a writer's run (books blocked otherwise), leaves `<out>.run.json` for `verdict --evidence` |
+| `mb_team_pi_accept.py` | acceptance of an external writer's run (append-only report, last-line STATUS, new Fix section) and the sandbox refusals read from its output |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |

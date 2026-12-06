@@ -167,16 +167,67 @@ def test_acceptance_of_a_writer_run():
     assert "empty answer" in acc("executor", None, ok, 0, "  ", "")[1]
     assert "no fresh report" in acc("executor", ok, ok, 0, "done", "")[1]
     assert "STATUS" in acc("executor", None, "Files\n", 0, "done", "")[1]
-    assert acc("executor", None, "x\nSTATUS: BLOCKED\n", 0, "done", "") == (
-        "BLOCKED",
-        "executor BLOCKED",
-    )
+    assert acc("executor", None, "x\nSTATUS: BLOCKED\n", 0, "done", "") == ("BLOCKED", "executor BLOCKED")
+    # the STATUS line must END the new part: an earlier one followed by more text does not count
+    assert "last line" in acc("executor", None, "STATUS: DONE\nmore work left\n", 0, "done", "")[1]
+    # a rewritten earlier report is never this run's: the run appends
+    old = "old run\nSTATUS: DONE\n"
+    assert "rewrote" in acc("executor", old, "old run!\nSTATUS: DONE\n", 0, "done", "")[1]
+    assert acc("executor", old, old + "\n## Run 2\nSTATUS: DONE\n", 0, "done", "") == ("DONE", "")
     fixed = ok + "\n## Fix execute-fix1\nkept 1\nSTATUS: DONE_WITH_CONCERNS\n"
     assert acc("fix", ok, fixed, 0, "done", "Fix execute-fix1") == ("DONE_WITH_CONCERNS", "")
     no_status = ok + "\n## Fix execute-fix1\nkept 1\n"
     assert "STATUS" in acc("fix", ok, no_status, 0, "done", "Fix execute-fix1")[1]
+    # the heading is the section line itself, not a mention of it in some text
+    mention = ok + "\nsee Fix execute-fix1 later\nSTATUS: DONE\n"
+    assert "Fix execute-fix1" in acc("fix", ok, mention, 0, "done", "Fix execute-fix1")[1]
     other = ok + "\n## Fix execute-fix2\nSTATUS: DONE\n"
     assert "Fix execute-fix1" in acc("fix", ok, other, 0, "done", "Fix execute-fix1")[1]
+    late = ok + "\n## Fix execute-fix1\nSTATUS: DONE\n## Notes\nx\n"
+    assert "last line" in acc("fix", ok, late, 0, "done", "Fix execute-fix1")[1]
+
+
+def test_existing_or_linked_artifacts_stop_the_run(tmp_path):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    (rdir / "s.out.md").symlink_to(victim)
+    r, _ = _launch(bank, "A", "verifier", "echo hi\n", "x")
+    assert r.returncode == 0  # its own fresh stem
+    (rdir / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(rdir / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode != 0 and "exists" in (r.stdout + r.stderr)
+    assert victim.read_text(encoding="utf-8") == "keep"
+    r2, stem = _launch(bank, "A", "verifier", "echo again\n", "x")  # the same stem twice
+    assert r2.returncode != 0 and "exists" in (r2.stdout + r2.stderr)
+
+
+def test_a_review_dir_linked_out_of_the_bank_stops_the_run(tmp_path):
+    bank = _bank(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    (bank / "reports" / "demo" / "A-review").symlink_to(elsewhere)
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(bank / "reports" / "demo" / "A-review" / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and not (elsewhere / "s.out.md").exists()
+
+
+def test_a_glob_the_profile_cannot_carry_is_booked_blocked(tmp_path):
+    bank = _bank(tmp_path)
+    _team_sh(bank, "track", "set", "A", "--add-files", 'a/q"x.py')
+    r, _ = _launch(bank, "A", "executor", ANSWER)
+    reason = _blocked(bank, "A", r)
+    assert ("cannot quote" in reason) if REAL else ("no sandbox" in reason)
 
 
 def test_a_writer_run_is_accepted_and_confined(tmp_path):
@@ -221,7 +272,7 @@ def test_failed_writer_runs_are_booked_blocked(tmp_path):
     assert "empty answer" in _blocked(bank, "A", r)
     report.write_text("old\nSTATUS: DONE\n", encoding="utf-8")
     _team_sh(bank, "track", "set", "A", "--status", "planned", "--note", "retry")
-    r, _ = _launch(bank, "A", "executor", ANSWER)  # the report stays the old one
+    r, _ = _launch(bank, "A", "executor", ANSWER, "exec2")  # the report stays the old one
     assert "no fresh report" in _blocked(bank, "A", r)
     _team_sh(bank, "track", "set", "A", "--status", "planned", "--note", "retry")
     script = f"printf '\\n## Fix execute-fix1\\nkept 1\\n' >> '{report}'\n" + ANSWER

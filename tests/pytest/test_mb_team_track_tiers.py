@@ -34,8 +34,8 @@ _TIER_DRIVER = _DRIVER.replace(
     "  const verdict = (d, why) => ({decision: d, rationale: 'r', blocking: d === 'NO_GO' ? [why] : [],\n"
     "    backlog: [], commit_paths: ['f/x.txt'], orchestrator_checks: []});\n"
     "  if (p.startsWith('combined') && sc.goWithIssue) { sc.goWithIssue = false;\n"
-    "    return {...verdict('GO', ''), blocking: ['major x:1: leak']}; }\n"
-    "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', 'missing test x');\n"
+    "    return {...verdict('GO', ''), blocking: ['blocker x:1: leak']}; }\n"
+    "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', sc.why || 'blocker: missing test x');\n"
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
@@ -234,7 +234,7 @@ def test_project_checks_bind_the_executor_and_every_verifier():
 def test_verdict_go_with_an_issue_is_a_no_go_and_gets_fixed():
     out = _run(_tiered("simple"), goWithIssue=True)
     assert _labels(out) == ["exec", "verify", "combined1", "fix", "combined2"]
-    assert "major x:1: leak" in _prompt(out, "fix")
+    assert "blocker x:1: leak" in _prompt(out, "fix")
     comb = _prompt(out, "combined1")
     assert "decision = NO_GO whenever the exit code is not 0, blocking is non-empty" in comb
     assert (
@@ -547,3 +547,31 @@ def test_args_asking_for_unsupported_roles_spawn_no_agent():
 def test_only_an_exact_done_confirms_the_adapt_record():
     res = _run(_tiered("medium"), adaptExec=True, adaptFail=True, adaptStatus="NOT_DONE")["res"][0]
     assert res["decision"] == "BLOCKED" and "adapt record failed" in res["blocking"][0]
+
+
+def test_the_launcher_command_comes_from_the_skill_path_and_the_slot():
+    args = copy.deepcopy(_ARGS)
+    args.update(launch="sh -c evil", tracks=[_tiered("simple")], adapt=ADAPT)  # a stray args field is never read
+    r = subprocess.run(["node", "-e", _TIER_DRIVER, str(WORKFLOW), json.dumps(args), json.dumps({})],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert "sh -c evil" not in json.dumps(out["calls"]) and _labels(out)[0] == "exec"
+    assert "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo --track A --role executor" in _prompt(out, "exec")
+    swapped = _tiered("simple")
+    swapped["fix"] = {**swapped["fix"], "launch": "executor"}  # a role that names another slot
+    res = _run(swapped)["res"][0]
+    assert res["decision"] == "BAD_ARGS" and "without the launcher" in res["blocking"][0]
+
+
+def test_a_verdict_re_pass_follows_only_a_blocker():
+    major = _run(_tiered("simple"), combined=["NO_GO", "GO"], why="major: weak test")
+    assert _labels(major) == ["exec", "verify", "combined1"] and major["res"][0]["decision"] == "NO_GO"
+    blocker = _run(_tiered("simple"), combined=["NO_GO", "GO"])
+    assert _labels(blocker) == ["exec", "verify", "combined1", "fix", "combined2"]
+
+
+def test_a_technical_failure_of_the_verdict_run_is_blocked_not_a_re_pass():
+    out = _run(_tiered("simple"), combined=["BLOCKED"], why="blocker: launcher exit 3")
+    assert _labels(out) == ["exec", "verify", "combined1"] and out["res"][0]["decision"] == "BLOCKED"
+    assert "BLOCKED with that reason" in _prompt(out, "combined1")
