@@ -161,7 +161,6 @@ def test_large_track_round_two_reviews_only_the_fix_diff():
             "orchestrator_checks": ["count rows in the live db"],
             "reviews": ["CHANGES_REQUESTED", "APPROVED"],
             "unreviewed_fix": False,
-            "wall_seconds": out["res"][0]["wall_seconds"],
             "usage": None,  # the fake agent() reports no usage: test_mb_team_usage covers both cases
             "usage_note": out["res"][0]["usage_note"],
         }

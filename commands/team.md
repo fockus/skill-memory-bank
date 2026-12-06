@@ -186,7 +186,7 @@ diff; a `large` track gets one more on its last fix diff, blocker/major findings
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
 judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
-reviews, unreviewed_fix, wall_seconds, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
+reviews, unreviewed_fix, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
 refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
 `script_sha` in the args returns `STALE_SCRIPT` and spawns nothing: relaunch the current workflow. If
 Workflow refuses the path, Read the script once first. You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later

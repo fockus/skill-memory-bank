@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '8024b09c2e405385090a5efb7f35b78b570cb15441677f0688bc22fbf12999c1'
+const SCRIPT_SHA = '9bb9aa7e899e69a4f1f5da857fd3a4e08a53adaa21c237b00fd7c04a294f2d39'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -85,7 +85,9 @@ const call = async (prompt, o) => {
   }
   return r
 }
-const withUsage = (t, res, started) => ({ ...res, wall_seconds: Math.round((Date.now() - started) / 1000),
+// No clock here: Workflow refuses Date.now() / new Date() (they break resume). Wall time comes from the
+// agent transcripts' timestamps through `track usage-collect`; the run's start is args.run.
+const withUsage = (t, res) => ({ ...res,
   usage: USAGE[t.id] || null,
   ...(USAGE[t.id] ? {} : { usage_note: 'agent() results carry no usage: run `track usage-collect --workflow-dir <run dir>`' }) })
 // The answer of an external model: Pi `--mode json` / codex `--json` events unwrapped, plain text as is (AGR-254).
@@ -481,8 +483,7 @@ let next = 0
 const worker = async () => {
   while (next < A.tracks.length) {
     const i = next++
-    const started = Date.now()
-    results[i] = withUsage(A.tracks[i], await runTrack(A.tracks[i]), started)
+    results[i] = withUsage(A.tracks[i], await runTrack(A.tracks[i]))
   }
 }
 const width = Math.max(1, Math.min(A.max_parallel || A.tracks.length, A.tracks.length))
