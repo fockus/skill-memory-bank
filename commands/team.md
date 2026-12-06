@@ -14,7 +14,7 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 363 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 364 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
@@ -26,7 +26,7 @@ Read this file whole: 363 lines — one Read call, no offset or limit. Sections 
 - L293–L307 · 8. Team review cycles — `review`
 - L308–L323 · 9. Hosts
 - L324–L338 · 10. Safety
-- L339–L363 · Reference
+- L339–L364 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -186,7 +186,7 @@ diff; a `large` track gets one more on its last fix diff, blocker/major findings
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
 judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
-reviews, unreviewed_fix}` — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
+reviews, unreviewed_fix, wall_seconds, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
 refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
 `script_sha` in the args returns `STALE_SCRIPT` and spawns nothing: relaunch the current workflow. If
 Workflow refuses the path, Read the script once first. You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later
@@ -344,6 +344,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, `--tier T`, pipeline attributes, `--layer` |
 | `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
 | `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
+| `track usage` | `<id> --stage S [--round N] --tokens N` (adds), `--wall SEC`, `--estimate N`; `track usage-collect --workflow-dir D` reads a Workflow run (journal + agent transcripts), once per agent |
 | `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` · `clear <id> --note N` (`references/adapt.md` § MB Team tracks) |
 | `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |

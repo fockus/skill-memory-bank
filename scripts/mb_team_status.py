@@ -240,7 +240,7 @@ def status_json(bank: str, team: dict) -> dict:
             "budget_run_id": team.get("budget_run_id"),
             "tracks": [{"id": t["id"], "status": dep_status(t, team["tracks"]), "pipeline": words(t["pipeline"]),
                         "board": board.get("tracks", {}).get(t["id"]), "report": facts["reports"][t["id"]],
-                        "collected": t.get("collected", False)} for t in team["tracks"]],
+                        "collected": t.get("collected", False), "usage": t.get("usage")} for t in team["tracks"]],
             "resources": locks.get("resources", []), "open_blocked": board.get("open_blocked", []),
             "open_handover": board.get("open_handover", []),
             "review": (team.get("reviews") or [None])[-1], "next": decide(team, facts)}
@@ -256,8 +256,10 @@ def print_status(s: dict) -> None:
         b = t["board"]
         board = f"{b['type']} {b['date'][5:]} {b['title']}"[:38] if b else "-"
         rep = f"STATUS: {t['report']}" if t["report"] else "-"
+        u = t.get("usage")
         print(f"{t['id']:<6}{t['status']:<20}{t['pipeline']:<22}{board:<40}{rep}"
-              f"{' (collected)' if t['collected'] else ''}")
+              f"{' (collected)' if t['collected'] else ''}"
+              f"{' · tokens ' + str(u['tokens_total']) if u else ''}")
     for r in s["resources"]:
         h = r.get("holder") or {}
         held = f"held by {h.get('owner')} ({h.get('age_s')}s) {h.get('cmd') or ''}".strip() if r.get("held") else "free"
