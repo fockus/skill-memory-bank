@@ -126,8 +126,22 @@ def test_workflow_result_reports_usage_only_when_agent_results_carry_it():
 
     bare = run()["res"][0]
     assert bare["usage"] is None and "track usage-collect" in bare["usage_note"]
-    assert isinstance(bare["wall_seconds"], (int, float))
+    assert "wall_seconds" not in bare  # wall time: track usage-collect, from the transcripts
     out = run(withUsage=True)
     assert _labels(out) == ["exec", "verify", "judge"]
     u = out["res"][0]["usage"]
     assert u == {"tokens_total": 45, "by_stage": {"executor": 15, "verifier": 15, "judge": 15}}
+
+
+def test_workflow_script_uses_no_clock():
+    """Workflow refuses Date.now() / new Date() (they break resume): wall time comes from usage-collect."""
+    import re
+
+    from test_mb_team_workflow_script import WORKFLOW
+
+    code = "\n".join(
+        ln
+        for ln in WORKFLOW.read_text(encoding="utf-8").splitlines()
+        if not ln.lstrip().startswith("//")
+    )
+    assert not re.search(r"\bDate\s*\.\s*now\b|\bnew\s+Date\b", code)
