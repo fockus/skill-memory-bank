@@ -29,7 +29,8 @@ def accept(
         heads = [i for i, ln in enumerate(lines) if ln.lstrip("#").strip() == section]
         if len(heads) != 1:
             return "BLOCKED", f"no single new '{section}' section heading in the report"
-        lines = lines[heads[0] :]
+        end = next((i for i in range(heads[0] + 1, len(lines)) if lines[i].startswith("#")), len(lines))
+        lines = lines[heads[0] : end]  # the section ends at the next heading
     m = _STATUS.match(lines[-1]) if lines else None
     if not m:
         return "BLOCKED", "the new part of the report must end with a STATUS line (its last line)"
@@ -57,10 +58,17 @@ def denied(output: str, tmp: str, tree: str = "/") -> list[str]:
 def _refused(report: str, paths: list[str]) -> str:
     """A sandbox refusal ends the run BLOCKED, with the paths in the report; globs are never widened here."""
     reason = "sandbox refused access outside the track globs: " + ", ".join(paths)
-    fd = os.open(report, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
-    with os.fdopen(fd, "a", encoding="utf-8") as f:
-        f.write(f"\n\n## Sandbox refusal\n{reason}\n(the orchestrator decides: `track set --add-files` "
-                "or another track)\nSTATUS: BLOCKED\n")
+    note = (f"\n\n## Sandbox refusal\n{reason}\n(the orchestrator decides: `track set --add-files` "
+            "or another track)\nSTATUS: BLOCKED\n")
+    try:
+        try:
+            fd = os.open(report, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
+        except FileNotFoundError:  # no report yet: create it, never through a link
+            fd = os.open(report, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(note)
+    except OSError as exc:  # the BLOCKED stands even when its diagnostic cannot be written
+        return f"{reason} (report not written: {exc.strerror})"
     return reason
 
 

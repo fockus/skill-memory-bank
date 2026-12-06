@@ -9,6 +9,7 @@
 - [How a tier runs](#how-a-tier-runs)
 - [Escalation](#escalation)
 - [ADaPT in tracks](#adapt-in-tracks)
+- [Limits and backlog](#limits-and-backlog)
 
 A tier chooses a track's pipeline by its complexity (AGR-223): who executes and fixes, who verifies,
 how many review rounds and who judges. It is chosen per track, not by size. Everything is data in
@@ -133,13 +134,19 @@ What a run may write:
   absolute path or a double quote is refused (BLOCKED). Symlinks are resolved by the kernel: a link out
   of the globs (into the bank too) is refused like any other path. The directories of a glob's literal
   prefix may only be created as directories (mkdir) — no file, rename or removal there.
-- The report must be a regular `.md` file under the bank's `reports/`, never a symlink.
+- The report must be a regular `.md` file under the bank's `reports/`, never a symlink; a `reports/`
+  that is itself a link (elsewhere, or to the bank) is refused, never a root of trust.
 - The launcher command is built inside the Workflow script from the skill path; args only say which
   slot a role fills, and a role naming another slot is refused. The run's artifacts (`.out.md`,
-  `.out.md.run.json`) are created relative to the checked review dir (no symlink, inside the bank) with
-  `O_EXCL|O_NOFOLLOW`: an existing name stops the run.
+  `.out.md.run.json`, `.err.txt`) are created relative to the checked review dir (no symlink, inside
+  the bank) with `O_EXCL|O_NOFOLLOW`: an existing name stops the run. The prompt is opened with
+  `O_NONBLOCK|O_NOFOLLOW` and must be a regular file (a FIFO or device is refused).
+- The process's stderr always goes to `.err.txt`, apart from the model's answer, even when
+  `pi_command` says `2>&1`.
 - A write the sandbox refuses ends the run BLOCKED: the launcher reads the refused paths from the
-  output, appends them to the report under "Sandbox refusal" with STATUS: BLOCKED and books the
+  process's stderr (the exit code and stderr decide; the same text inside the model's answer is only a
+  `diagnostic`), appends them to the report under "Sandbox refusal" with STATUS: BLOCKED (creating the
+  report safely when there is none; the BLOCKED stands even if that write fails) and books the
   track blocked. The globs are never widened by the run; the orchestrator decides (`track set
   --add-files` or another track).
 - A read-only role (verifier, review, verdict) writes only its temp. Devices: `/dev/null`, `/dev/tty`,
@@ -154,8 +161,8 @@ What a run may write:
 
 The launcher accepts a writer's run itself and books the track blocked otherwise: exit code 0, a
 non-empty final answer, a report this run APPENDED to (an earlier report kept verbatim) whose new part
-ends with a STATUS line as its last line (a fix: exactly one new heading line "Fix <start>-<tag>", and
-the last line of that section is the STATUS). STATUS: BLOCKED is booked blocked too. Every run
+ends with a STATUS line as its last line (a fix: exactly one new heading line "Fix <start>-<tag>"; the
+section ends at the next heading, and its own last line is the STATUS — another section's never counts). STATUS: BLOCKED is booked blocked too. Every run
 leaves `<out>.run.json` (track, role, `--begin` attempt, exit code, output sha256, format). Tokens come
 from `--mode json` (`track usage-collect --external`).
 
@@ -167,8 +174,9 @@ then records `verdict --begin --tier --policy` and `--decision … --evidence <o
 record belongs to this track and the current `--begin` attempt, the output is unchanged since the run,
 the run exited 0 and its final answer holds ONE ISSUES block (empty or "none") and one VERDICT line,
 the last. Only a NO_GO with a blocker gets a fix and a re-pass over the fix diff, up to
-`extra_on_blocker` times; a NO_GO with majors only stays NO_GO, and a technical failure of the run
-(launcher exit, no answer) is BLOCKED, never a re-pass. Then NO_GO stays: the orchestrator decides (`tier escalate` or ADaPT). The verdict keeps the tier and
+`extra_on_blocker` times (only blocking items count, never the rationale); a NO_GO with majors only
+stays NO_GO. A technical failure of the run (launcher exit, no final answer) records no verdict: the
+track is booked blocked and the decision is BLOCKED, never a NO_GO or a re-pass. Then NO_GO stays: the orchestrator decides (`tier escalate` or ADaPT). The verdict keeps the tier and
 policy revision: `team commit` refuses it when the config changed since (re-run the verdict).
 
 **Validation**
@@ -238,3 +246,20 @@ The stop drops the verdict, and no GO is accepted until `adapt split` or `adapt 
 covers `team.adapt` and `team.checks`, so args made under another ADaPT or checks setting are stale.
 `team.adapt.on_trouble` picks `split` (`adapt split <ID>` creates the sub-tracks) or `escalate` (a
 hint: run `tier escalate`). The defaults: split when not converging, escalate on NO_GO.
+
+## Limits and backlog
+
+Known limits of MBPIPE-2, accepted for now (each is a later part):
+- **Trusted launcher path.** The Workflow builds the launcher command from `args.skill`; whoever
+  writes the args could point it at another script. Closing it needs a launcher path fixed outside
+  the args (a runner outside the agent).
+- **Intermediate directory race.** The review dir is checked (no link, inside the bank) and then
+  opened; `O_NOFOLLOW` guards only the last component, so swapping an intermediate directory between
+  the check and the open is not caught.
+- **Pi login store.** `auth.json` is read-only inside the sandbox, so an expired login fails the run
+  (BLOCKED). The fix is a per-run login store and a token refresh by the launcher before the run,
+  outside the sandbox.
+- **Network.** Port 443 without host or protocol filter (see "Launcher and sandbox"); a forwarding
+  proxy with a provider allow-list closes it.
+- **Verdict runner.** The wrapper still runs `verdict --evidence` and `--check` by instruction; a
+  runner outside the agent that records the gate result itself is the full fix.

@@ -184,7 +184,10 @@ def test_acceptance_of_a_writer_run():
     other = ok + "\n## Fix execute-fix2\nSTATUS: DONE\n"
     assert "Fix execute-fix1" in acc("fix", ok, other, 0, "done", "Fix execute-fix1")[1]
     late = ok + "\n## Fix execute-fix1\nSTATUS: DONE\n## Notes\nx\n"
-    assert "last line" in acc("fix", ok, late, 0, "done", "Fix execute-fix1")[1]
+    assert acc("fix", ok, late, 0, "done", "Fix execute-fix1") == ("DONE", "")  # its own section ends with STATUS
+    # the section ends at the next heading: a STATUS of another section never counts for the Fix
+    foreign = ok + "\n## Fix execute-fix1\nkept 1\n## Notes\nSTATUS: DONE\n"
+    assert "last line" in acc("fix", ok, foreign, 0, "done", "Fix execute-fix1")[1]
 
 
 def test_existing_or_linked_artifacts_stop_the_run(tmp_path):
@@ -361,3 +364,60 @@ def test_denied_paths_are_read_from_the_output():
     assert pi_run.denied(out, "/tmp/run") == ["/r/b/x.py", "/r/c d/y.py"]
     assert pi_run.denied("sh: /tmp/run/x: Operation not permitted\n", "/tmp/run") == []
     assert pi_run.denied("sh: line 1: b/x.py: Operation not permitted\n", "/tmp/run", "/r") == ["/r/b/x.py"]
+
+
+def test_a_refusal_before_any_report_still_books_blocked_and_creates_the_report(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    r, _ = _launch(bank, "A", "executor", "echo x > b/needed.py\n" + ANSWER)
+    if not REAL:
+        assert "no sandbox" in _blocked(bank, "A", r)
+        return
+    assert "outside the track globs" in _blocked(bank, "A", r)
+    assert report.is_file() and "STATUS: BLOCKED" in report.read_text(encoding="utf-8")
+
+
+def test_a_quoted_eperm_in_the_model_answer_does_not_block(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    quote = "cat: /etc/passwd: Operation not permitted"
+    answer = ("printf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\","
+              f"\"content\":\"the test expects {quote}\"}}}}'\n")
+    r, stem = _launch(bank, "A", "executor", f"printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n" + answer)
+    if not REAL:
+        return
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert r.returncode == 0 and out["status"] == "DONE", r.stdout + r.stderr
+    assert "/etc/passwd" in " ".join(out.get("diagnostic") or [])  # kept as diagnostic only
+
+
+def test_a_prompt_that_is_no_regular_file_is_refused(tmp_path):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    os.mkfifo(rdir / "f.prompt.md")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(rdir / "f")],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert r.returncode == 2 and "regular file" in r.stderr
+
+
+def test_a_reports_dir_linked_elsewhere_is_no_root_of_trust(tmp_path):
+    bank = _bank(tmp_path)
+    real_reports = bank / "reports"
+    moved = bank.parent / "moved-reports"
+    real_reports.rename(moved)
+    real_reports.symlink_to(moved)
+    rdir = moved / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(bank / "reports" / "demo" / "A-review" / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and not (rdir / "s.out.md").exists()

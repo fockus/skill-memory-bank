@@ -31,11 +31,11 @@ from test_mb_team_workflow_script import (  # noqa: E402
 # sc.combined / sc.judges = decisions of the combined passes / judge calls in order (default GO).
 _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'exec') return",
-    "  const verdict = (d, why) => ({decision: d, rationale: 'r', blocking: d === 'NO_GO' ? [why] : [],\n"
+    "  const verdict = (d, why) => ({decision: d, rationale: 'blocker: r', blocking: d === 'NO_GO' && why ? [why] : [],\n"
     "    backlog: [], commit_paths: ['f/x.txt'], orchestrator_checks: []});\n"
     "  if (p.startsWith('combined') && sc.goWithIssue) { sc.goWithIssue = false;\n"
     "    return {...verdict('GO', ''), blocking: ['blocker x:1: leak']}; }\n"
-    "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', sc.why || 'blocker: missing test x');\n"
+    "  if (p.startsWith('combined')) return verdict((sc.combined || []).shift() || 'GO', 'why' in sc ? sc.why : 'blocker: missing test x');\n"
     "  if (p === 'judge' && sc.judges) return verdict(sc.judges.shift() || 'GO', 'judge blocker');\n"
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
@@ -236,7 +236,7 @@ def test_verdict_go_with_an_issue_is_a_no_go_and_gets_fixed():
     assert _labels(out) == ["exec", "verify", "combined1", "fix", "combined2"]
     assert "blocker x:1: leak" in _prompt(out, "fix")
     comb = _prompt(out, "combined1")
-    assert "decision = NO_GO whenever the exit code is not 0, blocking is non-empty" in comb
+    assert "decision = NO_GO whenever blocking is non-empty" in comb
     assert (
         "--evidence /b/reports/demo/A-review/R1-execute-combined1.out.md && bash /s/scripts/mb-team.sh --mb /b --topic demo verdict --tracks A --check <decision>"
         in comb
@@ -574,4 +574,16 @@ def test_a_verdict_re_pass_follows_only_a_blocker():
 def test_a_technical_failure_of_the_verdict_run_is_blocked_not_a_re_pass():
     out = _run(_tiered("simple"), combined=["BLOCKED"], why="blocker: launcher exit 3")
     assert _labels(out) == ["exec", "verify", "combined1"] and out["res"][0]["decision"] == "BLOCKED"
-    assert "BLOCKED with that reason" in _prompt(out, "combined1")
+    assert "return decision BLOCKED with the reason" in _prompt(out, "combined1")
+
+
+def test_a_technical_failure_is_never_a_no_go_in_the_wrapper_text():
+    comb = _prompt(_run(_tiered("simple")), "combined1")
+    step = next(ln for ln in comb.splitlines() if ln.startswith("6. A technical failure"))
+    assert "BLOCKED" in step.split("Otherwise")[0] and "NO_GO" not in step.split("Otherwise")[0]
+    assert "track set A --status blocked" in step
+
+
+def test_a_no_go_whose_rationale_names_a_blocker_but_no_blocking_item_gets_no_re_pass():
+    out = _run(_tiered("simple"), combined=["NO_GO", "GO"], why="")
+    assert _labels(out) == ["exec", "verify", "combined1"] and out["res"][0]["decision"] == "NO_GO"

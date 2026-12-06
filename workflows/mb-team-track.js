@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '6eb0856f76e90c384fd2d1326427ab82aa6be43ada2160caed41c9f8cb0ac242'
+const SCRIPT_SHA = '97e4e7e6be363338c33fc7bfb00e029eaa430945acc294d2300d20c0d555505d'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -291,11 +291,11 @@ You drive the verdict review pass ${pass} (${role.model} ${role.effort}: the rev
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
 ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
-3. ${RUN_EXT(ext(role, s, t, 'verdict'), 'it exits non-zero (then the decision is NO_GO with that reason)')} It is the trusted launcher; it records the run (exit code, output digest, this attempt) next to the output.
+3. ${RUN_EXT(ext(role, s, t, 'verdict'), 'it exits non-zero (a technical failure: step 6)')} It is the trusted launcher; it records the run (exit code, output digest, this attempt) next to the output.
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking.
-6. Read the answer with ${ANSWER(s, role)}. A technical failure — the launcher exited non-zero, no final answer, the CLI missing — is decision BLOCKED with that reason (record NO_GO in step 7, return BLOCKED): never a review result. blocking = every ISSUES line, each starting with its severity (blocker or major) (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
+6. A technical failure — the launcher exited non-zero, ${ANSWER(s, role)} exits 1 (no final answer), the CLI is missing — is no review result: skip step 7, run ${book(t, 'blocked', 'verdict run failed: <reason>')} and return decision BLOCKED with the reason in blocking. Otherwise read the answer with that command: blocking = every ISSUES line, each starting with its severity (blocker or major) (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect is never recorded.
 7. Record, confirm and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> --evidence ${q(`${s}.out.md`)} && ${CONFIRM(t)} && ${book(t, 'done', 'combined <decision>: <one line>')}
    The command itself refuses GO/GO_WITH_BACKLOG against that output and its run record (exit code, track, attempt, VERDICT line, ISSUES); a refusal means: record NO_GO instead. Return a decision only after the check confirmed it.
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
@@ -418,7 +418,8 @@ async function runTrack(t) {
   // A combined pass may say GO next to an ISSUES line: a known defect is a NO_GO (its verdict command refuses it too).
   const pass = async (diff, items) => {
     const r = await combined(t, ++passes, diff, items)
-    return r && r.blocking.length && !/NO_GO|BLOCKED/.test(r.decision) ? { ...r, decision: 'NO_GO' } : r
+    if (r && !/^(GO|GO_WITH_BACKLOG|NO_GO)$/.test(r.decision)) return { ...r, decision: 'BLOCKED' } // a technical failure, never a re-pass
+    return r && r.blocking.length && r.decision !== 'NO_GO' ? { ...r, decision: 'NO_GO' } : r
   }
   // B4: a start fix runs first for every tier; a verdict tier then re-passes exactly its diff and items
   const startItems = t.fixes && t.fixes.length ? t.fixes : blocking
@@ -469,7 +470,7 @@ async function runTrack(t) {
     const items = j.blocking && j.blocking.length ? j.blocking : [j.rationale || 'NO_GO without blocking items']
     const up = comb ? nogo >= inRow() && canClimb('blocker_rounds') : canClimb('on_no_go')
     // a verdict tier re-passes after a fix only for a blocker, up to its extra_on_blocker rounds; a judged tier stops here
-    if (up) { climb('NO_GO'); nogo = 0 } else if (!comb || nogo > (t.review_extra || 0) || !items.some((x) => /^blocker\b/i.test(x))) break
+    if (up) { climb('NO_GO'); nogo = 0 } else if (!comb || nogo > (t.review_extra || 0) || !(j.blocking || []).some((x) => /^blocker\b/i.test(x))) break
     unreviewed = await doFix(items, false)
     if (!fixBlocked) j = (await verdict(items)) || NONE
   }

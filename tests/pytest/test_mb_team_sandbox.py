@@ -187,3 +187,16 @@ def test_no_role_writes_pi_auth(tmp_path):
         return
     auth = lay["home"] / ".pi" / "agent" / "auth.json"
     assert _run(lay, f"echo tok > '{auth}'", files=[], writer=False) != 0 and not auth.exists()
+
+
+def test_a_reports_dir_that_is_a_link_is_no_root_of_trust(tmp_path):
+    lay = _layout(tmp_path)
+    bank = lay["bank"]
+    (bank / "reports").rmdir()
+    (bank / "reports").symlink_to(bank)  # reports → the bank itself: any .md of the bank would pass
+    try:
+        sandbox.command(str(lay["tree"]), ["a/**"], str(bank / "reports" / "A.md"), str(bank), str(lay["tmp"]))
+    except ValueError as exc:
+        assert "reports" in str(exc)
+    else:
+        raise AssertionError("a linked reports dir was trusted")

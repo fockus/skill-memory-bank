@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -65,9 +66,9 @@ def _role_spec(cfg: dict, track: dict, role: str) -> tuple[dict, str]:
     return spec, str(tiers.get("pi_command") or "")
 
 
-def _argv(template: str, spec: dict, tree: str) -> tuple[list[str], bool, str]:
+def _argv(template: str, spec: dict, tree: str) -> tuple[list[str], str]:
     try:
-        head, merge = pi_argv(template)
+        head, _merge = pi_argv(template)  # stderr is always kept apart (_exec)
     except ValueError as exc:
         raise TeamError(f"team.tiers.pi_command: {exc}", 2) from exc
     tools = ",".join(str(spec.get("tools") or "").replace(",", " ").split())
@@ -84,7 +85,7 @@ def _argv(template: str, spec: dict, tree: str) -> tuple[list[str], bool, str]:
     json_out = "--json" in argv or any(
         a == "--mode" and b == "json" for a, b in zip(argv, argv[1:], strict=False)
     )
-    return argv, merge, "json" if json_out else "text"
+    return argv, "json" if json_out else "text"
 
 
 def _read(path: str | None) -> str | None:
@@ -100,7 +101,8 @@ def _review_dir(bank: str, topic: str, tid: str, stem: str) -> tuple[int, str]:
     rdir = os.path.join(bank, "reports", topic, f"{tid}-review")
     root = os.path.realpath(bank) + "/"
     real = os.path.realpath(rdir)
-    if os.path.islink(rdir) or not real.startswith(root) or os.path.realpath(os.path.dirname(stem)) != real:
+    linked = os.path.realpath(os.path.join(bank, "reports")) != root + "reports"  # reports/ itself a link
+    if linked or os.path.islink(rdir) or not real.startswith(root) or os.path.realpath(os.path.dirname(stem)) != real:
         raise TeamError(f"--stem must lie in the track's review dir {rdir} (no symlink, inside the bank)", 2)
     try:
         fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -146,21 +148,25 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
         raise TeamError(f"unknown track '{tid}'", 2)
     spec, template = _role_spec(st.configs(bank)[2], track, role)
     tree = os.path.realpath(team["tree"])
-    argv, merge, fmt = _argv(template, spec, tree)
+    argv, fmt = _argv(template, spec, tree)
     dfd, base = _review_dir(bank, topic, tid, stem)
     try:
         try:
-            fin = os.open(f"{base}.prompt.md", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dfd)
+            fin = os.open(f"{base}.prompt.md", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dfd)
         except OSError as exc:
             raise TeamError(f"{base}.prompt.md: no prompt file ({exc.strerror})", 2) from exc
+        if not stat.S_ISREG(os.fstat(fin).st_mode):  # a FIFO or device would hang or feed the model anything
+            os.close(fin)
+            raise TeamError(f"{base}.prompt.md: not a regular file", 2)
+        os.set_blocking(fin, True)
         with os.fdopen(fin, "rb") as prompt_f:
-            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, merge, fmt)
+            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, fmt)
     finally:
         os.close(dfd)
 
 
 def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, section: str,
-            tree: str, argv: list[str], merge: bool, fmt: str) -> dict:
+            tree: str, argv: list[str], fmt: str) -> dict:
     writer = role in WRITERS
     report = os.path.join(bank, track["report"]) if writer else None
     tool = sandbox.BACKEND if sys.platform == "darwin" and os.access(sandbox.BACKEND, os.X_OK) else None
@@ -175,13 +181,16 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
         except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
             return _blocked(str(exc))
         before = _read(report)
-        out_fd = _new(dfd, f"{base}.out.md")
-        try:
-            rec_fd = _new(dfd, f"{base}.out.md.run.json")
+        fds: list[int] = []
+        try:  # the process's own stderr goes to its own artifact, never into the model's answer
+            for name in (f"{base}.out.md", f"{base}.out.md.run.json", f"{base}.err.txt"):
+                fds.append(_new(dfd, name))
         except TeamError:
-            os.close(out_fd)
+            for fd in fds:
+                os.close(fd)
             raise
-        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, tree, tmp, merge)
+        out_fd, rec_fd, err_fd = fds
+        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     start = track.get("judge_start") or {}
@@ -193,34 +202,34 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
     if not writer:
         return {"status": "RAN", "reason": "" if code == 0 else f"exit code {code}", "exit_code": code}
     text = data.decode("utf-8", errors="replace")
-    refused = denied(text + "\n" + err, tmp, tree)
+    # decisive: the exit code and what the PROCESS reported on stderr; a match in the model's own text
+    # (a quoted test message, a tool result it read) is only a diagnostic
+    refused = denied(err, tmp, tree)
     if refused:
         return {"status": "BLOCKED", "reason": _refused(report, refused), "exit_code": code}
     status, reason = accept(role, before, _read(report), code, ext_usage.final_text(text, fmt), section)
-    return {"status": status, "reason": reason, "exit_code": code}
+    return {"status": status, "reason": reason, "exit_code": code, "diagnostic": denied(text, tmp, tree)}
 
 
 def _blocked(reason: str) -> dict:
     return {"status": "BLOCKED", "reason": reason, "exit_code": None}
 
 
-def _exec(cmd: list[str], prompt_f, out_fd: int, tree: str, tmp: str, merge: bool) -> tuple[int, bytes, str]:
-    """(exit code, output bytes, stderr text) of one run; the output goes to the fresh out_fd."""
-    with os.fdopen(out_fd, "w+b") as fout:
+def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, tmp: str) -> tuple[int, bytes, str]:
+    """(exit code, stdout bytes, stderr text) of one run into the fresh out/err artifacts. A template's
+    `2>&1` is not honoured: stderr always stays apart from the model's answer."""
+    with os.fdopen(out_fd, "w+b") as fout, os.fdopen(err_fd, "w+b") as ferr:
         try:
-            proc = subprocess.run(cmd, stdin=prompt_f, stdout=fout, cwd=tree,
-                                  stderr=subprocess.STDOUT if merge else subprocess.PIPE,
-                                  env={**os.environ, "TMPDIR": tmp + "/"})
+            code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree,
+                                  env={**os.environ, "TMPDIR": tmp + "/"}).returncode
         except OSError as exc:  # the command itself is missing
-            fout.write(f"{exc}\n".encode())
-            fout.flush()
-            fout.seek(0)
-            return 127, fout.read(), ""
+            ferr.write(f"{exc}\n".encode())
+            code = 127
         fout.seek(0)
-        data = fout.read()
-    err = (proc.stderr or b"").decode("utf-8", errors="replace")
+        ferr.seek(0)
+        data, err = fout.read(), ferr.read().decode("utf-8", errors="replace")
     sys.stderr.write(err)
-    return proc.returncode, data, err
+    return code, data, err
 
 
 def main(argv: list[str]) -> int:

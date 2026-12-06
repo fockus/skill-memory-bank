@@ -66,7 +66,9 @@ def _report(report: str, bank: str) -> str:
     never a symlink and never team.json — its allowance must not reopen the bank."""
     real = os.path.realpath
     path = os.path.join(real(os.path.dirname(report) or "."), os.path.basename(report))
-    reports = real(os.path.join(bank, "reports")) + "/"
+    reports = os.path.join(real(bank), "reports") + "/"
+    if real(os.path.join(bank, "reports")) + "/" != reports:  # a linked reports/ is no root of trust
+        raise ValueError(f"{bank}/reports must be a real directory of the bank, not a link")
     if os.path.islink(path) or not path.startswith(reports) or not path.endswith(".md"):
         raise ValueError(f"report {report!r} must be a regular .md file under {reports}")
     return path
