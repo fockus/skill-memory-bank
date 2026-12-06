@@ -105,7 +105,7 @@ def test_not_converging_is_recorded_and_split_from_a_planner_block(tmp_path):
     )
     no_block = _run(bank, "adapt", "split", "S")
     assert no_block.returncode == 3 and "no proposed sub-items" in no_block.stderr
-    plan = tmp_path / "plan.md"
+    plan = tmp_path / "planner-block.md"
     plan.write_text(BLOCK, encoding="utf-8")
     r = _run(bank, "adapt", "split", "S", "--from", str(plan), "--tier", "complex")
     assert r.returncode == 0, r.stderr
