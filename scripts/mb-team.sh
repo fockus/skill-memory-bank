@@ -3,6 +3,7 @@
 # this script is the stateless brain plus the single writer of reports/<topic>/team.json.
 #
 # Usage: mb-team.sh [--mb <bank>] [--topic T] <subcommand> …
+#   track usage <id> --stage S --tokens N · track usage-collect --workflow-dir D (mb_team_usage.py)
 #   init <topic> · track add|set <id> · plan · prompt <id> · known-red · spec-check (mb_team_tracks.py)
 #   tier show · tier suggest <id> [--lines N] · tier escalate <id> --reason R (mb_team_tier_cli.py)
 #   adapt record <id> --reason R [--from F] · adapt split <id> [--from F] [--tier T] (mb_team_adapt.py)
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     *) args+=("$1"); shift ;;
   esac
 done
-[ "${#args[@]}" -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ "${#args[@]}" -gt 0 ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 bank="$(mb_resolve_path "$mb")"
 [ -d "$bank" ] || { echo "mb-team: no Memory Bank at $bank (run /mb init or pass --mb)" >&2; exit 2; }
@@ -47,7 +48,12 @@ bank="$(cd "$bank" && pwd)"
 tail_args=(${topic[@]+"${topic[@]}"} --mb "$bank")
 
 case "${args[0]}" in
-  init | track | plan | prompt | known-red | spec-check) exec python3 "$SCRIPT_DIR/mb_team_tracks.py" "${args[@]}" "${tail_args[@]}" ;;
+  track)
+    case "${args[1]:-}" in
+      usage | usage-collect) exec python3 "$SCRIPT_DIR/mb_team_usage.py" "${args[@]}" "${tail_args[@]}" ;;
+    esac
+    exec python3 "$SCRIPT_DIR/mb_team_tracks.py" "${args[@]}" "${tail_args[@]}" ;;
+  init | plan | prompt | known-red | spec-check) exec python3 "$SCRIPT_DIR/mb_team_tracks.py" "${args[@]}" "${tail_args[@]}" ;;
   adapt) exec python3 "$SCRIPT_DIR/mb_team_adapt.py" "${args[@]}" "${tail_args[@]}" ;;
   tier) exec python3 "$SCRIPT_DIR/mb_team_tier_cli.py" "${args[@]}" "${tail_args[@]}" ;;
   workflow-args) exec python3 "$SCRIPT_DIR/mb_team_workflow.py" "${args[@]}" "${tail_args[@]}" ;;

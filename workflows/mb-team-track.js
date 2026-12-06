@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '9323eb33416451477b8fdfef3639adb85fabe51041a8ad5e1d5864f3ef563929'
+const SCRIPT_SHA = '12e109b6bd809b2014d76a27e7ada9805e5acf04149d03a36ea6e2333c6492ec'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -59,6 +59,35 @@ const RUN_EXT = (cmd, what) => `Run exactly, in the background, and wait for it 
 // The tree guard of an external read-only pass: content hashes of the track's files only, so a parallel
 // track's edit is no false alarm and a same-size rewrite is still caught; the wrapper's own artifacts stay out.
 const HASHES = (t, file) => `Hash the content of every file of the track's globs (${(t.files || []).join(', ') || 'see the prompt'}) that exists — git ls-files -co --exclude-standard -- <globs> | sort, then sha256 of each (shasum -a 256) — into ${q(file)}, leaving out everything under ${q(rdir(t))}.`
+// Token usage per track (calibration, AGR-251/253). Counted only when agent() reports it; today its
+// result is the schema object alone, so the run's journal and agent transcripts are the source:
+// `mb-team.sh track usage-collect --workflow-dir <run dir>` writes track.usage in team.json.
+const USAGE = {}
+const stageOf = (label) => {
+  const [p, id] = label.split(':')
+  const key = /^review-r\d+$/.test(p) ? p.replace('review-r', 'review_r') : /^combined/.test(p) ? 'combined'
+    : { exec: 'executor', verify: 'verifier', fix: 'fix', judge: 'judge', adapt: 'adapt' }[p]
+  return [id, key]
+}
+const tokensOf = (u) => (typeof u === 'number' ? u : u && typeof u === 'object'
+  ? (typeof u.total_tokens === 'number' ? u.total_tokens
+    : ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']
+      .reduce((n, k) => n + (typeof u[k] === 'number' ? u[k] : 0), 0))
+  : null)
+const call = async (prompt, o) => {
+  const r = await agent(prompt, o)
+  const n = tokensOf(r && r.usage)
+  const [id, key] = stageOf(o.label)
+  if (typeof n === 'number' && key) {
+    const u = (USAGE[id] = USAGE[id] || { tokens_total: 0, by_stage: {} })
+    u.tokens_total += n
+    u.by_stage[key] = (u.by_stage[key] || 0) + n
+  }
+  return r
+}
+const withUsage = (t, res, started) => ({ ...res, wall_seconds: Math.round((Date.now() - started) / 1000),
+  usage: USAGE[t.id] || null,
+  ...(USAGE[t.id] ? {} : { usage_note: 'agent() results carry no usage: run `track usage-collect --workflow-dir <run dir>`' }) })
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
 
 const RULES = `Repository ${A.tree}; work only there. Team brief (binding: rules, contract, severity scale, test commands): ${A.brief}.
@@ -87,7 +116,7 @@ const execTask = (t) => `Task and DoD: ${t.prompt} (read it and the brief first)
 - Write your report to ${t.report}: Files · Tests (red → green with output) · Remaining · Questions · Follow-ups, last line STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED.
 ${t.notes ? 'Orchestrator notes: ' + t.notes : ''}`
 
-const executeClaude = (t) => agent(`${RULES}
+const executeClaude = (t) => call(`${RULES}
 
 You are the executor of MB Team track ${t.id}.
 1. Run: ${book(t, 'dispatched', 'executor started')}
@@ -97,7 +126,7 @@ Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATU
 
 // An ADaPT decision stands only when its record landed in team.json and on the board.
 const adaptBooked = (r) => !!(r && r.status === 'DONE')
-const bookAdapt = (t, reason, action, src) => agent(`${RULES}
+const bookAdapt = (t, reason, action, src) => call(`${RULES}
 
 Book the ADaPT stop of MB Team track ${t.id} (${reason}; reaction ${action}). Run exactly:
    ${ADAPT_REC(t, reason, action, src)}
@@ -107,7 +136,7 @@ Return {status, summary}: status DONE when it exited 0, else BLOCKED with its er
 // command (tier): the executor is an external Pi run; a cheap Claude wrapper writes its prompt and books the stages.
 const executeExternal = (t) => {
   const s = `${stem(t)}-exec`
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You drive the external executor (${t.model} ${t.effort}) of MB Team track ${t.id}; you do not write code yourself.
 1. Run: ${book(t, 'dispatched', 'external executor started')}
@@ -127,7 +156,7 @@ const verifyExternal = (t) => {
   const s = `${stem(t)}-verify`
   const role = t.verifier.provider ? t.verifier : A.verify
   const cmd = ext(role, s)
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You drive the external verifier (${role.model} ${role.effort}) for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'verifying', 'external verifier started')}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)}
@@ -143,7 +172,7 @@ You drive the external verifier (${role.model} ${role.effort}) for MB Team track
 Return {pass, issues}.`, opts(`verify:${t.id}`, 'Verify', t.wrapper, VERIFY))
 }
 
-const verifyClaude = (t) => agent(`${RULES}
+const verifyClaude = (t) => call(`${RULES}
 
 You are the plan-verifier for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'verifying', 'verifier started')}
 1. Check every DoD line in ${t.prompt} against the real code and tests in the working tree (git diff vs HEAD plus new files), run the named tests yourself, and read the executor report ${t.report}. Do not edit files.
@@ -157,7 +186,7 @@ const review = (t, round, max, diff, prev) => {
   const s = `${stem(t)}-round${round}`
   const rv = t.review || A.review // a tier brings its own reviewer
   const cmd = ext(rv, s)
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at most ${max}, for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'reviewing', `external review r${round} started`)}
 1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it to ${s}.diff (${MK(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (${MK(t)}).`}
@@ -185,7 +214,7 @@ const fix = (t, items, tag, triage, src) => {
   const head = `MB Team track ${t.id} (task: ${t.prompt}; earlier report: ${t.report}${src ? '; review output: ' + src : ''})`
   const role = t.fix
   if (role.provider) {
-    return agent(`${RULES}
+    return call(`${RULES}
 
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
 1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
@@ -198,7 +227,7 @@ ${fixTask(t, items, tag, triage)}
 7. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
 Return {status, summary, kept, rejected} from the new Fix section — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, FIX))
   }
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You are the executor fixing ${head}.
 1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `fixing ${items.length} item(s)`)}
@@ -221,7 +250,7 @@ Do not re-review the rest of the track: it was judged before. A new problem coun
       ? `no external review ran for size ${ctx.size} (review_rounds 0) and none is required: judge on the DoD, the tests, the rules gate and the report; never ask for review evidence.`
       : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; verdict blocks are at the END of each .out.md). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
 The fix ${ctx.unreviewed} is unreviewed (no review round follows it): review that hunk yourself with the same severity scale.` : ''}`
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You are the final judge for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', 'judge started')}
 ${scope}
@@ -240,7 +269,7 @@ Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_check
 const combined = (t, pass, diff, blocking) => {
   const s = `${stem(t)}-combined${pass}`
   const role = t.verifier
-  return agent(`${RULES}
+  return call(`${RULES}
 
 You drive the combined external pass ${pass} (${role.model} ${role.effort}: verifier, reviewer and judge in one) for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', `combined pass ${pass} started`)}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
@@ -450,7 +479,8 @@ let next = 0
 const worker = async () => {
   while (next < A.tracks.length) {
     const i = next++
-    results[i] = await runTrack(A.tracks[i])
+    const started = Date.now()
+    results[i] = withUsage(A.tracks[i], await runTrack(A.tracks[i]), started)
   }
 }
 const width = Math.max(1, Math.min(A.max_parallel || A.tracks.length, A.tracks.length))
