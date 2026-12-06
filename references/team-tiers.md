@@ -117,8 +117,13 @@ team:
 
 **Sandbox of an external executor/fix.** A Pi executor writes files, so `workflow-args` wraps its
 command in a sandbox (`{sandbox}` placeholder, `scripts/mb_team_sandbox.py`):
-- macOS: `sandbox-exec -f references/sandbox/pi-writer.sb`. Writes go only to the track's tree, its
-  report, temp and Pi's own `~/.pi`. Network: outbound HTTPS (the model provider) and DNS only.
+- macOS: `sandbox-exec -f references/sandbox/pi-writer.sb`. Writes go only to the track's tree (never
+  its `.git`, never the bank), the track's report, temp and Pi's `auth.json` (token refresh); Pi's
+  settings and extensions stay read-only. Secrets in HOME (`.ssh`, `.aws`, `.gnupg`, `.config/gh`,
+  `.docker`, `.kube`, `.codex`, `.claude`, Keychains, `.netrc`) are unreadable. Network: outbound HTTPS
+  and DNS only — sandbox-exec cannot filter by host, so any HTTPS host is reachable.
+- External verifier, review and verdict runs are confined by the same profile when a sandbox exists,
+  with no report to write; without one they run as before (read-only tools, tree-hash guard).
 - Elsewhere no sandbox is known: `workflow-args` refuses the track ("needs a sandbox") instead of
   running Pi unconfined. `MB_TEAM_SANDBOX_EXEC` may name another sandbox-exec-compatible tool
   (`-f PROFILE -D K=V … CMD`); `none` disables it, which means refusal.

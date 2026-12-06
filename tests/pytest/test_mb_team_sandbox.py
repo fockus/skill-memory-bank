@@ -24,13 +24,22 @@ def _layout(tmp_path: Path) -> tuple[Path, Path]:
     return tree, bank
 
 
-def _sandboxed(tree: Path, report: Path, script: str) -> subprocess.CompletedProcess:
+def _sandboxed(
+    tree: Path, report: Path, script: str, bank: Path | None = None, home: Path | None = None
+) -> subprocess.CompletedProcess:
     tmp = (
         tree.parent / "tmp"
     )  # the sandbox's own temp; pytest's tmp_path lives under the system one
     tmp.mkdir(exist_ok=True)
     argv = [
-        *sandbox.prefix_args(str(tree), str(report), tool=REAL, tmp=str(tmp)),
+        *sandbox.prefix_args(
+            str(tree),
+            str(report),
+            tool=REAL,
+            tmp=str(tmp),
+            bank=str(bank or report.parent),
+            home=str(home) if home else None,
+        ),
         "sh",
         "-c",
         script,
@@ -73,3 +82,36 @@ def test_prefix_quotes_every_path():
         p.startswith("sandbox-exec -f ") and "-D 'TREE=/t x'" in p and "-D 'REPORT=/b y/T.md'" in p
     )
     assert str(ROOT / "references" / "sandbox" / "pi-writer.sb") in p
+
+
+def test_git_internals_the_bank_and_pi_settings_stay_closed(tmp_path, monkeypatch):
+    if not REAL:
+        monkeypatch.delenv("MB_TEAM_SANDBOX_EXEC", raising=False)
+        assert sandbox.tool() is None
+        return
+    tree = tmp_path / "tree"
+    bank = tree / ".memory-bank"  # a bank inside the tree: still closed but for the report
+    (tree / ".git" / "hooks").mkdir(parents=True)
+    bank.mkdir()
+    report = bank / "reports" / "T.md"
+    report.parent.mkdir()
+    home = tmp_path / "home"
+    pi = home / ".pi" / "agent"
+    pi.mkdir(parents=True)
+    (home / ".ssh").mkdir()
+    (home / ".ssh" / "id").write_text("secret", encoding="utf-8")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(pi))
+
+    def run(script: str) -> int:
+        return _sandboxed(tree, report, script, bank=bank, home=home).returncode
+
+    assert (
+        run("echo hook > .git/hooks/pre-commit") != 0
+        and not (tree / ".git" / "hooks" / "pre-commit").exists()
+    )
+    assert run("echo forged > .memory-bank/team.json") != 0 and not (bank / "team.json").exists()
+    assert run("echo rep > .memory-bank/reports/T.md") == 0
+    assert run(f"echo tok > '{pi}/auth.json'") == 0
+    assert run(f"echo evil > '{pi}/settings.json'") != 0 and not (pi / "settings.json").exists()
+    assert run(f"cat '{home}/.ssh/id'") != 0
+    assert run("echo code > src.py") == 0

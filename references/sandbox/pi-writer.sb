@@ -1,16 +1,31 @@
-;; Sandbox of an external (Pi) executor/fix of an MB Team track (MBPIPE-2, macOS sandbox-exec).
-;; Writes: the track's tree, its report file, temp and Pi's own state dir only.
-;; Network: outbound HTTPS (the model provider) and the DNS resolver only.
-;; Params (sandbox-exec -D): TREE, REPORT, TMP, PI_HOME.
+;; Sandbox of an external (Pi) run of an MB Team track (MBPIPE-2, macOS sandbox-exec): the writer
+;; (executor/fix) gets its report; a read-only role (verifier, review, verdict) passes REPORT=/dev/null.
+;; Params (sandbox-exec -D): HOME, TREE, REPORT, BANK, TMP, PI_AUTH. Later rules override earlier ones.
+;; Network: outbound HTTPS (the model provider) and the DNS resolver only. sandbox-exec cannot filter by
+;; host name, so the secrets an exfiltration would need are closed for reading below.
 (version 1)
 (allow default)
 (deny network*)
 (allow network-outbound (remote tcp "*:443"))
 (allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+
+;; Secrets outside the tree stay unreadable.
+(deny file-read*
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.aws"))
+  (subpath (string-append (param "HOME") "/.gnupg"))
+  (subpath (string-append (param "HOME") "/.config/gh"))
+  (subpath (string-append (param "HOME") "/.docker"))
+  (subpath (string-append (param "HOME") "/.kube"))
+  (subpath (string-append (param "HOME") "/.codex"))
+  (subpath (string-append (param "HOME") "/.claude"))
+  (subpath (string-append (param "HOME") "/Library/Keychains"))
+  (literal (string-append (param "HOME") "/.netrc")))
+
+;; Writes: the track's tree, temp and /dev only ...
 (deny file-write*)
-(allow file-write*
-  (subpath (param "TREE"))
-  (literal (param "REPORT"))
-  (subpath (param "TMP"))
-  (subpath (param "PI_HOME"))
-  (subpath "/dev"))
+(allow file-write* (subpath (param "TREE")) (subpath (param "TMP")) (subpath "/dev"))
+;; ... never git internals (hooks run later, unconfined) nor the bank (team.json, verdicts) ...
+(deny file-write* (subpath (string-append (param "TREE") "/.git")) (subpath (param "BANK")))
+;; ... except the track's own report and Pi's auth file (token refresh); Pi's settings and extensions stay read-only.
+(allow file-write* (literal (param "REPORT")) (literal (param "PI_AUTH")))

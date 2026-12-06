@@ -124,6 +124,28 @@ def test_workflow_args_give_each_tier_its_roles(tmp_path):
     assert "env -u OPENAI_API_KEY pi --mode json -p" in s["verifier"]["command"]
 
 
+def test_read_only_external_roles_are_confined_when_a_sandbox_exists(tmp_path, monkeypatch):
+    bank = _tiered(tmp_path, S="simple", C="complex")
+    by_id = {t["id"]: t for t in _args(bank, "S,C")["tracks"]}
+    for role in (
+        by_id["S"]["verifier"],
+        by_id["S"]["verdict"],
+        by_id["C"]["verifier"],
+        by_id["C"]["review"],
+    ):
+        assert (
+            role["cmd_template"].startswith("{sandbox} ")
+            and "REPORT=/dev/null" in role["cmd_values"]["sandbox"]
+        )
+    assert f"BANK={bank.resolve()}" in by_id["S"]["cmd_values"]["sandbox"]
+    monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "none")  # no sandbox: read-only roles run as before
+    c = _args(bank, "C")["tracks"][0]
+    assert (
+        not c["verifier"]["cmd_template"].startswith("{sandbox}")
+        and "sandboxed" not in c["verifier"]
+    )
+
+
 def test_an_external_executor_needs_a_sandbox(tmp_path, monkeypatch):
     bank = _tiered(tmp_path, S="simple", C="complex")
     monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "none")
