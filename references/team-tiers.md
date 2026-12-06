@@ -143,12 +143,14 @@ What a run may write:
   `O_NONBLOCK|O_NOFOLLOW` and must be a regular file (a FIFO or device is refused).
 - The process's stderr always goes to `.err.txt`, apart from the model's answer, even when
   `pi_command` says `2>&1`.
-- A write the sandbox refuses ends the run BLOCKED: the launcher reads the refused paths from the
-  process's stderr (the exit code and stderr decide; the same text inside the model's answer is only a
-  `diagnostic`), appends them to the report under "Sandbox refusal" with STATUS: BLOCKED (creating the
-  report safely when there is none; the BLOCKED stands even if that write fails) and books the
-  track blocked. The globs are never widened by the run; the orchestrator decides (`track set
-  --add-files` or another track).
+- A write the sandbox refuses never happens. The run is booked BLOCKED for it only when the refusal
+  shows on the process's own stderr (shell errors, Pi's own failures): the launcher then appends the
+  refused paths to the report under "Sandbox refusal" with STATUS: BLOCKED (creating the report safely
+  when there is none; the BLOCKED stands even if that write fails) and books the track blocked. A real
+  Pi reports a refused tool write inside its tool result (stdout JSON), which the launcher keeps as a
+  `diagnostic` only; the missing work is then caught by the acceptance, the verifier and the verdict.
+  The globs are never widened by the run; the orchestrator decides (`track set --add-files` or another
+  track).
 - A read-only role (verifier, review, verdict) writes only its temp. Devices: `/dev/null`, `/dev/tty`,
   `/dev/fd`.
 - Secrets in HOME (`.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.docker`, `.kube`, `.codex`, `.claude`,
@@ -263,3 +265,11 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   proxy with a provider allow-list closes it.
 - **Verdict runner.** The wrapper still runs `verdict --evidence` and `--check` by instruction; a
   runner outside the agent that records the gate result itself is the full fix.
+- **Pi tool results.** A sandbox refusal Pi reports in a tool result (stdout JSON) does not block the
+  run; parsing those events would turn it into a booked BLOCKED with the path.
+- **Fix section end.** Any line starting with `#` inside a Fix section (a sub-heading, a comment in a
+  code fence) ends the section, so its STATUS is missed and the run is a false BLOCKED.
+- **Bad-input exits.** A launcher refusal with exit 2 (`TeamError`: bad stem, existing artifact, no
+  prompt) does not book the track blocked; the wrapper reports it.
+- **`adapt split` dependencies.** Parts that share files get no deps between them automatically; it
+  caused three NO_GOs from bookkeeping (ORCH-MIN21, MIN221, RUNWAVE2).
