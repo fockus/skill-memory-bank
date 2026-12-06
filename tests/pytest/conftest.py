@@ -130,9 +130,6 @@ for _var, _value in (("GIT_AUTHOR_NAME", "mb-test"), ("GIT_COMMITTER_NAME", "mb-
                      ("GIT_COMMITTER_EMAIL", "mb-test@example.invalid")):
     os.environ.setdefault(_var, _value)
 
-# External tier executors run in a sandbox (mb_team_sandbox.py); CI runs on Linux without one, so the
-# tests use a stand-in that runs the command as is. The real sandbox-exec is tested in test_mb_team_sandbox.
-os.environ.setdefault("MB_TEAM_SANDBOX_EXEC", str(Path(__file__).resolve().parents[1] / "fixtures" / "fake-sandbox-exec"))
 # Subprocesses that call `python3` get this interpreter directly: a pyenv shim
 # costs ~0.6 s per start and an adapter install spawns hundreds of them.
 os.environ["PATH"] = os.pathsep.join((os.path.dirname(sys.executable), os.environ.get("PATH", "")))

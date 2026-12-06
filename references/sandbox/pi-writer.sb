@@ -1,8 +1,12 @@
-;; Sandbox of an external (Pi) run of an MB Team track (MBPIPE-2, macOS sandbox-exec): the writer
-;; (executor/fix) gets its report; a read-only role (verifier, review, verdict) passes REPORT=/dev/null.
-;; Params (sandbox-exec -D): HOME, TREE, REPORT, BANK, TMP, PI_AUTH. Later rules override earlier ones.
-;; Network: outbound HTTPS (the model provider) and the DNS resolver only. sandbox-exec cannot filter by
-;; host name, so the secrets an exfiltration would need are closed for reading below.
+;; Base sandbox of an external (Pi) run of an MB Team track (MBPIPE-2, macOS sandbox-exec). The launcher
+;; (scripts/mb_team_pi_run.py, through mb_team_sandbox.command) appends the per-run writes: a writer's
+;; track globs and report, never .git or the bank; Pi's auth file. Params (-D): HOME, TMP (the run's
+;; private temp, also its TMPDIR). Later rules override earlier ones.
+;;
+;; Network: outbound TCP to port 443 and the DNS resolver only. LIMIT: sandbox-exec filters neither by
+;; host name nor by protocol, so any host is reachable on 443 and a non-TLS client can talk to it too.
+;; Only a forwarding proxy with a provider allow-list (no direct network for the run) would close that;
+;; until then the secrets an exfiltration would need are closed for reading below.
 (version 1)
 (allow default)
 (deny network*)
@@ -22,10 +26,9 @@
   (subpath (string-append (param "HOME") "/Library/Keychains"))
   (literal (string-append (param "HOME") "/.netrc")))
 
-;; Writes: the track's tree, temp and /dev only ...
+;; Writes: the run's private temp and the few devices a CLI needs; nothing else unless appended.
 (deny file-write*)
-(allow file-write* (subpath (param "TREE")) (subpath (param "TMP")) (subpath "/dev"))
-;; ... never git internals (hooks run later, unconfined) nor the bank (team.json, verdicts) ...
-(deny file-write* (subpath (string-append (param "TREE") "/.git")) (subpath (param "BANK")))
-;; ... except the track's own report and Pi's auth file (token refresh); Pi's settings and extensions stay read-only.
-(allow file-write* (literal (param "REPORT")) (literal (param "PI_AUTH")))
+(allow file-write*
+  (subpath (param "TMP"))
+  (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")
+  (subpath "/dev/fd"))

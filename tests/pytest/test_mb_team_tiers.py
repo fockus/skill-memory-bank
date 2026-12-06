@@ -7,8 +7,6 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -16,7 +14,6 @@ from mb_pipeline_minimal_yaml import minimal_pipeline_load  # noqa: E402
 from test_mb_team_state import _bank, _cli, _team  # noqa: E402
 from test_mb_team_workflow_args import _args, _run  # noqa: E402
 
-MBPIPE2 = "MBPIPE-2: the combined pass, an external executor/fix and automatic escalation are off (refused by the validator)"
 DEFAULT = (REPO_ROOT / "references" / "pipeline.default.yaml").read_text(encoding="utf-8")
 
 
@@ -71,89 +68,57 @@ def test_bundled_tiers_parse_alike_in_both_parsers_and_match_agr_264():
 
 def test_workflow_args_give_each_tier_its_roles(tmp_path):
     bank = _tiered(tmp_path, S="simple", M="medium", C="complex")
-    by_id = {t["id"]: t for t in _args(bank, "S,M,C")["tracks"]}
+    args = _args(bank, "S,M,C")
+    by_id = {t["id"]: t for t in args["tracks"]}
     s, m, c = by_id["S"], by_id["M"], by_id["C"]
-    # simple (AGR-264): Pi DeepSeek high executor/fix in the sandbox, Pi DeepSeek max verifier,
-    # Sol high review gives the verdict, no judge, Sonnet medium wrapper
-    assert (
-        s["provider"] == "opencode-go"
-        and "--model deepseek-v4.1-flash --thinking high" in s["command"]
-    )
-    assert s["sandboxed"] is True and s["cmd_template"].startswith("{sandbox} ")
-    assert "-f " in s["cmd_values"]["sandbox"] and "TREE=" in s["cmd_values"]["sandbox"]
-    assert s["fix"]["sandboxed"] is True and "--thinking high" in s["fix"]["command"]
-    assert "--thinking max" in s["verifier"]["command"] and s["verifier"]["combined"] is False
-    assert s["verdict"]["model"] == "gpt-6.2-sol" and s["verdict"]["effort"] == "high"
-    assert s["judge"] is None and s["review"] is None and s["review_rounds"] == 0
+    # simple (AGR-264): Pi DeepSeek high executor/fix, Pi DeepSeek max verifier, Sol high review whose
+    # last round gives the verdict (one re-pass after a fix), no judge, Sonnet medium wrapper
+    assert (s["provider"], s["model"], s["effort"], s["launch"]) == (
+        "opencode-go", "deepseek-v4.1-flash", "high", "executor")
+    assert (s["fix"]["effort"], s["fix"]["launch"]) == ("high", "fix")
+    assert (s["verifier"]["effort"], s["verifier"]["launch"]) == ("max", "verifier")
+    assert (s["verdict"]["model"], s["verdict"]["effort"], s["verdict"]["launch"]) == ("gpt-6.2-sol", "high", "verdict")
+    assert s["judge"] is None and s["review"]["launch"] == "review"
+    assert (s["review_rounds"], s["review_extra"]) == (1, 1)
     assert (s["wrapper"]["model"], s["wrapper"]["effort"]) == ("sonnet", "medium")
     # medium: Pi DeepSeek max executor, Sonnet high verifier, Astra 1 (+1 on blocker), Opus medium judge, Opus low wrapper
-    assert (
-        m["sandboxed"] is True
-        and "--thinking max" in m["command"]
-        and "--thinking max" in m["fix"]["command"]
-    )
-    assert (m["verifier"]["model"], m["verifier"]["effort"], m["verifier"]["command"]) == (
-        "sonnet",
-        "high",
-        "",
-    )
-    assert (m["review_rounds"], m["review_extra"]) == (1, 1) and "gpt-6.2-astra" in m["review"][
-        "command"
-    ]
-    assert (m["judge"]["model"], m["judge"]["effort"]) == ("opus", "medium") and m.get(
-        "verdict"
-    ) is None
+    assert (m["effort"], m["launch"], m["fix"]["effort"]) == ("max", "executor", "max")
+    assert (m["verifier"]["model"], m["verifier"]["effort"], m["verifier"].get("launch")) == ("sonnet", "high", None)
+    assert (m["review_rounds"], m["review_extra"]) == (1, 1) and m["review"]["model"] == "gpt-6.2-astra"
+    assert (m["judge"]["model"], m["judge"]["effort"]) == ("opus", "medium") and m.get("verdict") is None
     assert (m["wrapper"]["model"], m["wrapper"]["effort"]) == ("opus", "low")
     # complex: Sonnet xhigh executor, Sol medium verifier, Astra 2 rounds, Opus high judge, Opus low wrapper
-    assert (c["model"], c["effort"], c["command"], c.get("sandboxed", False)) == (
-        "sonnet",
-        "xhigh",
-        "",
-        False,
-    )
-    assert (
-        "gpt-6.2-sol" in c["verifier"]["command"]
-        and "--thinking medium" in c["verifier"]["command"]
-    )
-    assert (c["review_rounds"], c["review_extra"]) == (2, 0) and (
-        c["judge"]["model"],
-        c["judge"]["effort"],
-    ) == ("opus", "high")
+    assert (c["model"], c["effort"], c["provider"], c["launch"]) == ("sonnet", "xhigh", "", "")
+    assert (c["verifier"]["model"], c["verifier"]["effort"], c["verifier"]["launch"]) == ("gpt-6.2-sol", "medium", "verifier")
+    assert (c["review_rounds"], c["review_extra"]) == (2, 0)
+    assert (c["judge"]["model"], c["judge"]["effort"]) == ("opus", "high")
     assert (c["wrapper"]["model"], c["wrapper"]["effort"]) == ("opus", "low")
     assert [t["escalate"]["to"] for t in (s, m, c)] == ["medium", "complex", None]
-    assert "env -u OPENAI_API_KEY pi --mode json -p" in s["verifier"]["command"]
+    assert args["launch"].startswith("python3 ") and "mb_team_pi_run.py" in args["launch"]
 
 
-def test_read_only_external_roles_are_confined_when_a_sandbox_exists(tmp_path, monkeypatch):
+def test_args_carry_no_command_or_isolation_claim_for_a_tier_role(tmp_path):
     bank = _tiered(tmp_path, S="simple", C="complex")
-    by_id = {t["id"]: t for t in _args(bank, "S,C")["tracks"]}
-    for role in (
-        by_id["S"]["verifier"],
-        by_id["S"]["verdict"],
-        by_id["C"]["verifier"],
-        by_id["C"]["review"],
-    ):
-        assert (
-            role["cmd_template"].startswith("{sandbox} ")
-            and "REPORT=/dev/null" in role["cmd_values"]["sandbox"]
+    text = json.dumps(_args(bank, "S,C")["tracks"])
+    for word in ("sandbox", "cmd_template", "pi --mode json", "deepseek-v4.1-flash --thinking"):
+        assert word not in text
+
+
+def test_the_old_combined_key_is_refused_whatever_its_value(tmp_path):
+    for value in ("true", "false"):
+        err = _show_errors(
+            tmp_path / value,
+            f"    levels:\n      medium:\n        verifier: {{provider: openai, model: m, combined: {value}}}\n",
         )
-    assert f"BANK={bank.resolve()}" in by_id["S"]["cmd_values"]["sandbox"]
-    monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "none")  # no sandbox: read-only roles run as before
-    c = _args(bank, "C")["tracks"][0]
-    assert (
-        not c["verifier"]["cmd_template"].startswith("{sandbox}")
-        and "sandboxed" not in c["verifier"]
-    )
+        assert "team.tiers.levels.medium.verifier.combined: not supported" in err
 
 
-def test_an_external_executor_needs_a_sandbox(tmp_path, monkeypatch):
-    bank = _tiered(tmp_path, S="simple", C="complex")
-    monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "none")
-    r = _run(bank, "workflow-args", "--tracks", "S")
-    assert r.returncode == 2 and "needs a sandbox" in r.stderr
-    assert (
-        _run(bank, "workflow-args", "--tracks", "C").returncode == 0
-    )  # a Claude executor needs none
+def test_a_verdict_review_keeps_its_rounds(tmp_path):
+    two = DEFAULT.replace("verdict: true, rounds: 1, extra_on_blocker: 1", "verdict: true, rounds: 2, extra_on_blocker: 0")
+    assert two != DEFAULT
+    bank = _tiered(tmp_path, two, S="simple")
+    s = _args(bank, "S")["tracks"][0]
+    assert (s["review_rounds"], s["review_extra"], s["verdict"]["launch"]) == (2, 0, "verdict")
 
 
 def test_track_without_tier_keeps_its_size_preset_args(tmp_path):
@@ -268,7 +233,7 @@ def test_strict_types_and_placeholders_are_enforced(tmp_path):
         "    suggest: [x]\n"
         "    levels:\n      medium:\n"
         "        judge: {provider: openai, model: m}\n"
-        "        verifier: {provider: openai, model: m, combined: 'yes'}\n",
+        "        verifier: {provider: openai, model: m}\n",
     )
     for msg in (
         "team.tiers.order: duplicate tier names",
@@ -276,7 +241,6 @@ def test_strict_types_and_placeholders_are_enforced(tmp_path):
         "team.tiers.escalate.on_no_go: must be true or false",
         "team.tiers.suggest: must be a mapping",
         "team.tiers.levels.medium.judge.provider: the judge is a Claude agent",
-        "team.tiers.levels.medium.verifier.combined: must be true or false",
     ):
         assert msg in err
 
@@ -375,26 +339,6 @@ def test_changing_the_tier_drops_the_verdict_and_commit_refuses(tmp_path):
     )
     r = _run(bank, "commit", "--tracks", "S", "-m", "x")
     assert r.returncode != 0 and "verdict" in r.stderr
-
-
-@pytest.mark.skip(reason=MBPIPE2)
-def test_verdict_refuses_go_against_its_evidence(tmp_path):
-    bank = _tiered(tmp_path, S="simple")
-    out = tmp_path / "out.md"
-    for step in (
-        ["track", "set", "S", "--status", "dispatched"],
-        ["track", "set", "S", "--status", "returned"],
-        ["verdict", "--tracks", "S", "--begin", *_begin_args(bank)],
-    ):
-        assert _run(bank, *step).returncode == 0
-    go = ["verdict", "--tracks", "S", "--decision", "GO", "--evidence", str(out)]
-    out.write_text("ISSUES:\nmajor x:1 leak\nVERDICT: GO\n", encoding="utf-8")
-    r = _run(bank, *go, "--exit-code", "0")
-    assert r.returncode == 1 and "ISSUES lists 1 item" in r.stderr
-    out.write_text("ISSUES:\nnone\nVERDICT: GO\n", encoding="utf-8")
-    r = _run(bank, *go, "--exit-code", "2")
-    assert r.returncode == 1 and "exited 2" in r.stderr
-    assert _run(bank, *go, "--exit-code", "0").returncode == 0
 
 
 def test_workflow_args_refuse_a_review_dir_symlinked_out_of_the_bank(tmp_path):

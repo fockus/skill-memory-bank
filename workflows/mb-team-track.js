@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '1bdb305ed8d31fef4da14b02067d347ee9a5531bb82bb60cc7226801b5a4d9e6'
+const SCRIPT_SHA = '9fb9d907c73a76bb16ef8cc56bb75efe75cbd3778367ef5752bf8e5e76ef0edf'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -40,10 +40,12 @@ const opts = (label, phase, role, schema) => {
   if (role.effort) o.effort = role.effort
   return o
 }
-// An external role (tier with provider): its command with this run's prompt and output files.
-// One pass with a callback over the ORIGINAL template (cmd_template) with every value at once: a value is
-// never scanned again and `$&` stays literal. A hand-made role with only `command` fills just the files.
-const ext = (role, s) => {
+// An external role. A tier's (launch: its role name) runs only through the trusted launcher
+// (mb_team_pi_run.py): it reads provider, model and pi_command from the bank's config, runs them as argv
+// inside the sandbox and leaves a run record; args carry no command for it. Any other external command
+// (team.external_review, verify.command) is filled in ONE pass over its template: a value is never scanned again.
+const ext = (role, s, t, extra) => {
+  if (role.launch) return `${A.launch} --track ${q(t.id)} --role ${role.launch} --stem ${q(s)}${extra || ''}`
   const vals = { ...(role.cmd_values || {}), prompt: q(`${s}.prompt.md`), out: q(`${s}.out.md`) }
   return (role.cmd_template || role.command).replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m))
 }
@@ -90,8 +92,16 @@ const call = async (prompt, o) => {
 const withUsage = (t, res) => ({ ...res,
   usage: USAGE[t.id] || null,
   ...(USAGE[t.id] ? {} : { usage_note: 'agent() results carry no usage: run `track usage-collect --workflow-dir <run dir>`' }) })
-// The answer of an external model: Pi `--mode json` / codex `--json` events unwrapped, plain text as is (AGR-254).
-const ANSWER = (s) => `python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text ${q(`${s}.out.md`)}`
+// The final answer of an external model (AGR-254): strict for JSON output (the last finished reply, exit 1
+// when there is none); the format comes from the launcher's run record, else from the command itself.
+const FMT = (role) => (role.launch ? '' : ` --format ${/--json\b|--mode json/.test(role.command || '') ? 'json' : 'text'}`)
+const ANSWER = (s, role) => `python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text ${q(`${s}.out.md`)}${FMT(role)}`
+// A writer's launcher run: it accepts the run itself and books BLOCKED when it fails.
+const LAUNCHED = (cmd) => `Run exactly, in the background, and wait for it to finish (it can take 15–60 minutes):
+   cd ${q(A.tree)} && ${cmd}
+   It is the trusted launcher: it runs the model inside the sandbox and checks the run itself — exit code, a non-empty final answer, a report this run changed whose new part ends in a STATUS line — and books the track blocked when any of that fails. Never change or replace the command. Its last output line is JSON {status, reason}.`
+// After recording a decision: it counts only when the bank holds it (a refused or lost record is no GO).
+const CONFIRM = (t) => `${A.team} verdict --tracks ${t.id} --check <decision>`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
 
 const RULES = `Repository ${A.tree}; work only there. Team brief (binding: rules, contract, severity scale, test commands): ${A.brief}.
@@ -144,13 +154,11 @@ const executeExternal = (t) => {
 
 You drive the external executor (${t.model} ${t.effort}) of MB Team track ${t.id}; you do not write code yourself.
 1. Run: ${book(t, 'dispatched', 'external executor started')}
-2. ${MK(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly this task:
+2. ${MK(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report; then exactly this task:
 ${execTask(t)}
-3. Save the sha256 of ${t.report} (or "missing") into ${q(`${s}.report-before.txt`)}.
-4. ${RUN_EXT(ext(t, s), 'it exits non-zero')}
-5. Read the model's answer with ${ANSWER(s)}. The run counts only when the command exited 0, that answer is not empty, and ${t.report} exists, differs from ${s}.report-before.txt (an old report is never this run's) and ends with a STATUS line. Otherwise run ${book(t, 'blocked', 'external executor failed: <exit code | empty answer | no fresh report | no STATUS line>')} and return BLOCKED with that reason.
-6. Read the STATUS before any bookkeeping. STATUS: BLOCKED → run ${book(t, 'blocked', 'executor BLOCKED: <one line>', t.report)} and return BLOCKED. DONE or DONE_WITH_CONCERNS → run ${book(t, 'returned', '<one-line result with test counts>', t.report)}
-Return {status, summary} — status from the report; ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t.wrapper, STATUS))
+3. ${LAUNCHED(ext(t, s, t))}
+4. status BLOCKED → return BLOCKED with its reason (already booked). DONE or DONE_WITH_CONCERNS → run ${book(t, 'returned', '<one-line result with test counts>', t.report)}
+Return {status, summary} — status from the launcher; ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t.wrapper, STATUS))
 }
 
 const execute = (t) => (t.provider ? executeExternal(t) : executeClaude(t))
@@ -159,7 +167,7 @@ const execute = (t) => (t.provider ? executeExternal(t) : executeClaude(t))
 const verifyExternal = (t) => {
   const s = `${stem(t)}-verify`
   const role = t.verifier.provider ? t.verifier : A.verify
-  const cmd = ext(role, s)
+  const cmd = ext(role, s, t)
   return call(`${RULES}
 
 You drive the external verifier (${role.model} ${role.effort}) for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'verifying', 'external verifier started')}
@@ -171,7 +179,7 @@ You drive the external verifier (${role.model} ${role.effort}) for MB Team track
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is an issue "external verifier changed the tree: <files>" (do not revert it yourself).
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit: put every line it reports into issues.
-6. Read the answer with ${ANSWER(s)}. Issues = its ISSUES list (verbatim, deduplicated) + step 4 + step 5. pass = VERDICT PASS and no issues.
+6. Read the answer with ${ANSWER(s, role)} (exit 1 = no final answer: that is the only issue). Issues = its ISSUES list (verbatim, deduplicated) + step 4 + step 5. pass = VERDICT PASS and no issues.
 7. Run: ${book(t, '', 'verifier <PASS|FAIL>: <one line>')}
 Return {pass, issues}.`, opts(`verify:${t.id}`, 'Verify', t.wrapper, VERIFY))
 }
@@ -189,7 +197,7 @@ Return {pass, issues} — issues are concrete unmet DoD items, regressions and r
 const review = (t, round, max, diff, prev) => {
   const s = `${stem(t)}-round${round}`
   const rv = t.review || A.review // a tier brings its own reviewer
-  const cmd = ext(rv, s)
+  const cmd = ext(rv, s, t)
   return call(`${RULES}
 
 You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at most ${max}, for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'reviewing', `external review r${round} started`)}
@@ -198,7 +206,7 @@ You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at 
 3. Run exactly, in the background, and wait for it to finish (it can take 10–30 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the reviewer CLI is missing or unauthenticated, return verdict SKIPPED with the reason — loudly, never a silent pass.
-4. Read the model's answer with ${ANSWER(s)} (the raw file holds JSON events with the usage); the real verdict is the LAST "VERDICT:" block of that answer.
+4. Read the model's answer with ${ANSWER(s, rv)} (the raw file holds JSON events with the usage; exit 1 = no final answer: verdict SKIPPED with that reason); the real verdict is the LAST "VERDICT:" block of that answer.
 5. Run: ${book(t, '', `external review r${round}: <verdict> <counts>`)}
 Return {verdict, file, findings} — file is the output path.`, opts(`review-r${round}:${t.id}`, 'Review', t.wrapper, REVIEW))
 }
@@ -218,15 +226,16 @@ const fix = (t, items, tag, triage, src) => {
   const head = `MB Team track ${t.id} (task: ${t.prompt}; earlier report: ${t.report}${src ? '; review output: ' + src : ''})`
   const role = t.fix
   if (role.provider) {
+    const section = `Fix ${t.start}-${tag}`
     return call(`${RULES}
 
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
 1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
 2. ${BASE(t, out)}
-3. Save the sha256 of ${t.report} into ${q(`${out}.report-before.txt`)}. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; then exactly:
+3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report; then exactly:
 ${fixTask(t, items, tag, triage)}
-4. ${RUN_EXT(ext(role, out), 'it exits non-zero')}
-5. Read the model's answer with ${ANSWER(out)}. The run counts only when the command exited 0, that answer is not empty, and ${t.report} changed since ${out}.report-before.txt and has a new "Fix ${t.start}-${tag}" section. Otherwise run ${book(t, 'blocked', 'external fixer failed: <exit code | no new Fix section>')} and return status BLOCKED with that reason. A new section whose STATUS is BLOCKED: run ${book(t, 'blocked', 'fixer BLOCKED: <one line>', t.report)} and return status BLOCKED (no step 6–7).
+4. ${LAUNCHED(ext(role, out, t, ` --section ${q(section)}`))} For a fix it also needs a new "${section}" section with a STATUS line.
+5. status BLOCKED → return status BLOCKED with its reason (already booked; no step 6–7).
 6. ${fixDiff(out)}
 7. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
 Return {status, summary, kept, rejected} from the new Fix section — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, FIX))
@@ -252,7 +261,7 @@ ${numbered(ctx.blocking)}
 Do not re-review the rest of the track: it was judged before. A new problem counts only when the fix diff introduces it.`
     : `Task and DoD ${t.prompt}, executor report ${t.report}, ${ctx.reviewRounds === 0
       ? `no external review ran for size ${ctx.size} (review_rounds 0) and none is required: judge on the DoD, the tests, the rules gate and the report; never ask for review evidence.`
-      : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; read each .out.md through python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text <file>, its verdict block is at the END). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
+      : `review evidence of this run in ${stem(t)}-* (rounds ran: ${ctx.reviews.join(', ') || 'none'}; read each .out.md through python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.py`)} text <file>${FMT(t.review || A.review)}, its verdict block is at the END). Check that what was reviewed matches the working tree and that rejected or backlog items are really minor under the brief's scale.`}${ctx.unreviewed ? `
 The fix ${ctx.unreviewed} is unreviewed (no review round follows it): review that hunk yourself with the same severity scale.` : ''}`
   return call(`${RULES}
 
@@ -262,13 +271,15 @@ Verify yourself: run the track's tests and named contracts and the linter on cha
    A non-zero exit is NO_GO with its lines in blocking — the commit would refuse this track.
 Give the exact commit path list for this track (no caches, nothing owned by other tracks); a needed file outside the track's globs stays in the list and goes to orchestrator_checks as "widen: track set ${t.id} --add-files <paths>". List in orchestrator_checks every check only the orchestrator may run before the commit (for example a read-only look at live user state the tracks may not touch); empty when none.
 Then record your decision, which binds it to the current diff and to your commit path list (\`team commit\` refuses without it; widening the track with exactly those paths keeps it valid), and book it:
-   ${A.team} verdict --tracks ${t.id} --decision <GO|GO_WITH_BACKLOG|NO_GO> --paths <your commit_paths, comma-separated, tree-relative> && ${book(t, 'done', 'judge <decision>: <one line>')}
+   ${A.team} verdict --tracks ${t.id} --decision <GO|GO_WITH_BACKLOG|NO_GO> --paths <your commit_paths, comma-separated, tree-relative> && ${CONFIRM(t)} && ${book(t, 'done', 'judge <decision>: <one line>')}
+   The check confirms the decision from team.json; if it fails, the decision is NO_GO with its output in blocking.
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`judge:${t.id}`, 'Judge', t.judge, JUDGE))
 }
 
-// review.verdict (tier, judge none): one external review pass gives the verdict in place of a judge; the
-// wrapper runs the rules gate, records the verdict with --evidence and books it. diff: a re-pass over that fix diff only.
+// review.verdict (tier, judge none): the LAST review round gives the verdict in place of a judge; the wrapper
+// runs the rules gate, records the verdict with --evidence (the launcher's run record binds it to this track
+// and this --begin attempt), confirms it from the bank and books it. diff: a re-pass over that fix diff only.
 const combined = (t, pass, diff, blocking) => {
   const s = `${stem(t)}-combined${pass}`
   const role = t.verdict
@@ -278,13 +289,13 @@ You drive the verdict review pass ${pass} (${role.model} ${role.effort}: the rev
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
 ${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
-3. ${RUN_EXT(ext(role, s), 'it exits non-zero (then the decision is NO_GO with that reason)')} Keep its exit code.
+3. ${RUN_EXT(ext(role, s, t), 'it exits non-zero (then the decision is NO_GO with that reason)')} It is the trusted launcher; it records the run (exit code, output digest, this attempt) next to the output.
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
    A non-zero exit is NO_GO with its lines in blocking.
-6. Read the answer with ${ANSWER(s)}. blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
-7. Record and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> --evidence ${q(`${s}.out.md`)} --exit-code <exit code> && ${book(t, 'done', 'combined <decision>: <one line>')}
-   The command itself refuses GO/GO_WITH_BACKLOG against that output (exit code, VERDICT line, ISSUES); a refusal means: record NO_GO instead.
+6. Read the answer with ${ANSWER(s, role)} (exit 1 = no final answer: NO_GO with that reason). blocking = every ISSUES line (not "none") + steps 4–5; backlog = BACKLOG. decision = NO_GO whenever the exit code is not 0, blocking is non-empty or there is no VERDICT line, else the VERDICT — a GO with a known defect or from a failed run is never recorded.
+7. Record, confirm and book it: ${A.team} verdict --tracks ${t.id} --decision <decision> --paths <COMMIT_PATHS, comma-separated> --evidence ${q(`${s}.out.md`)} && ${CONFIRM(t)} && ${book(t, 'done', 'combined <decision>: <one line>')}
+   The command itself refuses GO/GO_WITH_BACKLOG against that output and its run record (exit code, track, attempt, VERDICT line, ISSUES); a refusal means: record NO_GO instead. Return a decision only after the check confirmed it.
    (GO → done; GO_WITH_BACKLOG → --status done_with_concerns; NO_GO, or a track already finished → drop --status.)
 Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_checks}.`, opts(`combined${pass}:${t.id}`, 'Judge', t.wrapper, JUDGE))
 }
@@ -292,9 +303,10 @@ Return {decision, rationale, blocking, backlog, commit_paths, orchestrator_check
 const finding = (f) => `${f.severity}${f.where ? ' ' + f.where : ''}: ${f.text}`
 
 // The args themselves may not ask for what the validator refuses — saved or hand-made args with a fresh
-// script_sha are checked here, before the first agent. An external executor/fix runs only sandboxed (MBPIPE-2).
-const notYet = (t) => ((t.provider && !t.sandboxed) || (t.fix && t.fix.provider && !t.fix.sandboxed) ? 'an unsandboxed external executor/fix'
-  : t.verifier && t.verifier.combined ? 'verifier.combined (use review.verdict)'
+// script_sha are checked here, before the first agent. A tier's external role runs only through the launcher (MBPIPE-2).
+const raw = (r) => !!(r && r.provider && !r.launch)
+const notYet = (t) => (t.tier && (raw(t) || raw(t.fix) || raw(t.verifier) || raw(t.review) || raw(t.verdict)) ? 'an external tier role without the launcher'
+  : t.verifier && 'combined' in t.verifier ? 'verifier.combined (use review.verdict)'
   : t.verdict && t.judge ? 'a verdict review next to a judge'
   : t.escalating || (t.escalate && (t.escalate.on_no_go || t.escalate.blocker_rounds)) ? 'automatic escalation' : null)
 
@@ -338,8 +350,8 @@ async function runTrack(t) {
   }
   // A tier's base rounds are all mandatory (AGR-222 (7): complex tracks always get both); review_extra more
   // run only after a round with a blocker. A track without a tier keeps the early stop of its size preset.
-  const reviewRounds = async (base, firstDiff) => {
-    const max = base + (t.review_extra || 0)
+  const reviewRounds = async (base, firstDiff, extra = t.review_extra || 0) => {
+    const max = base + extra
     let diff = firstDiff
     let prev = null
     for (let round = 1; round <= max; round++) {
@@ -395,7 +407,10 @@ async function runTrack(t) {
     }
     if (!ex || /BLOCKED/.test(ex.status)) return { id: t.id, decision: 'BLOCKED', blocking: [ex ? ex.summary : 'executor returned nothing'] }
   }
-  const isCombined = !!t.verdict // review.verdict: the verdict review pass is the verdict stage
+  const isCombined = !!t.verdict // review.verdict: the LAST review round is the verdict stage
+  // a verdict tier runs its rounds but the last as plain review rounds; its extra rounds are verdict re-passes
+  const plainRounds = isCombined ? Math.max(0, (t.review_rounds || 1) - 1) : t.review_rounds || 0
+  const plainExtra = isCombined ? 0 : t.review_extra || 0
   let passes = 0
   // A combined pass may say GO next to an ISSUES line: a known defect is a NO_GO (its verdict command refuses it too).
   const pass = async (diff, items) => {
@@ -407,7 +422,7 @@ async function runTrack(t) {
   if (t.start === 'fix' || t.start === 'fix-review') {
     const fd = await doFix(startItems, false, t.reviewFile)
     unreviewed = fd
-    if (fd && t.start === 'fix-review' && !isCombined) await reviewRounds(t.review_rounds || 0, fd)
+    if (fd && t.start === 'fix-review') await reviewRounds(plainRounds, fd, plainExtra)
   } else if (t.start === 'execute' || t.start === 'verify') {
     if (t.verifier) {
       const v = await (t.verifier.provider || (A.verify && A.verify.command) ? verifyExternal(t) : verifyClaude(t))
@@ -417,7 +432,7 @@ async function runTrack(t) {
       }
       if (v && !v.pass && v.issues.length) await doFix(v.issues, false)
     }
-    if (!fixBlocked && !isCombined) await reviewRounds(t.review_rounds || 0, null) // a verdict tier reviews in its verdict pass
+    if (!fixBlocked) await reviewRounds(plainRounds, null, plainExtra)
   }
   if (!fixBlocked && !t.tier && t.size === 'large' && capped && unreviewed) await lastRound()
   const NONE = { decision: 'NO_VERDICT', blocking: [], backlog: [], commit_paths: [], orchestrator_checks: [] }
@@ -450,7 +465,8 @@ async function runTrack(t) {
     const comb = !!t.verdict
     const items = j.blocking && j.blocking.length ? j.blocking : [j.rationale || 'NO_GO without blocking items']
     const up = comb ? nogo >= inRow() && canClimb('blocker_rounds') : canClimb('on_no_go')
-    if (up) { climb('NO_GO'); nogo = 0 } else if (!comb || nogo >= inRow()) break // nothing left to try in this run
+    // a verdict tier re-passes after a fix up to its extra_on_blocker rounds; a judged tier stops here
+    if (up) { climb('NO_GO'); nogo = 0 } else if (!comb || nogo > (t.review_extra || 0)) break
     unreviewed = await doFix(items, false)
     if (!fixBlocked) j = (await verdict(items)) || NONE
   }

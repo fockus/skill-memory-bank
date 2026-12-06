@@ -8,8 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -59,10 +57,8 @@ def test_stale_workflow_args_cannot_begin_a_judge(tmp_path):
         "GO",
         "--evidence",
         str(out),
-        "--exit-code",
-        "0",
     )
-    assert r.returncode == 1 and "belongs to a combined tier" in r.stderr
+    assert r.returncode == 1 and "belongs to a verdict review" in r.stderr
     assert _run(bank, "verdict", "--tracks", "S", "--decision", "GO").returncode == 0
 
 
@@ -80,83 +76,102 @@ def test_a_policy_change_after_begin_voids_the_judge(tmp_path):
     assert "verdict" not in _team(bank)["tracks"][0]
 
 
-@pytest.mark.skip(reason="MBPIPE-2: the combined pass is off (refused by the validator)")
-def test_combined_tier_needs_evidence_and_refuses_an_ambiguous_one(tmp_path):
+def _evidence(bank: Path, text: str, track: str = "S", attempt: str | None = None, code: int = 0,
+              name: str = "out") -> list[str]:
+    """An output with the run record the launcher (mb_team_pi_run.py) leaves; attempt: the current one."""
+    import hashlib
+    import json
+
+    out = bank / "reports" / "demo" / "S-review" / f"{name}.out.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    start = _team(bank)["tracks"][0].get("judge_start") or {}
+    Path(f"{out}.run.json").write_text(json.dumps({
+        "track": track, "role": "verdict", "attempt": attempt or start.get("attempt"), "exit_code": code,
+        "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "format": "text"}), encoding="utf-8")
+    return ["verdict", "--tracks", "S", "--decision", "GO", "--evidence", str(out)]
+
+
+def test_verdict_tier_needs_evidence_and_refuses_an_ambiguous_one(tmp_path):
     bank, t = _ready(tmp_path)
     assert _begin(bank, t).returncode == 0
     plain = _run(bank, "verdict", "--tracks", "S", "--decision", "GO")
     assert plain.returncode == 1 and "needs --evidence" in plain.stderr
-    out = tmp_path / "out.md"
-    out.write_text(
-        "ISSUES:\nnone\nBACKLOG:\nnone\nISSUES:\nblocker a.py:1 data loss\nVERDICT: GO\n",
-        encoding="utf-8",
-    )
-    two = _run(
-        bank,
-        "verdict",
-        "--tracks",
-        "S",
-        "--decision",
-        "GO",
-        "--evidence",
-        str(out),
-        "--exit-code",
-        "0",
-    )
+    two = _run(bank, *_evidence(bank, "ISSUES:\nnone\nBACKLOG:\nnone\nISSUES:\nblocker a.py:1 x\nVERDICT: GO\n"))
     assert two.returncode == 1 and "exactly one ISSUES block" in two.stderr
-    out.write_text("VERDICT: GO\nISSUES:\nnone\nVERDICT: GO\n", encoding="utf-8")
-    assert (
-        _run(
-            bank,
-            "verdict",
-            "--tracks",
-            "S",
-            "--decision",
-            "GO",
-            "--evidence",
-            str(out),
-            "--exit-code",
-            "0",
-        ).returncode
-        == 1
-    )
+    assert _run(bank, *_evidence(bank, "VERDICT: GO\nISSUES:\nnone\nVERDICT: GO\n")).returncode == 1
+    issues = _run(bank, *_evidence(bank, "ISSUES:\nmajor x:1 leak\nVERDICT: GO\n"))
+    assert issues.returncode == 1 and "ISSUES lists 1 item" in issues.stderr
+    failed = _run(bank, *_evidence(bank, GO_OUT, code=2))  # the exit code comes from the run record
+    assert failed.returncode == 1 and "exited 2" in failed.stderr
     assert "verdict" not in _team(bank)["tracks"][0]
-    out.write_text(GO_OUT, encoding="utf-8")
-    assert (
-        _run(
-            bank,
-            "verdict",
-            "--tracks",
-            "S",
-            "--decision",
-            "GO",
-            "--evidence",
-            str(out),
-            "--exit-code",
-            "0",
-        ).returncode
-        == 0
-    )
-    assert _team(bank)["tracks"][0]["verdict"]["decision"] == "GO"
-    # a finished track can be re-judged: begin again, note only, the same evidence-backed GO
-    assert _run(bank, "track", "set", "S", "--status", "done").returncode == 0
+    assert _run(bank, *_evidence(bank, GO_OUT)).returncode == 0
+    v = _team(bank)["tracks"][0]["verdict"]
+    assert v["decision"] == "GO" and v["tier"] == "simple" and v["policy"] == t["policy"]
+
+
+def test_evidence_binds_to_the_track_and_the_begin_attempt(tmp_path):
+    bank, t = _ready(tmp_path)
     assert _begin(bank, t).returncode == 0
-    assert _run(bank, "track", "set", "S", "--note", "combined pass 2 started").returncode == 0
-    assert (
-        _run(
-            bank,
-            "verdict",
-            "--tracks",
-            "S",
-            "--decision",
-            "GO",
-            "--evidence",
-            str(out),
-            "--exit-code",
-            "0",
-        ).returncode
-        == 0
-    )
+    first = _team(bank)["tracks"][0]["judge_start"]["attempt"]
+    other = _run(bank, *_evidence(bank, GO_OUT, track="T"))
+    assert other.returncode == 1 and "another track" in other.stderr
+    stale = _evidence(bank, GO_OUT, name="old")  # an answer of this attempt …
+    assert _begin(bank, t).returncode == 0  # … then a new --begin
+    assert _team(bank)["tracks"][0]["judge_start"]["attempt"] != first
+    r = _run(bank, *stale)
+    assert r.returncode == 1 and "attempt" in r.stderr
+    go = _evidence(bank, GO_OUT)
+    out = Path(go[-1])
+    out.write_text(GO_OUT + "\n", encoding="utf-8")  # edited after the run
+    r = _run(bank, *go)
+    assert r.returncode == 1 and "changed after the run" in r.stderr
+    Path(f"{out}.run.json").unlink()
+    r = _run(bank, *go)
+    assert r.returncode == 1 and "no run record" in r.stderr
+    assert _run(bank, *_evidence(bank, GO_OUT)).returncode == 0
+
+
+def test_check_confirms_a_recorded_decision_from_the_bank(tmp_path):
+    bank, t = _ready(tmp_path)
+    assert _begin(bank, t).returncode == 0
+    assert _run(bank, "verdict", "--tracks", "S", "--check", "GO").returncode == 1  # nothing recorded
+    assert _run(bank, *_evidence(bank, GO_OUT)).returncode == 0
+    assert _run(bank, "verdict", "--tracks", "S", "--check", "GO").returncode == 0
+    assert _run(bank, "verdict", "--tracks", "S", "--check", "NO_GO").returncode == 1
+    (bank.parent / "s" / "a.py").write_text("x = 2\n", encoding="utf-8")
+    r = _run(bank, "verdict", "--tracks", "S", "--check", "GO")
+    assert r.returncode == 1 and "diff changed" in r.stderr
+
+
+def test_a_policy_change_after_the_verdict_refuses_the_commit(tmp_path):
+    bank, t = _ready(tmp_path, "medium")
+    for step in (["verdict", "--tracks", "S", "--decision", "GO"], ["track", "set", "S", "--status", "done"]):
+        if step[0] == "verdict":
+            assert _begin(bank, t).returncode == 0
+        assert _run(bank, *step).returncode == 0, step
+    yaml = (REPO_ROOT / "references" / "pipeline.default.yaml").read_text(encoding="utf-8")
+    medium = yaml.index("      medium:")
+    (bank / "pipeline.yaml").write_text(yaml[:medium] + yaml[medium:].replace(
+        "rounds: 1, extra_on_blocker: 1", "rounds: 2, extra_on_blocker: 1", 1), encoding="utf-8")
+    r = _run(bank, "commit", "--tracks", "S", "-m", "x")
+    assert r.returncode == 1 and "the config now says medium" in r.stderr
+
+
+def test_an_old_verdict_without_tier_fields_needs_a_new_one(tmp_path):
+    import json
+
+    bank, t = _ready(tmp_path, "medium")
+    assert _begin(bank, t).returncode == 0
+    assert _run(bank, "verdict", "--tracks", "S", "--decision", "GO").returncode == 0
+    assert _run(bank, "track", "set", "S", "--status", "done").returncode == 0
+    path = bank / "reports" / "demo" / "team.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("tier", "policy"):
+        data["tracks"][0]["verdict"].pop(key)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    r = _run(bank, "commit", "--tracks", "S", "-m", "x")
+    assert r.returncode == 1 and "re-run the verdict" in r.stderr
 
 
 def test_a_topic_outside_the_bank_is_refused_and_nothing_changes(tmp_path):

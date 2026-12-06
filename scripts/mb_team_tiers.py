@@ -4,8 +4,8 @@
 The CLI (`mb-team.sh tier show|suggest|escalate`) is mb_team_tier_cli.py.
 
 A tier names the roles of a track: executor and fix (a Claude agent `{model, effort}` or an
-external Pi run `{provider, model, thinking, tools}`), verifier (`combined: true` = one external
-pass gives check, review and verdict), review (external rounds, `extra_on_blocker`) and judge.
+external Pi run `{provider, model, thinking, tools}`), verifier, review (external rounds,
+`extra_on_blocker`; `verdict: true` = its last round gives the verdict, `judge: none`), judge and wrapper.
 `suggest` only proposes: the orchestrator decides with `track set <ID> --tier <name>`.
 """
 
@@ -146,15 +146,15 @@ def resolve(tiers: dict, name: str, tree: str, track_agent: str) -> dict:
         "tier": name,
         "executor": _role(level["executor"], template, tree, track_agent),
         "fix": _role(level["fix"], template, tree, track_agent),
-        "verifier": {**verifier, "combined": False} if verifier else None,
+        "verifier": verifier,
         "review": {
             **_external(review, template, tree),
             "rounds": int(review.get("rounds", 1)),
             "extra_on_blocker": int(review.get("extra_on_blocker", 0)),
         }
-        if review and not by_review
+        if review
         else None,
-        # review.verdict: the review pass gives the verdict (GO/GO_WITH_BACKLOG/NO_GO) in place of a judge
+        # review.verdict: the LAST review round gives the verdict (GO/GO_WITH_BACKLOG/NO_GO) in place of a judge
         "verdict": _external(review, template, tree) if by_review else None,
         "judge": None if by_review else _role(level.get("judge"), template, tree, "mb-judge"),
         "wrapper": {"model": wrapper["model"], "effort": wrapper.get("effort") or "low"} if wrapper else None,

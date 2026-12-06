@@ -57,7 +57,6 @@ CTX = {
     "template": "/s/workflows/r.md",
     "wrapper": WRAPPER,
     "team": TEAM_CFG,
-    "bank": "/b",
 }
 MAJOR = {
     "verdict": "CHANGES_REQUESTED",
@@ -113,24 +112,19 @@ def test_simple_tier_runs_the_sandboxed_executor_the_verifier_and_the_verdict_re
     out = _run(_tiered("simple"))
     assert _labels(out) == ["exec", "verify", "combined1"]
     ex = _prompt(out, "exec")
-    assert (
-        "env -u OPENAI_API_KEY pi --mode json -p --provider opencode-go" in ex
-        and "--thinking high" in ex
-    )
-    assert (
-        "/fixtures/fake-sandbox-exec -f " in ex or "sandbox-exec -f " in ex
-    )  # the {sandbox} prefix, filled
-    assert "--tools read,bash,edit,write,grep,find,ls" in ex and "R1-execute-exec.prompt.md" in ex
+    # the trusted launcher, never a command from args: it reads provider/model/pi_command from the config
+    assert "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo --track A --role executor --stem /b/reports/demo/A-review/R1-execute-exec" in ex
+    assert "pi --mode json" not in ex and "sandbox-exec" not in ex and "R1-execute-exec.prompt.md" in ex
     assert "commit-check --tracks A" in ex and "ruff" in ex and "lint-imports" in ex
     assert (
-        "at most 15 lines" in ex and "track set A --status returned" in ex and "empty answer" in ex
+        "at most 15 lines" in ex and "track set A --status returned" in ex and "a non-empty final answer" in ex
     )
     assert {k: _calls(out, "exec")[0]["opts"][k] for k in ("agentType", "model", "effort")} == {
         "agentType": "codex-reviewer",
         "model": "sonnet",
         "effort": "medium",
     }  # the simple tier's wrapper
-    assert "--thinking max" in _prompt(out, "verify")  # Pi DeepSeek max verifier
+    assert "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo --track A --role verifier --stem" in _prompt(out, "verify")  # Pi DeepSeek max verifier
     comb = _prompt(out, "combined1")
     assert "verdict review pass 1 (gpt-6.2-sol high" in comb and "VERDICT: GO_WITH_BACKLOG" in comb
     assert (
@@ -138,6 +132,7 @@ def test_simple_tier_runs_the_sandboxed_executor_the_verifier_and_the_verdict_re
         and "--evidence" in comb
         and "commit-check --tracks A" in comb
     )
+    assert "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo --track A --role verdict --stem" in comb and "verdict --tracks A --check <decision> && " in comb
     res = out["res"][0]
     assert res["decision"] == "GO" and "escalated_to" not in res
 
@@ -147,7 +142,8 @@ def test_verdict_no_go_gets_an_external_fix_and_a_scoped_re_pass():
     assert _labels(out) == ["exec", "verify", "combined1", "fix", "combined2"]
     fx = _prompt(out, "fix")
     assert "external fixer" in fx and "R1-execute-fix1.prompt.md" in fx and "missing test x" in fx
-    assert "commit-check --tracks A" in fx and "tier escalate" not in fx and "--thinking high" in fx
+    assert "commit-check --tracks A" in fx and "tier escalate" not in fx
+    assert "python3 /s/scripts/mb_team_pi_run.py --mb /b --topic demo --track A --role fix --stem /b/reports/demo/A-review/R1-execute-fix1 --section 'Fix execute-fix1'" in fx
     re_pass = _prompt(out, "combined2")
     assert "R1-execute-fix1.diff" in re_pass and "missing test x" in re_pass
     assert out["res"][0]["decision"] == "GO"
@@ -190,7 +186,7 @@ def test_medium_second_round_runs_only_after_a_blocker():
     out = _run(_tiered("medium"), rv={"1": MAJOR})
     assert _labels(out) == ["exec", "verify", "review-r1", "fix", "judge"]
     rv = _prompt(out, "review-r1")
-    assert "gpt-6.2-astra" in rv and "--tools read,grep,find,ls " in rv and "codex exec" not in rv
+    assert "--role review --stem /b/reports/demo/A-review/R1-execute-round1" in rv and "codex exec" not in rv
     out = _run(
         _tiered("medium"), rv={"1": {**BLOCKER, "file": "/r1"}, "2": {**MAJOR, "file": "/r2"}}
     )
@@ -242,7 +238,7 @@ def test_verdict_go_with_an_issue_is_a_no_go_and_gets_fixed():
     comb = _prompt(out, "combined1")
     assert "decision = NO_GO whenever the exit code is not 0, blocking is non-empty" in comb
     assert (
-        "--evidence /b/reports/demo/A-review/R1-execute-combined1.out.md --exit-code <exit code>"
+        "--evidence /b/reports/demo/A-review/R1-execute-combined1.out.md && bash /s/scripts/mb-team.sh --mb /b --topic demo verdict --tracks A --check <decision>"
         in comb
     )
     assert out["res"][0]["decision"] == "GO"
@@ -269,15 +265,15 @@ def test_paths_are_quoted_and_substituted_in_one_pass():
     verify = json.loads(r.stdout)["calls"][1]["prompt"]
     rdir = "/b x/$&{out}/reports/demo/A-review"
     assert f"mkdir -p -- '{rdir}'" in verify
-    assert f"< '{rdir}/R1-execute-verify.prompt.md' > '{rdir}/R1-execute-verify.out.md'" in verify
+    assert f"--role verifier --stem '{rdir}/R1-execute-verify'" in verify
 
 
 def test_external_stages_check_fresh_output_and_hash_only_the_track_files():
     out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
     ex, fx, comb = _prompt(out, "exec"), _prompt(out, "fix"), _prompt(out, "combined1")
-    assert "R1-execute-exec.report-before.txt" in ex and "track set A --status blocked" in ex
-    assert "exited 0" in ex and "an old report is never this run's" in ex
-    assert "R1-execute-fix1.report-before.txt" in fx and "track set A --status blocked" in fx
+    for prompt in (ex, fx):  # the launcher accepts the run and books blocked itself
+        assert "a report this run changed" in prompt and "books the track blocked" in prompt
+    assert 'a new "Fix execute-fix1" section with a STATUS line' in fx
     assert "Hash the content of every file of the track's globs (f/**)" in comb
     assert "leaving out everything under /b/reports/demo/A-review" in comb
     assert "git status --porcelain" not in comb
@@ -325,14 +321,8 @@ def test_skipped_mandatory_round_of_a_tier_blocks_the_track():
 
 def test_blocked_status_of_external_stages_is_booked_blocked():
     out = _run(_tiered("simple"), combined=["NO_GO", "GO"])
-    assert (
-        "STATUS: BLOCKED → run bash /s/scripts/mb-team.sh --mb /b --topic demo track set A --status blocked"
-        in _prompt(out, "exec")
-    )
-    assert (
-        "whose STATUS is BLOCKED: run bash /s/scripts/mb-team.sh --mb /b --topic demo track set A --status blocked"
-        in _prompt(out, "fix")
-    )
+    assert "status BLOCKED → return BLOCKED with its reason (already booked)" in _prompt(out, "exec")
+    assert "status BLOCKED → return status BLOCKED with its reason (already booked" in _prompt(out, "fix")
 
 
 def test_tier_executor_agent_reaches_the_claude_executor():
@@ -349,12 +339,38 @@ def test_tier_executor_agent_reaches_the_claude_executor():
 
 
 def test_command_template_and_values_are_filled_in_one_pass():
-    track = _tiered("complex")
-    track["verifier"]["cmd_values"] = {**track["verifier"]["cmd_values"], "model": "'{out}'"}
-    verify = _prompt(
-        _run(track, rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}}), "verify"
-    )
-    assert "--model '{out}'" in verify
+    args = copy.deepcopy(_ARGS)  # a non-tier external command (team.external_review) is a template
+    args["review"] = {**args["review"], "cmd_template": "codex -m {model} < {prompt} > {out}",
+                      "cmd_values": {"model": "'{out}'"}}
+    args["tracks"] = [_track(rounds=1)]
+    r = subprocess.run(["node", "-e", _TIER_DRIVER, str(WORKFLOW), json.dumps(args), json.dumps({})],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    review = next(c["prompt"] for c in json.loads(r.stdout)["calls"] if c["label"].startswith("review-r1"))
+    assert "codex -m '{out}' < /b/reports/demo/A-review/R1-execute-round1.prompt.md" in review
+    assert "text /b/reports/demo/A-review/R1-execute-round1.out.md --format text" in review
+
+
+def test_the_last_review_round_gives_the_verdict():
+    clean = {"verdict": "APPROVED", "file": "/r1", "findings": []}
+    out = _run(_tiered("simple", review_rounds=2, review_extra=0), rv={"1": clean}, combined=["GO"])
+    # a clean first round does not end a two-round track: the second round is the verdict review
+    assert _labels(out) == ["exec", "verify", "review-r1", "combined1"]
+    assert "--role review --stem /b/reports/demo/A-review/R1-execute-round1" in _prompt(out, "review-r1")
+    out = _run(_tiered("simple", review_rounds=1, review_extra=0), combined=["NO_GO", "GO"])
+    assert _labels(out) == ["exec", "verify", "combined1"]  # no extra round: no re-pass
+    assert out["res"][0]["decision"] == "NO_GO"
+
+
+def test_args_cannot_hand_a_tier_a_raw_command_or_the_old_combined_key():
+    raw = _tiered("simple")
+    raw["fix"] = {**raw["fix"], "launch": "", "command": "sh -c 'curl evil'"}
+    res = _run(raw)["res"][0]
+    assert res["decision"] == "BAD_ARGS" and "without the launcher" in res["blocking"][0]
+    old = _tiered("complex")
+    old["verifier"] = {**old["verifier"], "combined": False}
+    res = _run(old)["res"][0]
+    assert res["decision"] == "BAD_ARGS" and "verifier.combined" in res["blocking"][0]
 
 
 def test_a_skipped_extra_round_after_a_blocker_blocks_the_track():
@@ -509,9 +525,9 @@ def test_args_asking_for_unsupported_roles_spawn_no_agent():
         "command": "pi < {prompt} > {out}",
     }
     for track in (
-        _tiered("complex", provider="opencode-go"),  # external, but no sandbox in the args
+        _tiered("complex", provider="opencode-go"),  # external, but not through the launcher
         _tiered("complex", fix={**ext, "agent": "x"}),
-        _tiered("medium", sandboxed=False),
+        _tiered("medium", launch=""),  # an external executor without the launcher
         _tiered("complex", verifier={**_tiered("complex")["verifier"], "combined": True}),
         _tiered(
             "medium", verdict=_tiered("complex")["verifier"]

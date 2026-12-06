@@ -24,14 +24,14 @@ how many review rounds and who judges. It is chosen per track, not by size. Ever
 - `track add|set --tier`; a tier change drops the track's verdict. The verdict is bound to the tier
   and its policy revision.
 - `team.checks` (AGR-224); mandatory review rounds, a further one only after a blocker (AGR-222 (7)).
-- An external executor/fix through Pi, **in a sandbox** (below).
-- A tier without a judge: `review: {…, verdict: true}` + `judge: none` — one review pass gives the
-  verdict, recorded with `verdict --evidence --exit-code` (AGR-264 `simple`).
+- An external executor/fix through Pi, **in a sandbox**, started only by the trusted launcher (below).
+- A tier without a judge: `review: {…, verdict: true}` + `judge: none` — the LAST review round gives
+  the verdict, recorded with `verdict --evidence` (AGR-264 `simple`).
 - The wrapper model per tier (`wrapper: {model, effort}`).
 
 **Not supported (the validator refuses):** automatic escalation (`escalate.on_no_go`,
-`escalate.blocker_rounds`) — the orchestrator runs `tier escalate`; `verifier.combined` — use
-`review.verdict`.
+`escalate.blocker_rounds`) — the orchestrator runs `tier escalate`; a `combined` key of any value —
+use `review.verdict`; a `pi_command` with shell operators (`&&`, `;`, `|`).
 
 ## For agents
 
@@ -115,44 +115,61 @@ team:
 - `wrapper` — the Claude agent that drives the tier's external runs; without it, the judge's model,
   else a Claude verifier's, else the team default (effort low).
 
-**Sandbox of an external executor/fix.** A Pi executor writes files, so `workflow-args` wraps its
-command in a sandbox (`{sandbox}` placeholder, `scripts/mb_team_sandbox.py`):
-- macOS: `sandbox-exec -f references/sandbox/pi-writer.sb`. Writes go only to the track's tree (never
-  its `.git`, never the bank), the track's report, temp and Pi's `auth.json` (token refresh); Pi's
-  settings and extensions stay read-only. Secrets in HOME (`.ssh`, `.aws`, `.gnupg`, `.config/gh`,
-  `.docker`, `.kube`, `.codex`, `.claude`, Keychains, `.netrc`) are unreadable. Network: outbound HTTPS
-  and DNS only — sandbox-exec cannot filter by host, so any HTTPS host is reachable.
-- External verifier, review and verdict runs are confined by the same profile when a sandbox exists,
-  with no report to write; without one they run as before (read-only tools, tree-hash guard).
-- Elsewhere no sandbox is known: `workflow-args` refuses the track ("needs a sandbox") instead of
-  running Pi unconfined. `MB_TEAM_SANDBOX_EXEC` may name another sandbox-exec-compatible tool
-  (`-f PROFILE -D K=V … CMD`); `none` disables it, which means refusal.
-- The external run counts only with exit 0, a non-empty answer and a fresh report with a STATUS line;
-  otherwise the track is BLOCKED. Its tokens come from `--mode json` (`track usage-collect --external`).
+**Launcher and sandbox.** Every external role of a tier runs through `scripts/mb_team_pi_run.py`; the
+Workflow args name only the role (`launch`), never a command or a claim of isolation. The launcher:
+- reads provider, model, thinking, tools and `pi_command` from the bank's config for the track's tier;
+- runs `pi_command` as ONE argv command (it must end with `< {prompt} > {out}`, optionally `2>&1`;
+  the launcher opens those files itself, so no shell runs around Pi);
+- confines it with macOS `/usr/bin/sandbox-exec` (`references/sandbox/pi-writer.sb` plus per-run rules,
+  `scripts/mb_team_sandbox.py`). No other backend and no environment override exist;
+- gives each run a private temp dir as `TMPDIR` (removed after the run); writes elsewhere in temp fail.
 
-**Verdict review (`review.verdict: true`).** After the verifier, one external review pass reviews the
-track diff and ends with `VERDICT: GO|GO_WITH_BACKLOG|NO_GO`. The wrapper reruns `team.checks` and
-`commit-check`, then records `verdict --begin --tier --policy` and `--decision … --evidence --exit-code`.
-The command refuses GO unless the run exited 0 and its answer holds ONE ISSUES block (empty or "none")
-and one VERDICT line, the last. A NO_GO gets one fix and a re-pass over the fix diff only. A second
-NO_GO in a row stays NO_GO: the orchestrator decides (`tier escalate` or ADaPT). `team commit` still
-needs that recorded GO.
+What a run may write:
+- An executor/fix writes only the files of its track's globs (another track's files stay closed even
+  in the same tree), its report and Pi's `auth.json` (token refresh). It never writes `.git` or the
+  bank, even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
+- A read-only role (verifier, review, verdict) writes only its temp. Devices: `/dev/null`, `/dev/tty`,
+  `/dev/fd`.
+- Secrets in HOME (`.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.docker`, `.kube`, `.codex`, `.claude`,
+  Keychains, `.netrc`) are unreadable.
+- Network: outbound TCP to port 443 and DNS. **Limit:** sandbox-exec filters neither by host nor by
+  protocol, so any host is reachable on 443, also without TLS. Closing that needs a forwarding proxy
+  with a provider allow-list; it is not part of this.
+- Without sandbox-exec (not macOS) a writer is refused and the track booked blocked; a read-only role
+  runs unconfined as before (read-only tools, the wrapper's tree-hash guard).
+
+The launcher accepts a writer's run itself and books the track blocked otherwise: exit code 0, a
+non-empty final answer, a report this run changed whose new part ends in a STATUS line (a fix: a new
+"Fix <start>-<tag>" section with a STATUS line). STATUS: BLOCKED is booked blocked too. Every run
+leaves `<out>.run.json` (track, role, `--begin` attempt, exit code, output sha256, format). Tokens come
+from `--mode json` (`track usage-collect --external`).
+
+**Verdict review (`review.verdict: true`).** The tier keeps its `rounds`: all but the last run as plain
+review rounds, the LAST one is the verdict review, which ends with `VERDICT: GO|GO_WITH_BACKLOG|NO_GO`.
+A GO of an earlier round never ends the track. The wrapper reruns `team.checks` and `commit-check`,
+then records `verdict --begin --tier --policy` and `--decision … --evidence <out>`, confirms it with
+`verdict --check <decision>` and only then returns it. The command refuses GO unless the launcher's run
+record belongs to this track and the current `--begin` attempt, the output is unchanged since the run,
+the run exited 0 and its final answer holds ONE ISSUES block (empty or "none") and one VERDICT line,
+the last. After a NO_GO a fix and a re-pass over the fix diff only run up to `extra_on_blocker` times;
+then NO_GO stays: the orchestrator decides (`tier escalate` or ADaPT). The verdict keeps the tier and
+policy revision: `team commit` refuses it when the config changed since (re-run the verdict).
 
 **Validation**
 - Types are strict: `on_no_go: 'false'` is an error, not a silent policy flip.
 - `order` holds unique names, each defined in `levels` after the merge.
-- `pi_command` must contain `{prompt}` and `{out}`.
+- `pi_command` must contain `{prompt}` and `{out}` and be one command (no shell operators).
 
 **Pi tools.** The reviewer only reads (`read grep find ls`). The verifier also gets `bash` for tests.
 
 **`pi_command`**
-- `workflow-args` passes the template (`cmd_template`) and the quoted values (`cmd_values`) apart. The
-  Workflow fills every placeholder in ONE pass over the original template, so a value is never
-  scanned for placeholders again.
+- The launcher splits it into argv and fills `{provider} {model} {thinking} {tools} {tree}` per
+  argument, so a value is never parsed by a shell.
 - The bundled template runs Pi with `--mode json`, and the bundled external review runs `codex exec --json`.
   Their outputs keep the model's usage and cost, so `mb-team.sh track usage-collect --external` records
   external tokens in `track.usage` (AGR-254). The Workflow reads the answer through
-  `scripts/mb_team_ext_usage.py text`. A text-mode command still works, but its tokens are not counted.
+  `scripts/mb_team_ext_usage.py text`: for JSON output only the last finished reply counts (none → exit
+  1, no answer). A text-mode command still works, but its tokens are not counted.
 - The BUNDLED template drops `OPENAI_API_KEY`, so a subscription login never turns into paid API calls.
   That is a property of this template, not a guarantee for a project's own `pi_command`: keep
   `env -u OPENAI_API_KEY` when you override it.

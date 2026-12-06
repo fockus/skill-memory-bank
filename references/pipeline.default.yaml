@@ -550,21 +550,25 @@ team:
   # a track without a tier runs its size preset as before. Names and count are data: `order`
   # is also the escalation ladder (`tier escalate`, run by the orchestrator). A role is a Claude
   # agent `{model, effort}` (optional `agent`) or an external Pi run `{provider, model, thinking}`
-  # (optional `tools`: Pi tool names, space-separated). An external executor/fix writes files, so
-  # it runs in a sandbox (macOS sandbox-exec, references/sandbox/pi-writer.sb: writes only to the
-  # track's tree and report, network only HTTPS); where there is none, workflow-args refuses it.
-  # `none` drops verifier or review. `review.verdict: true` + `judge: none`: one review pass gives the
-  # verdict (GO/GO_WITH_BACKLOG/NO_GO, recorded with --evidence) instead of a judge. `wrapper`
-  # {model, effort}: the Claude agent that drives the external runs of the tier.
+  # (optional `tools`: Pi tool names, space-separated). Every external role of a tier runs through
+  # the trusted launcher scripts/mb_team_pi_run.py, which reads it from this config, runs pi_command as
+  # ONE argv command (no shell operators) inside macOS sandbox-exec (references/sandbox/pi-writer.sb)
+  # with a private TMPDIR, and accepts an executor/fix run itself. An executor/fix writes only its
+  # track's globs and report; without sandbox-exec it is refused (booked blocked). Network: port 443
+  # and DNS, with no host or protocol filter (see the profile).
+  # `none` drops verifier or review. `review.verdict: true` + `judge: none`: the LAST review round
+  # gives the verdict (GO/GO_WITH_BACKLOG/NO_GO, recorded with --evidence) instead of a judge; its
+  # extra_on_blocker rounds are verdict re-passes after a fix. `wrapper` {model, effort}: the Claude
+  # agent that drives the external runs of the tier.
   # `review.rounds` always run; `extra_on_blocker` more run only after a round with a blocker.
-  # Not yet (refused by the validator): `verifier.combined`, automatic escalation.
+  # Not yet (refused by the validator): `combined` (any value), automatic escalation.
   # Models are examples (AGR-264): a project overrides them in its pipeline.yaml. pi_command drops
   # OPENAI_API_KEY so a subscription login never turns into paid API calls (override to change).
   # Pi runs with `--mode json` (and the external review with `codex exec --json`, AGR-254): the
   # output keeps the model's usage and cost for `track usage-collect --external`; the Workflow reads
   # the answer through `mb_team_ext_usage.py text`.
-  # pi_command placeholders: {tree} {provider} {model} {thinking} {tools} (workflow-args),
-  # {prompt} {out} (each run). Docs: references/team-tiers.md.
+  # pi_command placeholders: {tree} {provider} {model} {thinking} {tools}; it ends with
+  # `< {prompt} > {out}` (optionally `2>&1`): the launcher opens those files. Docs: references/team-tiers.md.
   tiers:
     order: [simple, medium, complex]
     pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY pi --mode json -p --provider {provider} --model {model} --thinking {thinking} {tools} --no-session --no-extensions --no-mcp --no-skills --no-prompt-templates < {prompt} > {out} 2>&1
@@ -573,7 +577,7 @@ team:
         executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
         fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: high, tools: read bash edit write grep find ls}
         verifier: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read grep find ls bash}
-        review: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, verdict: true}
+        review: {provider: openai, model: gpt-6.2-sol, thinking: high, tools: read grep find ls bash, verdict: true, rounds: 1, extra_on_blocker: 1}
         judge: none
         wrapper: {model: sonnet, effort: medium}
       medium:

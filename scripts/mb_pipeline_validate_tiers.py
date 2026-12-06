@@ -5,6 +5,8 @@ silently flips a policy. `check` runs on the project block and on the bundled on
 
 from __future__ import annotations
 
+import shlex
+
 ROLES = ("executor", "fix", "verifier", "review", "judge", "wrapper")
 _ROLE_KEYS = {
     "provider",
@@ -56,12 +58,45 @@ def _mapping(err, field: str, value) -> dict:
     return value or {}
 
 
+_TAIL = ["<", "{prompt}", ">", "{out}"]
+_MERGE = ["2", ">&", "1"]
+_OPERATORS = set("();<>|&")
+
+
+def pi_argv(template: str) -> tuple[list[str], bool]:
+    """(argv with placeholders, stderr merged into the output) of `pi_command`: ONE command ending with
+    `< {prompt} > {out}` (and optionally `2>&1`). The launcher runs that argv inside the sandbox and opens the
+    files itself, so a shell operator would run outside it: refused (ValueError)."""
+    lex = shlex.shlex(template, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError as exc:
+        raise ValueError(f"cannot be parsed ({exc})") from exc
+    merge = tokens[-3:] == _MERGE
+    tokens = tokens[:-3] if merge else tokens
+    if tokens[-4:] != _TAIL:
+        raise ValueError("must end with `< {prompt} > {out}` (optionally `2>&1`)")
+    head = tokens[:-4]
+    ops = [t for t in head if set(t) <= _OPERATORS]
+    if not head or ops or any(p in t for t in head for p in PLACEHOLDERS):
+        raise ValueError(
+            f"one command only, no shell operators ({' '.join(ops) or 'files only at the end'}): "
+            "it runs as argv inside the sandbox")
+    return head, merge
+
+
 def check_pi_command(err, value) -> None:
     """A non-empty command with both file placeholders: an external role exchanges files only."""
     if not isinstance(value, str) or not value.strip():
         err("team.tiers.pi_command: must be a non-empty command")
     elif not all(p in value for p in PLACEHOLDERS):
         err(f"team.tiers.pi_command: must contain {' and '.join(PLACEHOLDERS)}")
+    else:
+        try:
+            pi_argv(value)
+        except ValueError as exc:
+            err(f"team.tiers.pi_command: {exc}")
 
 
 def check(err, block) -> None:
@@ -139,14 +174,8 @@ def _check_role(err, field: str, role: str, spec: dict) -> None:
         err(f"{field}.provider: the {role} is a Claude agent; an external {role} is not supported")
     if "verdict" in spec and (role != "review" or not isinstance(spec["verdict"], bool)):
         err(f"{field}.verdict: true or false, of the review role only")
-    elif spec.get("verdict") and any(k in spec for k in ("rounds", "extra_on_blocker")):
-        err(f"{field}: a verdict review is one pass (and a re-pass after a fix); drop rounds/extra_on_blocker")
-    if "combined" in spec and not isinstance(spec["combined"], bool):
-        err(f"{field}.combined: must be true or false")
-    elif spec.get("combined"):  # ponytail: verifier-as-verdict is not shipped; review.verdict covers it
+    if "combined" in spec:  # the old schema, whatever its value: review.verdict replaced it
         err(f"{field}.combined: not supported; give the verdict with `review: {{…, verdict: true}}` and `judge: none`")
-    elif spec.get("combined") and (role != "verifier" or not spec.get("provider")):
-        err(f"{field}.combined: only an external verifier (with provider) can be combined")
     for key in ("rounds", "extra_on_blocker"):
         if key in spec and (role != "review" or not is_int(spec[key])):
             err(f"{field}.{key}: an int >= 0 of the review role only")
