@@ -71,6 +71,8 @@ def _argv(template: str, spec: dict, tree: str) -> tuple[list[str], str]:
         head, _merge = pi_argv(template)  # stderr is always kept apart (_exec)
     except ValueError as exc:
         raise TeamError(f"team.tiers.pi_command: {exc}", 2) from exc
+    if any(t.startswith("--agent-dir") for t in head):  # the launcher owns Pi's dir (PI_CODING_AGENT_DIR)
+        raise TeamError("team.tiers.pi_command: --agent-dir is not supported; Pi's dir comes from the launcher", 2)
     tools = ",".join(str(spec.get("tools") or "").replace(",", " ").split())
     values = {
         "provider": spec["provider"],
@@ -221,7 +223,7 @@ def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, tmp: st
     with os.fdopen(out_fd, "w+b") as fout, os.fdopen(err_fd, "w+b") as ferr:
         try:
             code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree,
-                                  env={**os.environ, "TMPDIR": tmp + "/"}).returncode
+                                  env={**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": sandbox.agent_dir()}).returncode
         except OSError as exc:  # the command itself is missing
             ferr.write(f"{exc}\n".encode())
             code = 127

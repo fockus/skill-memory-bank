@@ -421,3 +421,20 @@ def test_a_reports_dir_linked_elsewhere_is_no_root_of_trust(tmp_path):
         capture_output=True, text=True,
     )
     assert r.returncode == 2 and not (rdir / "s.out.md").exists()
+
+
+def test_an_agent_dir_flag_in_pi_command_is_refused(tmp_path):
+    bank = _tiered(tmp_path, "version: 1\nteam:\n  tiers:\n    pi_command: sh -s --agent-dir /x < {prompt} > {out}\n",
+                   A="simple")
+    (bank.parent / "a").mkdir()
+    r, _ = _launch(bank, "A", "executor", "echo hi\n")
+    assert r.returncode == 2 and "--agent-dir" in r.stderr
+
+
+def test_pi_runs_with_the_launcher_pi_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", "relative/agent")
+    bank = _bank(tmp_path)
+    r, stem = _launch(bank, "A", "verifier", 'echo "$PI_CODING_AGENT_DIR"\n', "v")
+    assert r.returncode == 0, r.stderr
+    seen = Path(f"{stem}.out.md").read_text(encoding="utf-8").strip()
+    assert seen == str((bank.parent / "relative" / "agent").resolve())  # launcher cwd = the tree

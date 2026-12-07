@@ -128,8 +128,10 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
 What a run may write:
 - An executor/fix writes only the files of its track's globs (another track's files stay closed even
   in the same tree); outside them only its report, the run's temp and Pi's lock directories
-  (`~/.pi/agent/<file>.lock`: Pi locks a file such as `trust.json` with an empty directory next to it,
-  at every start). Pi's own files (`auth.json`, `settings.json`, `trust.json`) stay read-only, so an
+  (`<pi dir>/<file>.lock`: Pi locks a file such as `trust.json` with an empty directory next to it, at
+  every start; only a directory of that name directly in Pi's dir, nothing inside it). Pi's dir is
+  `PI_CODING_AGENT_DIR` resolved once by the launcher (relative and `~` resolved) and passed to Pi;
+  `--agent-dir` in `pi_command` is refused. Pi's dir stays closed even when a writer glob covers it. Pi's own files (`auth.json`, `settings.json`, `trust.json`) stay read-only, so an
   expired login fails the run loudly. A run whose model call fails still exits 0 with an empty
   answer: the acceptance books it BLOCKED ("empty answer"). It never writes `.git` or the bank,
   even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
