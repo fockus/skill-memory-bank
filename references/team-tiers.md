@@ -270,6 +270,10 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   proxy with a provider allow-list closes it.
 - **Verdict runner.** The wrapper still runs `verdict --evidence` and `--check` by instruction; a
   runner outside the agent that records the gate result itself is the full fix.
+- **Pi lock directories.** The rule for `<pi dir>/<x>.lock` allows any write op on such a DIRECTORY,
+  so a run may also chmod it or rename it to another `*.lock` name in Pi's dir. sandbox-exec has no
+  narrower op that still lets proper-lockfile set the lock's mtime (create/unlink/times alone fail on
+  the real Pi), and no rename-specific op. It cannot replace `auth.json` or link to it.
 - **Pi tool results.** A sandbox refusal Pi reports in a tool result (stdout JSON) does not block the
   run; parsing those events would turn it into a booked BLOCKED with the path.
 - **Fix section end.** Any line starting with `#` inside a Fix section (a sub-heading, a comment in a

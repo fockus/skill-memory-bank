@@ -176,10 +176,12 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
         return _blocked("no sandbox here (macOS sandbox-exec): an external writer never runs unconfined")
     if writer and not track.get("files"):
         return _blocked("the track has no globs: a sandboxed writer needs Files")
+    pi = sandbox.agent_dir()  # resolved ONCE: the profile and Pi get the very same path
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
         try:
-            pre = sandbox.command(tree, track["files"] if writer else [], report, bank, tmp) if tool else []
+            pre = (sandbox.command(tree, track["files"] if writer else [], report, bank, tmp, pi_dir=pi)
+                   if tool else [])
         except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
             return _blocked(str(exc))
         before = _read(report)
@@ -192,7 +194,7 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
                 os.close(fd)
             raise
         out_fd, rec_fd, err_fd = fds
-        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, tmp)
+        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, {"TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     start = track.get("judge_start") or {}
@@ -217,13 +219,13 @@ def _blocked(reason: str) -> dict:
     return {"status": "BLOCKED", "reason": reason, "exit_code": None}
 
 
-def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, tmp: str) -> tuple[int, bytes, str]:
+def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, env: dict) -> tuple[int, bytes, str]:
     """(exit code, stdout bytes, stderr text) of one run into the fresh out/err artifacts. A template's
     `2>&1` is not honoured: stderr always stays apart from the model's answer."""
     with os.fdopen(out_fd, "w+b") as fout, os.fdopen(err_fd, "w+b") as ferr:
         try:
             code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree,
-                                  env={**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": sandbox.agent_dir()}).returncode
+                                  env={**os.environ, **env}).returncode
         except OSError as exc:  # the command itself is missing
             ferr.write(f"{exc}\n".encode())
             code = 127

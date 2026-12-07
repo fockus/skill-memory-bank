@@ -438,3 +438,28 @@ def test_pi_runs_with_the_launcher_pi_dir(tmp_path, monkeypatch):
     assert r.returncode == 0, r.stderr
     seen = Path(f"{stem}.out.md").read_text(encoding="utf-8").strip()
     assert seen == str((bank.parent / "relative" / "agent").resolve())  # launcher cwd = the tree
+
+
+def test_the_pi_dir_is_resolved_once_for_the_profile_and_pi(tmp_path, monkeypatch, capsys):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "o.prompt.md").write_text('echo "$PI_CODING_AGENT_DIR"\n', encoding="utf-8")
+    calls = []
+
+    def resolve():  # a link swapped between two resolutions would yield two paths
+        calls.append(1)
+        return str(tmp_path / f"agent{len(calls)}")
+
+    seen = []
+    real_command = pi_run.sandbox.command
+    monkeypatch.setattr(pi_run.sandbox, "agent_dir", resolve)
+    monkeypatch.setattr(pi_run.sandbox, "command",
+                        lambda *a, **k: (seen.append(k.get("pi_dir")), real_command(*a, **k))[1])
+    code = pi_run.main(["--mb", str(bank), "--topic", "demo", "--track", "A", "--role", "verifier",
+                        "--stem", str(rdir / "o")])
+    assert code == 0, capsys.readouterr()
+    assert len(calls) == 1
+    assert (rdir / "o.out.md").read_text(encoding="utf-8").strip() == str(tmp_path / "agent1")
+    if REAL:
+        assert seen == [str(tmp_path / "agent1")]
