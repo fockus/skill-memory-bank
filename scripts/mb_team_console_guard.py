@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from mb_team_console import HEAD
@@ -72,13 +73,30 @@ def own_part(console: Path) -> str:
     return _sha("\n".join(lines))
 
 
+def _newest(bank: Path, teams: list[Path]) -> float:
+    changes = [p.stat().st_mtime for p in teams]
+    if any(not json.loads(p.read_text()).get("closed") for p in teams) and (bank / "COORDINATION.md").exists():
+        changes.append((bank / "COORDINATION.md").stat().st_mtime)
+    return max(changes)
+
+
 @contextlib.contextmanager
-def _record(bank: Path):
-    """The bank's record, read-modify-written under an exclusive lock; a broken one starts over."""
+def _record(bank: Path, wait: float = 3.0):
+    """The bank's record, read-modify-written under an exclusive lock; a broken one starts over. A lock
+    still held after `wait` seconds yields None: the caller skips this Stop instead of hanging."""
     path = state_dir() / f"console-{_sha(str(bank.resolve()))}.json"
     fd = os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    yield None
+                    return
+                time.sleep(0.1)
         try:
             data = json.loads(path.read_text()) if path.exists() else {}
             data = data if isinstance(data, dict) else {"broken": True}
@@ -91,19 +109,30 @@ def _record(bank: Path):
         os.close(fd)
 
 
-def check(bank: Path, teams: list[Path], console: Path, newest: float, sid: str, extra: str = "") -> tuple[bool, bool]:
-    """(the console is behind, remind now). `extra` joins the reminder key (the line-cap state)."""
-    fp = decisions(bank, teams)
+def check(bank: Path, teams: list[Path], console: Path, sid: str, extra: str = "") -> tuple[bool, bool]:
+    """(the console is behind, remind now). `extra` joins the reminder key (the line-cap state). The
+    decision state is taken first and the newest change time right after it, from one snapshot: a change
+    in between only makes the console look older, never acknowledged. An unreadable board skips the
+    decision check (the line cap still counts); a busy record skips this Stop."""
+    try:
+        fp = decisions(bank, teams)
+        newest = _newest(bank, teams)
+    except (RuntimeError, OSError, ValueError):
+        fp, newest = None, 0.0
     own = own_part(console) if console.exists() else None
     with _record(bank) as rec:
-        if not rec or ("own" not in rec and not rec.get("broken")):  # first sighting: the old timestamp rule
-            current = own is not None and console.stat().st_mtime >= newest
-            rec["ack"] = fp if current else None
-        elif own != rec.get("own"):
-            rec["ack"] = None if rec.get("broken") else rec.get("seen")  # what that turn could see
-        rec["own"], rec["seen"] = own, fp
-        behind = own is None or rec.get("ack") != fp
-        key = f"{fp}:{extra}" if behind or extra else ""
+        if rec is None:
+            return False, False
+        behind = False
+        if fp is not None:
+            if not rec or ("own" not in rec and not rec.get("broken")):  # first sighting: the timestamp rule
+                current = own is not None and console.stat().st_mtime >= newest
+                rec["ack"] = fp if current else None
+            elif own != rec.get("own"):
+                rec["ack"] = None if rec.get("broken") else rec.get("seen")  # what that turn could see
+            rec["own"], rec["seen"] = own, fp
+            behind = own is None or rec.get("ack") != fp
+        key = f"{fp if behind else ''}:{extra}" if behind or extra else ""
         last = rec.setdefault("last", {})
         remind = bool(key) and last.get(sid) != key
         last[sid] = key  # only the last reminder counts: a state that comes back reminds again

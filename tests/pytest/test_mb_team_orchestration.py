@@ -262,7 +262,8 @@ def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
     _register(tmp_path, bank, "S2")
     assert blocks("S2")  # the record is the console's, not the session's: a new session is reminded too
     _note(console, "A done, next: commit")
-    assert not blocks("S2") and not blocks("S3")
+    _register(tmp_path, bank, "S3")  # a session never reminded before: its silence proves the ack
+    assert not blocks("S3") and not blocks("S2")
     # a hand edit of team.json that changes a decision field wakes it again
     path = bank / "reports" / "demo" / "team.json"
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -318,6 +319,40 @@ def test_guard_stop_rebuilds_a_broken_record(tmp_path):
         rec.write_text("{broken", encoding="utf-8")
     _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "cancelled", "--note", "dropped"))
     assert blocks()  # a broken record is rebuilt, never a silent fail-open
+
+
+def test_guard_stop_a_held_record_lock_skips_without_hanging(tmp_path):
+    import fcntl
+    import time as _time
+
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    lock = next((Path(_env(tmp_path)["MB_LOCK_DIR"]) / "team-guard").glob("console-*.json.lock"))
+    fd = os.open(lock, os.O_WRONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    try:
+        _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "cancelled", "--note", "dropped"))
+        t0 = _time.monotonic()
+        assert not blocks()  # the record is busy: skipped, never a hang and never a block
+        assert _time.monotonic() - t0 < 15
+    finally:
+        os.close(fd)
+    assert blocks()  # the next Stop sees it
+
+
+def test_guard_stop_checks_the_line_cap_even_when_the_board_is_unreadable(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n" + "".join(f"- line {i}\n" for i in range(60)), encoding="utf-8")
+    (bank / "COORDINATION.md").write_bytes(b"\xff\xfe not utf-8 \x00")
+    stop = {"hook_event_name": "Stop", "session_id": "S1", "cwd": str(bank.parent), "stop_hook_active": False}
+    out = _hook(tmp_path, stop).stdout.strip()
+    assert out and "cap" in json.loads(out)["reason"]
 
 
 def test_guard_is_registered_for_claude_code():

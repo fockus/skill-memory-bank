@@ -100,12 +100,6 @@ def on_stop(payload: dict, sid: str, st: dict) -> None:
     teams = list((bank / "reports").glob("*/team.json"))
     if not teams:
         return
-    changes = [p.stat().st_mtime for p in teams]
-    if (
-        any(not json.loads(p.read_text()).get("closed") for p in teams)
-        and (bank / "COORDINATION.md").exists()
-    ):
-        changes.append((bank / "COORDINATION.md").stat().st_mtime)
     console = user_dir(bank) / "orchestrator-console.md"
     cap = subprocess.run(
         ["bash", str(SKILL / "scripts" / "mb-console.sh"), "check", "--mb", str(bank)],
@@ -114,7 +108,7 @@ def on_stop(payload: dict, sid: str, st: dict) -> None:
         timeout=10,
     )
     over = cap.stderr.strip() if cap.returncode == 1 else ""
-    behind, remind = console_guard.check(bank, teams, console, max(changes), sid, "cap" if over else "")
+    behind, remind = console_guard.check(bank, teams, console, sid, "cap" if over else "")
     why = []
     if behind:
         why.append(
