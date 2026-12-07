@@ -190,3 +190,33 @@ def test_a_topic_outside_the_bank_is_refused_and_nothing_changes(tmp_path):
         assert r.returncode == 2 and "must be a team name" in r.stderr, topic
     assert (two / "reports" / "demo" / "team.json").read_text(encoding="utf-8") == before
     assert _team(one)["tracks"][0]["tier"] == "simple"
+
+
+def test_an_inline_none_issues_line_backs_a_go(tmp_path):
+    """The NODERUN verdict (Sol via Pi --mode json): `ISSUES: none` and `BACKLOG: none` on one line each,
+    markdown line breaks (two trailing spaces), a COMMIT_PATHS list, then the VERDICT — one ISSUES block."""
+    import json as _json
+
+    bank, t = _ready(tmp_path)
+    assert _begin(bank, t).returncode == 0
+    answer = ("Checked every DoD line.\n\nISSUES: none  \nBACKLOG: none  \nCOMMIT_PATHS:\n- `s/a.py`\n"
+              "- `s/b.py` (deleted)\n\nVERDICT: GO")
+    events = "\n".join(_json.dumps(e) for e in (
+        {"type": "message_end", "message": {"role": "user", "content": "…\nISSUES:\n…\nVERDICT: GO|NO_GO"}},
+        {"type": "message_end", "message": {"role": "assistant", "content": [{"type": "text", "text": answer}]}},
+    )) + "\n"
+    go = _evidence(bank, events)
+    rec = Path(f"{go[-1]}.run.json")
+    rec.write_text(rec.read_text(encoding="utf-8").replace('"format": "text"', '"format": "json"'), encoding="utf-8")
+    r = _run(bank, *go)
+    assert r.returncode == 0, r.stderr
+    assert _team(bank)["tracks"][0]["verdict"]["decision"] == "GO"
+
+
+def test_an_inline_issue_still_refuses_the_go(tmp_path):
+    bank, t = _ready(tmp_path)
+    assert _begin(bank, t).returncode == 0
+    r = _run(bank, *_evidence(bank, "ISSUES: major a.py:1 leak\nBACKLOG: none\nVERDICT: GO\n"))
+    assert r.returncode == 1 and "ISSUES lists 1 item" in r.stderr
+    two = _run(bank, *_evidence(bank, "ISSUES: none\nISSUES:\nblocker x\nVERDICT: GO\n", name="two"))
+    assert two.returncode == 1 and "exactly one ISSUES block" in two.stderr

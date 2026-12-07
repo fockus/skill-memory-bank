@@ -55,23 +55,26 @@ def evidence_refusal(decision: str, text: str, exit_code: int, fmt: str = "json"
     """Why an external pass's output cannot back an allowing decision; "" when it can.
 
     The run must have exited 0 and its output hold ONE result: exactly one `ISSUES:` block, empty or
-    "none", and exactly one VERDICT line, the last, equal to the decision. Repeated or partial blocks
-    are ambiguous and refused: a GO next to a known defect is never recorded. A Pi / codex JSON output
-    is read through its final answer (mb_team_ext_usage.final_text)."""
+    "none", and exactly one VERDICT line, the last, equal to the decision. A block's first item may sit on
+    its header line (`ISSUES: none`). Repeated or partial blocks are ambiguous and refused: a GO next to a
+    known defect is never recorded. A Pi / codex JSON output is read through its final answer only
+    (mb_team_ext_usage.final_text), never the prompt echoed in its event log."""
     lines = [x.strip() for x in ext_usage.final_text(text, fmt).splitlines() if x.strip()]
     if exit_code != 0:
         return f"the external pass exited {exit_code}"
     verdicts = [x for x in lines if x.startswith("VERDICT:")]
     if not lines or len(verdicts) != 1 or lines[-1] != f"VERDICT: {decision}":
         return f"the output must hold one VERDICT line, the last, 'VERDICT: {decision}'"
-    if lines.count("ISSUES:") != 1:
+    heads = [i for i, x in enumerate(lines) if x.startswith("ISSUES:")]
+    if len(heads) != 1:
         return "the output must hold exactly one ISSUES block"
-    issues = []
-    for line in lines[lines.index("ISSUES:") + 1:]:
+    inline = lines[heads[0]][len("ISSUES:"):].strip()
+    items = [inline] if inline else []
+    for line in lines[heads[0] + 1:]:
         if line.startswith(HEADERS):
             break
-        if line.lower() != "none":
-            issues.append(line)
+        items.append(line)
+    issues = [x for x in items if x.lower() != "none"]
     return f"ISSUES lists {len(issues)} item(s)" if issues else ""
 
 
