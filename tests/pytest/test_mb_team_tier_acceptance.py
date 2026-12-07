@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -220,3 +222,18 @@ def test_an_inline_issue_still_refuses_the_go(tmp_path):
     assert r.returncode == 1 and "ISSUES lists 1 item" in r.stderr
     two = _run(bank, *_evidence(bank, "ISSUES: none\nISSUES:\nblocker x\nVERDICT: GO\n", name="two"))
     assert two.returncode == 1 and "exactly one ISSUES block" in two.stderr
+
+
+@pytest.mark.parametrize("answer", [
+    "**ISSUES:** major a.py:1 leak\nISSUES: none\nVERDICT: GO\n",           # a bold header is still a header
+    "issues: major a.py:1 leak\nISSUES: none\nVERDICT: GO\n",               # so is a lower-case one
+    "ISSUES : major a.py:1 leak\nISSUES: none\nVERDICT: GO\n",              # and one with a space
+    "Format:\n```\nISSUES: none\nBACKLOG: none\n```\nmajor a.py:1 leak\nVERDICT: GO\n",  # an example in a code block
+    "ISSUES: none\n- major a.py:1 leak\nVERDICT: GO\n",                     # an item under an inline none
+])
+def test_doubtful_issues_never_back_a_go(tmp_path, answer):
+    bank, t = _ready(tmp_path)
+    assert _begin(bank, t).returncode == 0
+    r = _run(bank, *_evidence(bank, answer))
+    assert r.returncode == 1 and "verdict refused" in r.stderr, answer
+    assert "verdict" not in _team(bank)["tracks"][0]

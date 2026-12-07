@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import stat
 import sys
@@ -48,33 +49,55 @@ from mb_team_state import TeamError  # noqa: E402
 
 ALLOW = ("GO", "GO_WITH_BACKLOG")
 DECISIONS = (*ALLOW, "NO_GO")
-HEADERS = ("ISSUES:", "BACKLOG:", "COMMIT_PATHS:", "VERDICT:")
+
+
+_MARKUP = r"[\s*_#>`~-]*"  # markdown dressing a header may wear: bold, heading marks, quotes, list dashes
+_HEAD = re.compile(rf"^{_MARKUP}(issues|backlog|commit_paths|verdict){_MARKUP}:", re.I)
+
+
+def _header(line: str) -> tuple[str, str] | None:
+    """(header name, the rest of the line) for any line dressed like a result header; None otherwise."""
+    m = _HEAD.match(line)
+    return (m.group(1).upper(), line[m.end():].strip()) if m else None
+
+
+def _none(item: str) -> bool:
+    return re.sub(r"[\s*_`.~-]", "", item).lower() == "none"
 
 
 def evidence_refusal(decision: str, text: str, exit_code: int, fmt: str = "json") -> str:
-    """Why an external pass's output cannot back an allowing decision; "" when it can.
+    """Why an external pass's output cannot back an allowing decision; "" when it can. In doubt: refuse.
 
-    The run must have exited 0 and its output hold ONE result: exactly one `ISSUES:` block, empty or
-    "none", and exactly one VERDICT line, the last, equal to the decision. A block's first item may sit on
-    its header line (`ISSUES: none`). Repeated or partial blocks are ambiguous and refused: a GO next to a
-    known defect is never recorded. A Pi / codex JSON output is read through its final answer only
-    (mb_team_ext_usage.final_text), never the prompt echoed in its event log."""
+    The run must have exited 0 and its final answer (mb_team_ext_usage.final_text: never the prompt echoed
+    in a Pi event log) hold ONE result: exactly one ISSUES header in any dressing (case, bold, a space before
+    the colon) — not inside a code block — whose items, on its line or below it up to the next header, are
+    all "none"; and exactly one VERDICT line, the last, equal to the decision. A GO next to a known
+    defect, or next to a header the gate cannot place, is never recorded."""
     lines = [x.strip() for x in ext_usage.final_text(text, fmt).splitlines() if x.strip()]
     if exit_code != 0:
         return f"the external pass exited {exit_code}"
-    verdicts = [x for x in lines if x.startswith("VERDICT:")]
+    heads, fenced = [], False
+    for i, line in enumerate(lines):
+        if line.startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        h = _header(line)
+        if h and h[0] == "ISSUES":
+            if fenced:
+                return "an ISSUES header sits inside a code block: the result is ambiguous"
+            heads.append(i)
+    verdicts = [x for x in lines if (_header(x) or ("",))[0] == "VERDICT"]
     if not lines or len(verdicts) != 1 or lines[-1] != f"VERDICT: {decision}":
         return f"the output must hold one VERDICT line, the last, 'VERDICT: {decision}'"
-    heads = [i for i, x in enumerate(lines) if x.startswith("ISSUES:")]
     if len(heads) != 1:
         return "the output must hold exactly one ISSUES block"
-    inline = lines[heads[0]][len("ISSUES:"):].strip()
+    inline = _header(lines[heads[0]])[1]
     items = [inline] if inline else []
     for line in lines[heads[0] + 1:]:
-        if line.startswith(HEADERS):
+        if _header(line) or line.startswith(("```", "~~~")):
             break
         items.append(line)
-    issues = [x for x in items if x.lower() != "none"]
+    issues = [x for x in items if not _none(x)]
     return f"ISSUES lists {len(issues)} item(s)" if issues else ""
 
 
