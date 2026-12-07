@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '467776e84db8c0c0883e2da51d209edf4f1c5685270fd5f9c15cbcfa6cc1e234'
+const SCRIPT_SHA = '77b9654f73160022f0b671208a988a5aee9e9d908dfa851f1dbcf39a7c7da769'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -405,7 +405,8 @@ async function runTrack(t) {
   }
   if (t.start === 'execute') {
     const ex = await execute(t)
-    if (ex && /ADAPT/.test(ex.status)) {
+    // only the status ADAPT itself stops for a split: a status that merely mentions it ("ADAPT-not-needed") runs on
+    if (ex && String(ex.status || '').trim().toUpperCase() === 'ADAPT') {
       const booked = await bookAdapt(t, 'complexity_escalation', 'split', t.report)
       if (!adaptBooked(booked)) return { id: t.id, decision: 'BLOCKED', blocking: [`adapt record failed: ${booked ? booked.summary : 'no result'}`] }
       return { id: t.id, decision: 'ADAPT', reason: 'complexity_escalation', action: 'split',

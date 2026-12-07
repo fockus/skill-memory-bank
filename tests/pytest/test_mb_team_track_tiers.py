@@ -40,6 +40,7 @@ _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'verify' && sc.verifyNull) return null;\n"
     "  if (p === 'verify' && sc.verifyEmpty) return {pass: false, issues: []};\n"
     "  if (p === 'adapt') return sc.adaptFail ? {status: sc.adaptStatus || 'BLOCKED', summary: 'board refused'} : {status: 'DONE', summary: 'booked'};\n"
+    "  if (p === 'exec' && sc.execStatus) return {status: sc.execStatus, summary: 'ok'};\n"
     "  if (p === 'exec' && sc.adaptExec) return {status: 'ADAPT', summary: 'too big',\n"
     "    proposed_subitems: [{title: 'core', files: ['f/core.py']}, {title: 'docs', files: ['f/docs.md']}]};\n"
     "  if (p === 'exec') return",
@@ -599,3 +600,13 @@ def test_read_only_external_prompts_point_scratch_files_to_the_run_temp():
     for label in ("verify", "review-r1", "combined1"):
         prompt = _prompt(out, label)
         assert "Scratch files go to $TMPDIR only" in prompt and "never add a write blocker" in prompt, label
+
+
+def test_only_an_exact_adapt_status_takes_the_adapt_path():
+    """ORCH-T2: a Claude executor answered status 'ADAPT-not-needed / returned' (its report ended DONE_WITH_CONCERNS);
+    the substring sent the track into ADaPT and a false BLOCKED. Only the status ADAPT itself stops for a split."""
+    out = _run(_tiered("medium"), execStatus="ADAPT-not-needed / returned",
+               rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}})
+    assert "adapt" not in _labels(out) and _labels(out)[:2] == ["exec", "verify"]
+    out = _run(_tiered("medium"), execStatus=" adapt ")
+    assert _labels(out) == ["exec", "adapt"]
