@@ -512,11 +512,12 @@ def test_a_run_gets_private_tool_caches_under_its_temp(tmp_path, monkeypatch):
     TMPDIR (removed after it); a read-only role also gets uv offline and without sync."""
     monkeypatch.setenv("PYTEST_ADDOPTS", "-x")
     bank = _bank(tmp_path)
-    script = 'printf "%s|%s|%s|%s|%s\\n" "$TMPDIR" "$UV_CACHE_DIR" "$PYTEST_ADDOPTS" "$UV_OFFLINE" "$UV_NO_SYNC"\n'
+    script = 'printf "%s|%s|%s|%s|%s|%s|%s\\n" "$TMPDIR" "$TMP" "$TEMP" "$UV_CACHE_DIR" "$PYTEST_ADDOPTS" "$UV_OFFLINE" "$UV_NO_SYNC"\n'
     r, stem = _launch(bank, "A", "verifier", script, "v")
     assert r.returncode == 0, r.stderr
-    tmpdir, uv, addopts, offline, nosync = Path(f"{stem}.out.md").read_text(encoding="utf-8").strip().split("|")
-    assert uv.startswith(tmpdir) and "mb-pi-" in uv and (offline, nosync) == ("1", "1")
+    tmpdir, tmp, temp, uv, addopts, offline, nosync = Path(f"{stem}.out.md").read_text(encoding="utf-8").strip().split("|")
+    assert tmpdir.rstrip("/") == tmp == temp and "mb-pi-" in tmp
+    assert uv.startswith(tmpdir) and (offline, nosync) == ("1", "1")
     assert addopts.split() == ["-x", "-p", "no:cacheprovider"]  # the caller's options kept, the cache plugin off
 
 
@@ -539,3 +540,35 @@ def test_a_read_only_role_runs_uv_and_pytest_in_the_real_sandbox(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "1 passed" in Path(f"{stem}.out.md").read_text(encoding="utf-8")
     assert not (tree / ".pytest_cache").exists() and not (tree / "uv.lock").exists()
+
+
+def test_a_fix_run_sees_its_private_temp_and_runs_uv_in_the_real_sandbox(tmp_path):
+    """The writer roles get the same private temp and uv settings: mktemp lands in the run's TMPDIR and
+    `uv run pytest` works; the system temp stays closed."""
+    import shutil
+
+    if not (REAL and shutil.which("uv")):
+        pytest.skip("needs macOS sandbox-exec and uv")
+    bank = _bank(tmp_path)
+    tree = bank.parent
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text("Files\nSTATUS: DONE\n", encoding="utf-8")
+    (tree / "pyproject.toml").write_text('[project]\nname = "p"\nversion = "0"\nrequires-python = ">=3.10"\n',
+                                         encoding="utf-8")
+    (tree / "a" / "test_scratch.py").write_text(
+        "def test_scratch(tmp_path):\n    (tmp_path / 'x').write_text('1')\n", encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", str(tree / ".venv")], check=True)
+    script = (
+        'd=$(mktemp -d "$TMPDIR/work.XXXXXX") && case "$d" in "$TMPDIR"*) echo "own-temp $d" > a/temp.txt ;; esac\n'
+        # macOS mktemp without a template ignores TMPDIR and aims at the closed system temp
+        "mktemp -d >/dev/null 2>&1 || echo refused > a/bare.txt\n"
+        "uv run pytest -q a/test_scratch.py > a/pytest.txt 2>&1\n"
+        "touch /tmp/mb-escape 2>/dev/null && echo escaped > a/escape.txt\n"
+        f"printf '\\n## Fix execute-fix1\\nkept 1\\nSTATUS: DONE\\n' >> '{report}'\n" + ANSWER)
+    r, _ = _launch(bank, "A", "fix", script, "fix1", "--section", "Fix execute-fix1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tree / "a" / "temp.txt").read_text(encoding="utf-8").startswith("own-temp")
+    assert (tree / "a" / "bare.txt").read_text(encoding="utf-8").strip() == "refused"
+    assert "1 passed" in (tree / "a" / "pytest.txt").read_text(encoding="utf-8")
+    assert not (tree / "a" / "escape.txt").exists() and not (tree / ".pytest_cache").exists()

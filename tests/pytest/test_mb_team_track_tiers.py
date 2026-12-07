@@ -592,6 +592,10 @@ def test_a_no_go_whose_rationale_names_a_blocker_but_no_blocking_item_gets_no_re
 def test_read_only_external_prompts_point_scratch_files_to_the_run_temp():
     out = _run(_tiered("simple", review_rounds=2, review_extra=0),
                rv={"1": {"verdict": "APPROVED", "file": "/r1", "findings": []}}, combined=["GO"])
+    writers = _run(_tiered("simple"), combined=["NO_GO", "GO"])
+    for label in ("exec", "fix"):  # the writer roles too: never /tmp
+        assert "Scratch files go to $TMPDIR only — never /tmp" in _prompt(writers, label), label
+        assert 'mktemp -d "$TMPDIR/work.XXXXXX"' in _prompt(writers, label), label
     for label in ("verify", "review-r1", "combined1"):
         prompt = _prompt(out, label)
         assert "Scratch files go to $TMPDIR only" in prompt and "never add a write blocker" in prompt, label

@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '6c807b53c3d011e1081f57d7150bb1d35aa1808e0d98a937b5e1f157ef796703'
+const SCRIPT_SHA = '467776e84db8c0c0883e2da51d209edf4f1c5685270fd5f9c15cbcfa6cc1e234'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -104,7 +104,7 @@ const LAUNCHED = (cmd) => `Run exactly, in the background, and wait for it to fi
    It is the trusted launcher: it runs the model inside the sandbox and checks the run itself — exit code, a non-empty final answer, a report this run changed whose new part ends in a STATUS line — and books the track blocked when any of that fails. Never change or replace the command. Its last output line is JSON {status, reason}.`
 // A read-only external role still needs scratch space (pytest's tmp_path, tool caches): the launcher gives
 // each run a private $TMPDIR; a self-made write blocker would break the very tests it must run.
-const TMPNOTE = 'Scratch files go to $TMPDIR only (private and writable; uv\'s cache lives there, uv runs offline on the ready .venv, pytest\'s cache plugin is off): the sandbox already refuses every other write, so never add a write blocker of your own (an audit hook or the like breaks pytest).'
+const TMPNOTE = 'Scratch files go to $TMPDIR only — never /tmp or another temp dir (private and writable; uv\'s cache lives there, uv runs offline on the ready .venv, pytest\'s cache plugin is off). macOS mktemp ignores $TMPDIR: always give it a template, mktemp -d "$TMPDIR/work.XXXXXX". The sandbox already refuses every other write, so never add a write blocker of your own (an audit hook or the like breaks pytest).'
 // After recording a decision: it counts only when the bank holds it (a refused or lost record is no GO).
 const CONFIRM = (t) => `${A.team} verdict --tracks ${t.id} --check <decision>`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
@@ -159,7 +159,7 @@ const executeExternal = (t) => {
 
 You drive the external executor (${t.model} ${t.effort}) of MB Team track ${t.id}; you do not write code yourself.
 1. Run: ${book(t, 'dispatched', 'external executor started')}
-2. ${MK(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report (the sandbox refuses anything else); a needed file outside them means: stop with STATUS: BLOCKED naming the path, never work around it; then exactly this task:
+2. ${MK(t)}. Write ${s}.prompt.md, self-contained: the executor of the track, working tree ${A.tree}, the team brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report (the sandbox refuses anything else); a needed file outside them means: stop with STATUS: BLOCKED naming the path, never work around it; ${TMPNOTE} Then exactly this task:
 ${execTask(t)}
 3. ${LAUNCHED(ext(t, s, t, 'executor'))}
 4. status BLOCKED → return BLOCKED with its reason (already booked). DONE or DONE_WITH_CONCERNS → run ${book(t, 'returned', '<one-line result with test counts>', t.report)}
@@ -237,7 +237,7 @@ const fix = (t, items, tag, triage, src) => {
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
 1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
 2. ${BASE(t, out)}
-3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report (the sandbox refuses anything else); a needed file outside them means: stop with STATUS: BLOCKED naming the path, never work around it; then exactly:
+3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report (the sandbox refuses anything else); a needed file outside them means: stop with STATUS: BLOCKED naming the path, never work around it; ${TMPNOTE} Then exactly:
 ${fixTask(t, items, tag, triage)}
 4. ${LAUNCHED(ext(role, out, t, 'fix', ` --section ${q(section)}`))} For a fix it also needs a new "${section}" section with a STATUS line.
 5. status BLOCKED → return status BLOCKED with its reason (already booked; no step 6–7).
