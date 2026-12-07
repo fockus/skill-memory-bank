@@ -422,3 +422,35 @@ def test_track_set_add_files_widens_globs_for_team_commit_and_refuses_overlap(tm
     log = subprocess.run(["git", "-C", str(bank.parent), "log", "-1", "--name-only", "--format=%s"],
                          capture_output=True, text=True, check=True).stdout
     assert "shared/helper.py" in log
+
+
+def test_guard_stop_a_late_stop_never_records_an_older_snapshot(tmp_path, monkeypatch):
+    """The decision state is read under the record lock: a Stop that waited for the lock records the
+    state of that moment, never the one it saw before waiting."""
+    import fcntl
+    import threading
+    import time as _time
+
+    monkeypatch.setenv("MB_LOCK_DIR", str(tmp_path / "locks"))
+    sys.path.insert(0, str(SCRIPTS))
+    import mb_team_console_guard as cg
+
+    bank = _demo(tmp_path)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    teams = list((bank / "reports").glob("*/team.json"))
+    state = {"fp": "old"}
+    monkeypatch.setattr(cg, "decisions", lambda b, t: state["fp"])
+    assert cg.check(bank, teams, console, "S1") == (False, False)
+    lock = next(cg.state_dir().glob("console-*.json.lock"))
+    fd = os.open(lock, os.O_WRONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    out = {}
+    late = threading.Thread(target=lambda: out.setdefault("r", cg.check(bank, teams, console, "S1")))
+    late.start()
+    _time.sleep(0.5)  # the late Stop is waiting for the lock
+    state["fp"] = "new"  # a decision lands meanwhile
+    os.close(fd)
+    late.join()
+    rec = json.loads(next(cg.state_dir().glob("console-*.json")).read_text())
+    assert rec["seen"] == "new" and out["r"][0] is True

@@ -110,19 +110,21 @@ def _record(bank: Path, wait: float = 3.0):
 
 
 def check(bank: Path, teams: list[Path], console: Path, sid: str, extra: str = "") -> tuple[bool, bool]:
-    """(the console is behind, remind now). `extra` joins the reminder key (the line-cap state). The
-    decision state is taken first and the newest change time right after it, from one snapshot: a change
-    in between only makes the console look older, never acknowledged. An unreadable board skips the
-    decision check (the line cap still counts); a busy record skips this Stop."""
-    try:
-        fp = decisions(bank, teams)
-        newest = _newest(bank, teams)
-    except (RuntimeError, OSError, ValueError):
-        fp, newest = None, 0.0
-    own = own_part(console) if console.exists() else None
+    """(the console is behind, remind now). `extra` joins the reminder key (the line-cap state). Everything
+    is read under the record lock. An unreadable board skips the decision check (the line cap still counts);
+    a busy record skips this Stop."""
     with _record(bank) as rec:
         if rec is None:
             return False, False
+        own = own_part(console) if console.exists() else None
+        # Read under the lock: a Stop that waited records the state of now, never an older one. The two
+        # sources (decisions, then change times) cannot be read atomically; this order errs only toward an
+        # extra reminder (a change in between makes the console look older), never a lost decision.
+        try:
+            fp = decisions(bank, teams)
+            newest = _newest(bank, teams)
+        except (RuntimeError, OSError, ValueError):
+            fp, newest = None, 0.0
         behind = False
         if fp is not None:
             if not rec or ("own" not in rec and not rec.get("broken")):  # first sighting: the timestamp rule
