@@ -429,8 +429,6 @@ def test_guard_stop_a_late_stop_never_records_an_older_snapshot(tmp_path, monkey
     state of that moment, never the one it saw before waiting."""
     import fcntl
     import threading
-    import time as _time
-
     monkeypatch.setenv("MB_LOCK_DIR", str(tmp_path / "locks"))
     sys.path.insert(0, str(SCRIPTS))
     import mb_team_console_guard as cg
@@ -446,11 +444,43 @@ def test_guard_stop_a_late_stop_never_records_an_older_snapshot(tmp_path, monkey
     fd = os.open(lock, os.O_WRONLY)
     fcntl.flock(fd, fcntl.LOCK_EX)
     out = {}
+    waiting = threading.Event()
+    real_flock = fcntl.flock
+
+    def spy(f, op):  # signals once the late Stop has really hit the held lock
+        try:
+            return real_flock(f, op)
+        except BlockingIOError:
+            waiting.set()
+            raise
+
+    monkeypatch.setattr(cg.fcntl, "flock", spy)
     late = threading.Thread(target=lambda: out.setdefault("r", cg.check(bank, teams, console, "S1")))
     late.start()
-    _time.sleep(0.5)  # the late Stop is waiting for the lock
+    assert waiting.wait(5)  # the late Stop is waiting for the lock we hold
     state["fp"] = "new"  # a decision lands meanwhile
     os.close(fd)
     late.join()
     rec = json.loads(next(cg.state_dir().glob("console-*.json")).read_text())
     assert rec["seen"] == "new" and out["r"][0] is True
+
+
+def test_guard_stop_a_hanging_board_read_skips_the_decision_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("MB_LOCK_DIR", str(tmp_path / "locks"))
+    sys.path.insert(0, str(SCRIPTS))
+    import mb_team_console_guard as cg
+
+    bank = _demo(tmp_path)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    teams = list((bank / "reports").glob("*/team.json"))
+    seen = {}
+
+    def slow(cmd, **kw):
+        seen["timeout"] = kw.get("timeout")
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout") or 0)
+
+    monkeypatch.setattr(cg.subprocess, "run", slow)
+    assert cg.check(bank, teams, console, "S1") == (False, False)  # skipped, nothing recorded as seen
+    assert cg.check(bank, teams, console, "S1", "cap") == (False, True)  # the line cap still reminds
+    assert seen["timeout"] is not None and seen["timeout"] <= 2

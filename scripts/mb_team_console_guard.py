@@ -29,6 +29,7 @@ from mb_team_guard_core import save, state_dir
 
 OPEN = ("planned", "dispatched", "returned", "verifying", "reviewing", "fixing")
 SKILL = Path(__file__).resolve().parent.parent
+BOARD_TIMEOUT = 2.0  # seconds; a slower board skips the decision check of this Stop
 
 
 def _sha(text: str) -> str:
@@ -36,14 +37,18 @@ def _sha(text: str) -> str:
 
 
 def _board(bank: Path) -> dict:
-    r = subprocess.run(["bash", str(SKILL / "scripts" / "mb-coord.sh"), "tracks", "--json", "--mb", str(bank)],
-                       capture_output=True, text=True, timeout=10)
+    """Open board entries; bounded (BOARD_TIMEOUT s): the caller holds the record lock while it waits."""
+    try:
+        r = subprocess.run(["bash", str(SKILL / "scripts" / "mb-coord.sh"), "tracks", "--json", "--mb", str(bank)],
+                           capture_output=True, text=True, timeout=BOARD_TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("board read timed out") from exc
     try:
         board = json.loads(r.stdout) if r.returncode == 0 else None
     except ValueError:
         board = None
     if not isinstance(board, dict):
-        raise RuntimeError("board unreadable")  # the hook fails open; never a silent "nothing open"
+        raise RuntimeError("board unreadable")  # the decision check is skipped; never a silent "nothing open"
     return board
 
 
