@@ -124,6 +124,11 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
 - confines it with macOS `/usr/bin/sandbox-exec` (`references/sandbox/pi-writer.sb` plus per-run rules,
   `scripts/mb_team_sandbox.py`). No other backend and no environment override exist;
 - gives each run a private temp dir as `TMPDIR` (removed after the run); writes elsewhere in temp fail.
+  Tool caches that live in HOME or the tree go there too: `UV_CACHE_DIR=<TMPDIR>/uv-cache` and
+  `PYTEST_ADDOPTS` gets `-p no:cacheprovider` (the caller's options kept); every role gets
+  `TMP`/`TEMP` = the same temp, `UV_OFFLINE=1` and `UV_NO_SYNC=1` (the ready .venv, no network, no write
+  to the tree or its lock file), so any role can run `uv run pytest`. macOS `mktemp` ignores `TMPDIR`:
+  the prompts tell the model to pass a template, `mktemp -d "$TMPDIR/work.XXXXXX"`. Read-only prompts tell the model not to add write blockers of its own.
 
 What a run may write:
 - An executor/fix writes only the files of its track's globs (another track's files stay closed even
@@ -175,7 +180,8 @@ What a run may write:
 The launcher accepts a writer's run itself and books the track blocked otherwise: exit code 0, a
 non-empty final answer, a report this run APPENDED to (an earlier report kept verbatim) whose new part
 ends with a STATUS line as its last line (a fix: exactly one new heading line "Fix <start>-<tag>"; the
-section ends at the next heading, and its own last line is the STATUS — another section's never counts). STATUS: BLOCKED is booked blocked too. Every run
+section ends at the next heading of the same or a higher level — its sub-headings and `#` lines in code
+blocks stay in it — and its own last line is the STATUS; another section's never counts). STATUS: BLOCKED is booked blocked too. Every run
 leaves `<out>.run.json` (track, role, `--begin` attempt, exit code, output sha256, format). Tokens come
 from `--mode json` (`track usage-collect --external`).
 
@@ -289,8 +295,6 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   the real Pi), and no rename-specific op. It cannot replace `auth.json` or link to it.
 - **Pi tool results.** A sandbox refusal Pi reports in a tool result (stdout JSON) does not block the
   run; parsing those events would turn it into a booked BLOCKED with the path.
-- **Fix section end.** Any line starting with `#` inside a Fix section (a sub-heading, a comment in a
-  code fence) ends the section, so its STATUS is missed and the run is a false BLOCKED.
 - **Bad-input exits.** A launcher refusal with exit 2 (`TeamError`: bad stem, existing artifact, no
   prompt) does not book the track blocked; the wrapper reports it.
 - **`adapt split` dependencies.** Parts that share files get no deps between them automatically; it
