@@ -101,6 +101,9 @@ def test_only_a_bare_pi_on_the_launcher_path_is_planned():
     argv, at, plan_env, wait = login.plan(["perl", "-e", "alarm 9; exec @ARGV", "env", "-u", "K", "pi", "-p"], env)
     assert argv[at] == str(DOUBLE) and "K" not in plan_env and wait == 9  # the check never outlives the alarm
     assert login.plan(["pi", "-p"], env)[3] == login.TIMEOUT
+    for alarm in ("010", "0", "-5", "9.5"):  # Perl would read 010 as octal 8, and 0 means no alarm at all
+        with pytest.raises(ValueError):
+            login.plan(["perl", "-e", f"alarm {alarm}; exec @ARGV", "pi"], env)
     for bad in (["env", "K=v", "pi"], ["sh", "-c", "pi -p"], ["sh", "pi"], ["perl", "-e", "system 1", "pi"],
                 ["env", "-i", "pi"], ["pi-wrapper"], ["/usr/bin/env", "-u"], [str(DOUBLE)], ["./pi"], ["bin/pi"]):
         with pytest.raises(ValueError):

@@ -23,7 +23,7 @@ import subprocess
 TIMEOUT = 120  # seconds: a token refresh is one HTTPS round trip (capped by the command's own alarm)
 PINNED = ("PATH", "HOME", "TMPDIR", "PI_CODING_AGENT_DIR")  # the plan and the sandbox profile rely on them
 MARK = "Credential store modify failed"
-_ALARM = re.compile(r"^alarm (\d+); exec @ARGV$")
+_ALARM = re.compile(r"^alarm ([1-9][0-9]*); exec @ARGV$")  # decimal only: Perl reads 010 as octal
 _STATES = {"not_ready": "not ready", "invalid": "invalid"}
 _REASONS = {"credentials_not_configured": "no credentials", "expired": "expired", "refresh_failed": "refresh failed"}
 SHAPE = ("pi_command must run a bare `pi` (found on the launcher's PATH), optionally behind "
@@ -39,7 +39,7 @@ def plan(argv: list[str], env: dict) -> tuple[list[str], int, dict, float]:
         m = _ALARM.match(argv[2]) if len(argv) >= 3 and argv[1] == "-e" else None
         if not m:
             raise ValueError(SHAPE)
-        i, timeout = 3, float(min(TIMEOUT, int(m.group(1)) or TIMEOUT))
+        i, timeout = 3, float(min(TIMEOUT, int(m.group(1))))
     unset: list[str] = []
     if i < len(argv) and argv[i] in ("env", "/usr/bin/env"):
         i += 1
