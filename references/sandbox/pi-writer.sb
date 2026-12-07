@@ -1,6 +1,6 @@
 ;; Base sandbox of an external (Pi) run of an MB Team track (MBPIPE-2, macOS sandbox-exec). The launcher
 ;; (scripts/mb_team_pi_run.py, through mb_team_sandbox.command) appends the per-run writes: a writer's
-;; track globs and report, never .git or the bank; nothing else. Params (-D): HOME, TMP (the run's
+;; track globs and report, never .git or the bank; Pi's lock directories (<file>.lock); nothing else. Params (-D): HOME, TMP (the run's
 ;; private temp, also its TMPDIR). Later rules override earlier ones.
 ;;
 ;; Network: outbound TCP to port 443 and the DNS resolver only. LIMIT: sandbox-exec filters neither by

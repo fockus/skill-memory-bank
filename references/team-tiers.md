@@ -127,8 +127,11 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
 
 What a run may write:
 - An executor/fix writes only the files of its track's globs (another track's files stay closed even
-  in the same tree); outside them only its report and the run's temp. Pi's own files (`auth.json`
-  too) stay read-only, so an expired login fails the run loudly. It never writes `.git` or the bank,
+  in the same tree); outside them only its report, the run's temp and Pi's lock directories
+  (`~/.pi/agent/<file>.lock`: Pi locks a file such as `trust.json` with an empty directory next to it,
+  at every start). Pi's own files (`auth.json`, `settings.json`, `trust.json`) stay read-only, so an
+  expired login fails the run loudly. A run whose model call fails still exits 0 with an empty
+  answer: the acceptance books it BLOCKED ("empty answer"). It never writes `.git` or the bank,
   even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
 - Globs become anchored regexes with every character escaped but `*`, `**`, `?`; a glob with `..`, an
   absolute path or a double quote is refused (BLOCKED). Symlinks are resolved by the kernel: a link out

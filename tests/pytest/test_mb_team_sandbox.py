@@ -42,6 +42,7 @@ def _run(lay: dict, script: str, files: list[str] | None = None, writer: bool = 
         str(lay["bank"]),
         str(lay["tmp"]),
         home=str(lay["home"]),
+        pi_dir=str(lay["home"] / ".pi" / "agent"),
     )
     return subprocess.run(
         [*pre, "sh", "-c", script], cwd=lay["tree"], capture_output=True
@@ -138,6 +139,22 @@ def test_pi_files_and_home_secrets_stay_closed(tmp_path):
     assert _run(lay, f"echo tok > '{pi}/auth.json'") != 0  # only the report and the temp lie outside the globs
     assert _run(lay, f"echo evil > '{pi}/settings.json'") != 0
     assert _run(lay, f"cat '{lay['home']}/.ssh/id'") != 0
+
+
+def test_pi_may_take_its_file_locks_and_nothing_else(tmp_path):
+    """Pi locks trust.json (and others) with an empty directory <file>.lock next to it (proper-lockfile)."""
+    lay = _layout(tmp_path)
+    if not REAL:
+        return
+    pi = lay["home"] / ".pi" / "agent"
+    (pi / "trust.json").write_text("{}", encoding="utf-8")
+    for writer in (True, False):  # read-only roles start Pi too
+        files = None if writer else []
+        assert _run(lay, f"mkdir '{pi}/trust.json.lock' && rmdir '{pi}/trust.json.lock'", files, writer) == 0
+    assert _run(lay, f"echo x > '{pi}/trust.json'") != 0
+    assert _run(lay, f"mkdir '{pi}/a.lock' && echo x > '{pi}/a.lock/f'") != 0 and not (pi / "a.lock" / "f").exists()
+    assert _run(lay, f"mkdir -p '{pi}/sub/x.lock'") != 0  # only directly in Pi's dir
+    assert _run(lay, f"echo tok > '{pi}/auth.json'") != 0
 
 
 def test_a_usual_glob_builds_a_profile():

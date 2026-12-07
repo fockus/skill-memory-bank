@@ -75,7 +75,7 @@ def _report(report: str, bank: str) -> str:
 
 
 def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str,
-            home: str | None = None) -> list[str]:
+            home: str | None = None, pi_dir: str | None = None) -> list[str]:
     """argv before the command. files: the writer's globs ([] for a read-only role); report: its report
     (None for a read-only role). Paths are resolved: sandbox-exec matches real paths."""
     real = os.path.realpath
@@ -91,8 +91,11 @@ def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str
             rules.append("(allow file-write-create " + " ".join(
                 f"(require-all (literal {_q(d)}) (vnode-type DIRECTORY))" for d in dirs) + ")")
     rules.append(f"(deny file-write* (subpath {_q(root + '/.git')}) (subpath {_q(real(bank))}))")
-    # Outside the globs only the report and the run's temp (in the base profile) are writable; Pi's own
-    # files (auth.json included) stay read-only: an expired login fails the run loudly instead.
+    # Outside the globs only the report, the run's temp (in the base profile) and Pi's lock directories are
+    # writable; Pi's own files (auth.json, settings, trust.json) stay read-only: an expired login fails loudly.
+    # Pi locks a file F by creating the empty directory F.lock next to it (proper-lockfile), even read-only runs.
+    pi = real(pi_dir or os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent"))
+    rules.append(f"(allow file-write* (regex {_raw('^' + _esc(pi) + '/[^/]+[.]lock$')}))")
     if report:
         rules.append(f"(allow file-write* (literal {_q(_report(report, bank))}))")
     text = PROFILE.read_text(encoding="utf-8") + "\n" + "\n".join(rules) + "\n"
