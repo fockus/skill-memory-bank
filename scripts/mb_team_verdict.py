@@ -94,9 +94,13 @@ def evidence_refusal(decision: str, text: str, exit_code: int, fmt: str = "json"
     inline = _header(lines[heads[0]])[1]
     items = [inline] if inline else []
     for line in lines[heads[0] + 1:]:
-        if _header(line) or line.startswith(("```", "~~~")):
+        if _header(line):
             break
+        if line.startswith(("```", "~~~")):  # a code block inside ISSUES hides what it lists
+            return "the ISSUES block holds a code block: the result is ambiguous"
         items.append(line)
+    if not items:
+        return "the ISSUES block is empty: it must say none or list the issues"
     issues = [x for x in items if not _none(x)]
     return f"ISSUES lists {len(issues)} item(s)" if issues else ""
 

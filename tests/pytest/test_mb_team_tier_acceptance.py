@@ -230,6 +230,8 @@ def test_an_inline_issue_still_refuses_the_go(tmp_path):
     "ISSUES : major a.py:1 leak\nISSUES: none\nVERDICT: GO\n",              # and one with a space
     "Format:\n```\nISSUES: none\nBACKLOG: none\n```\nmajor a.py:1 leak\nVERDICT: GO\n",  # an example in a code block
     "ISSUES: none\n- major a.py:1 leak\nVERDICT: GO\n",                     # an item under an inline none
+    "ISSUES:\n```\nmajor a.py:1 leak\n```\nVERDICT: GO\n",                   # an issue inside a code block
+    "ISSUES:\nBACKLOG: none\nVERDICT: GO\n",                               # an empty ISSUES block
 ])
 def test_doubtful_issues_never_back_a_go(tmp_path, answer):
     bank, t = _ready(tmp_path)
@@ -237,3 +239,11 @@ def test_doubtful_issues_never_back_a_go(tmp_path, answer):
     r = _run(bank, *_evidence(bank, answer))
     assert r.returncode == 1 and "verdict refused" in r.stderr, answer
     assert "verdict" not in _team(bank)["tracks"][0]
+
+
+@pytest.mark.parametrize("block", ["ISSUES: none", "ISSUES:\n- none", "**ISSUES:** None."])
+def test_a_plain_none_still_backs_a_go(tmp_path, block):
+    bank, t = _ready(tmp_path)
+    assert _begin(bank, t).returncode == 0
+    r = _run(bank, *_evidence(bank, f"{block}\nBACKLOG: none\nVERDICT: GO\n"))
+    assert r.returncode == 0, r.stderr
