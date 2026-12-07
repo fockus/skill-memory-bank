@@ -181,7 +181,7 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
         try:  # one launch plan: Pi as one absolute path, one environment for the login check and the run
-            argv, at, env, wait = pi_login.plan(argv, {**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
+            argv, at, env, wait = pi_login.plan(argv, {**os.environ, **_private(tmp), "PI_CODING_AGENT_DIR": pi})
             pre = (sandbox.command(tree, track["files"] if writer else [], report, bank, tmp, pi_dir=pi)
                    if tool else [])
         except ValueError as exc:  # a command shape or path the plan cannot carry: never run it
@@ -221,6 +221,13 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
         return {"status": "BLOCKED", "reason": _refused(report, refused), "exit_code": code}
     status, reason = accept(role, before, _read(report), code, ext_usage.final_text(text, fmt), section)
     return {"status": status, "reason": reason, "exit_code": code, "diagnostic": denied(text, tmp, tree)}
+
+
+def _private(tmp: str) -> dict:
+    """The run's temp and the caches tools keep in HOME or the tree (closed by the sandbox): uv's cache and
+    pytest's cache plugin. All under the private temp, removed after the run; the caller's options kept."""
+    addopts = " ".join(filter(None, [os.environ.get("PYTEST_ADDOPTS", ""), "-p no:cacheprovider"]))
+    return {"TMPDIR": tmp + "/", "UV_CACHE_DIR": os.path.join(tmp, "uv-cache"), "PYTEST_ADDOPTS": addopts}
 
 
 def _blocked(reason: str) -> dict:

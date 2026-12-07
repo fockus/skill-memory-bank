@@ -499,3 +499,18 @@ def test_a_login_that_is_not_ready_blocks_before_the_run(tmp_path, monkeypatch, 
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 1 and "not ready" in out["reason"] and not (bank.parent / "ran.txt").exists()
     assert not (rdir / "v.out.md").exists()  # nothing ran
+
+
+def test_a_run_gets_private_tool_caches_under_its_temp(tmp_path, monkeypatch):
+    """uv and pytest keep caches in HOME and the tree, which the sandbox closes: the run gets its own under
+    TMPDIR (removed after it), so a read-only role can still run the test suite."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-x")
+    bank = _bank(tmp_path)
+    script = 'printf "%s|%s|%s\\n" "$TMPDIR" "$UV_CACHE_DIR" "$PYTEST_ADDOPTS"; mkdir -p "$UV_CACHE_DIR/s" && echo wrote\n'
+    r, stem = _launch(bank, "A", "verifier", script, "v")
+    assert r.returncode == 0, r.stderr
+    first, *rest = Path(f"{stem}.out.md").read_text(encoding="utf-8").splitlines()
+    tmpdir, uv, addopts = first.split("|")
+    assert uv.startswith(tmpdir) and "mb-pi-" in uv
+    assert addopts.split() == ["-x", "-p", "no:cacheprovider"]  # the caller's options kept, the cache plugin off
+    assert rest == ["wrote"]

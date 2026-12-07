@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '97e4e7e6be363338c33fc7bfb00e029eaa430945acc294d2300d20c0d555505d'
+const SCRIPT_SHA = '5a0c148023fbc5ba26a629c800e1e744664d3fcc096f815d484f538b431afc81'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -102,6 +102,9 @@ const ANSWER = (s, role) => `python3 ${q(`${A.skill}/scripts/mb_team_ext_usage.p
 const LAUNCHED = (cmd) => `Run exactly, in the background, and wait for it to finish (it can take 15–60 minutes):
    cd ${q(A.tree)} && ${cmd}
    It is the trusted launcher: it runs the model inside the sandbox and checks the run itself — exit code, a non-empty final answer, a report this run changed whose new part ends in a STATUS line — and books the track blocked when any of that fails. Never change or replace the command. Its last output line is JSON {status, reason}.`
+// A read-only external role still needs scratch space (pytest's tmp_path, tool caches): the launcher gives
+// each run a private $TMPDIR; a self-made write blocker would break the very tests it must run.
+const TMPNOTE = 'Scratch files go to $TMPDIR only (private and writable; the launcher points uv\'s and pytest\'s caches there): the sandbox already refuses every other write, so never add a write blocker of your own (an audit hook or the like breaks pytest).'
 // After recording a decision: it counts only when the bank holds it (a refused or lost record is no GO).
 const CONFIRM = (t) => `${A.team} verdict --tracks ${t.id} --check <decision>`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
@@ -174,7 +177,7 @@ const verifyExternal = (t) => {
 
 You drive the external verifier (${role.model} ${role.effort}) for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'verifying', 'external verifier started')}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)}
-2. Write ${s}.prompt.md for the external verifier, self-contained: it is the plan-verifier of the track; working tree ${A.tree}; it must read the task and DoD ${t.prompt}, the brief ${A.brief} and the executor report ${t.report}, check EVERY DoD line against the real code and tests (git diff HEAD plus new untracked files of the track), run the named tests itself (one pytest process at a time, test commands and environment from the brief), and must NOT edit, create or delete any file in the repository, commit, use the network or call models. Output format it must end with: a list "ISSUES:" (one concrete unmet DoD item, regression or failing test per line, with file:line and the command output that proves it; "none" if none), then a last line "VERDICT: PASS" or "VERDICT: FAIL".
+2. Write ${s}.prompt.md for the external verifier, self-contained: it is the plan-verifier of the track; working tree ${A.tree}; it must read the task and DoD ${t.prompt}, the brief ${A.brief} and the executor report ${t.report}, check EVERY DoD line against the real code and tests (git diff HEAD plus new untracked files of the track), run the named tests itself (one pytest process at a time, test commands and environment from the brief), and must NOT edit, create or delete any file in the repository, commit, use the network or call models. ${TMPNOTE} Output format it must end with: a list "ISSUES:" (one concrete unmet DoD item, regression or failing test per line, with file:line and the command output that proves it; "none" if none), then a last line "VERDICT: PASS" or "VERDICT: FAIL".
 3. Run exactly, in the background, and wait for it to finish (it can take 15–40 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the CLI is missing, unauthenticated or produced no VERDICT line, return pass=false with that as the only issue — loudly, never a silent pass.
@@ -204,7 +207,7 @@ const review = (t, round, max, diff, prev) => {
 
 You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at most ${max}, for MB Team track ${t.id}. Run first: ${catchUp(t)}${book(t, 'reviewing', `external review r${round} started`)}
 1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it to ${s}.diff (${MK(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (${MK(t)}).`}
-2. Write ${s}.prompt.md from the template ${rv.template}, filling it from ${t.prompt}, ${t.report} and the brief${diff ? `; use the template's fix-diff shape${prev ? `, the previous findings are in ${prev} and the report's Fix section says which were kept or rejected` : ''}` : ''}.
+2. Write ${s}.prompt.md from the template ${rv.template}, filling it from ${t.prompt}, ${t.report} and the brief, and add: ${TMPNOTE}${diff ? `; use the template's fix-diff shape${prev ? `, the previous findings are in ${prev} and the report's Fix section says which were kept or rejected` : ''}` : ''}.
 3. Run exactly, in the background, and wait for it to finish (it can take 10–30 minutes):
    cd ${q(A.tree)} && ${cmd}
    Never change the model or the command. If the reviewer CLI is missing or unauthenticated, return verdict SKIPPED with the reason — loudly, never a silent pass.
@@ -290,7 +293,7 @@ const combined = (t, pass, diff, blocking) => {
 You drive the verdict review pass ${pass} (${role.model} ${role.effort}: the reviewer whose verdict replaces a judge) for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', `combined pass ${pass} started`)}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
-${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
+${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. ${TMPNOTE} It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
 3. ${RUN_EXT(ext(role, s, t, 'verdict'), 'it exits non-zero (a technical failure: step 6)')} It is the trusted launcher; it records the run (exit code, output digest, this attempt) next to the output.
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}
