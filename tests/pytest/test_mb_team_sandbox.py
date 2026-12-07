@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -42,6 +44,7 @@ def _run(lay: dict, script: str, files: list[str] | None = None, writer: bool = 
         str(lay["bank"]),
         str(lay["tmp"]),
         home=str(lay["home"]),
+        pi_dir=str(lay["home"] / ".pi" / "agent"),
     )
     return subprocess.run(
         [*pre, "sh", "-c", script], cwd=lay["tree"], capture_output=True
@@ -138,6 +141,64 @@ def test_pi_files_and_home_secrets_stay_closed(tmp_path):
     assert _run(lay, f"echo tok > '{pi}/auth.json'") != 0  # only the report and the temp lie outside the globs
     assert _run(lay, f"echo evil > '{pi}/settings.json'") != 0
     assert _run(lay, f"cat '{lay['home']}/.ssh/id'") != 0
+
+
+def test_pi_may_take_its_file_locks_and_nothing_else(tmp_path):
+    """Pi locks trust.json (and others) with an empty directory <file>.lock next to it (proper-lockfile):
+    only creating and removing such a DIRECTORY directly in Pi's dir is allowed, for every role."""
+    if not REAL:
+        pytest.skip("needs macOS sandbox-exec")
+    lay = _layout(tmp_path)
+    pi = lay["home"] / ".pi" / "agent"
+    (pi / "auth.json").write_text("secret", encoding="utf-8")
+    (pi / "trust.json").write_text("{}", encoding="utf-8")
+    (pi / "sub").mkdir()
+    (pi / "held.lock").mkdir()
+    (pi / "link.lock").symlink_to(pi / "auth.json")
+    for writer in (True, False):  # read-only roles start Pi too
+        files = None if writer else []
+
+        def run(script: str, files=files, writer=writer) -> int:
+            return _run(lay, script, files, writer)
+
+        assert run(f"mkdir '{pi}/trust.json.lock' && rmdir '{pi}/trust.json.lock'") == 0
+        assert run(f"echo x > '{pi}/auth.json.lock'") != 0 and not (pi / "auth.json.lock").exists()
+        assert run(f"echo x > '{pi}/held.lock/f'") != 0 and not (pi / "held.lock" / "f").exists()
+        assert run(f"mkdir '{pi}/sub/x.lock'") != 0 and not (pi / "sub" / "x.lock").exists()
+        assert run(f"echo x > '{pi}/link.lock'") != 0
+        assert run(f"ln -s '{pi}/auth.json' '{pi}/new.lock'") != 0 and not (pi / "new.lock").is_symlink()
+        assert run(f"mkdir '{pi}/t.lock' && touch -m '{pi}/t.lock' && rmdir '{pi}/t.lock'") == 0  # mtime too
+        assert run(f"mv '{pi}/held.lock' '{pi}/moved'") != 0 and (pi / "held.lock").is_dir()
+        assert run(f"echo x > '{pi}/trust.json'") != 0 and run(f"echo x > '{pi}/auth.json'") != 0
+        assert (pi / "auth.json").read_text(encoding="utf-8") == "secret"
+
+
+def test_pi_dir_inside_a_writer_glob_stays_closed_but_for_locks(tmp_path):
+    if not REAL:
+        pytest.skip("needs macOS sandbox-exec")
+    lay = _layout(tmp_path)
+    pi = lay["tree"] / "a" / "pi"  # a/** covers Pi's dir: the glob must not reopen auth.json
+    pi.mkdir()
+    (pi / "auth.json").write_text("secret", encoding="utf-8")
+    pre = sandbox.command(str(lay["tree"]), ["a/**"], str(lay["report"]), str(lay["bank"]), str(lay["tmp"]),
+                          home=str(lay["home"]), pi_dir=str(pi))
+
+    def run(script: str) -> int:
+        return subprocess.run([*pre, "sh", "-c", script], cwd=lay["tree"], capture_output=True).returncode
+
+    assert run("echo x > a/pi/auth.json") != 0 and (pi / "auth.json").read_text(encoding="utf-8") == "secret"
+    assert run("mkdir a/pi/trust.json.lock && rmdir a/pi/trust.json.lock") == 0
+    assert run("echo ok > a/code.py") == 0
+
+
+def test_the_pi_dir_is_one_absolute_path_for_launcher_and_pi(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", "rel/agent")
+    assert sandbox.agent_dir() == str(tmp_path.resolve() / "rel" / "agent")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", "~/x")
+    assert sandbox.agent_dir() == os.path.realpath(os.path.expanduser("~/x"))
+    monkeypatch.delenv("PI_CODING_AGENT_DIR")
+    assert sandbox.agent_dir() == os.path.realpath(os.path.expanduser("~/.pi/agent"))
 
 
 def test_a_usual_glob_builds_a_profile():

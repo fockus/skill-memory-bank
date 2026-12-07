@@ -127,8 +127,13 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
 
 What a run may write:
 - An executor/fix writes only the files of its track's globs (another track's files stay closed even
-  in the same tree); outside them only its report and the run's temp. Pi's own files (`auth.json`
-  too) stay read-only, so an expired login fails the run loudly. It never writes `.git` or the bank,
+  in the same tree); outside them only its report, the run's temp and Pi's lock directories
+  (`<pi dir>/<file>.lock`: Pi locks a file such as `trust.json` with an empty directory next to it, at
+  every start; only a directory of that name directly in Pi's dir, nothing inside it). Pi's dir is
+  `PI_CODING_AGENT_DIR` resolved once by the launcher (relative and `~` resolved) and passed to Pi;
+  `--agent-dir` in `pi_command` is refused. Pi's dir stays closed even when a writer glob covers it. Pi's own files (`auth.json`, `settings.json`, `trust.json`) stay read-only, so an
+  expired login fails the run loudly. A run whose model call fails still exits 0 with an empty
+  answer: the acceptance books it BLOCKED ("empty answer"). It never writes `.git` or the bank,
   even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
 - Globs become anchored regexes with every character escaped but `*`, `**`, `?`; a glob with `..`, an
   absolute path or a double quote is refused (BLOCKED). Symlinks are resolved by the kernel: a link out
@@ -265,6 +270,10 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   proxy with a provider allow-list closes it.
 - **Verdict runner.** The wrapper still runs `verdict --evidence` and `--check` by instruction; a
   runner outside the agent that records the gate result itself is the full fix.
+- **Pi lock directories.** The rule for `<pi dir>/<x>.lock` allows any write op on such a DIRECTORY,
+  so a run may also chmod it or rename it to another `*.lock` name in Pi's dir. sandbox-exec has no
+  narrower op that still lets proper-lockfile set the lock's mtime (create/unlink/times alone fail on
+  the real Pi), and no rename-specific op. It cannot replace `auth.json` or link to it.
 - **Pi tool results.** A sandbox refusal Pi reports in a tool result (stdout JSON) does not block the
   run; parsing those events would turn it into a booked BLOCKED with the path.
 - **Fix section end.** Any line starting with `#` inside a Fix section (a sub-heading, a comment in a

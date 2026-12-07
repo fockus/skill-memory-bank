@@ -61,6 +61,13 @@ def _parents(root: str, glob: str) -> list[str]:
     return [os.path.join(root, *parts[: i + 1]) for i in range(len(parts))]
 
 
+def agent_dir() -> str:
+    """Pi's agent dir as ONE absolute real path: the launcher allows its locks and passes the same path to Pi
+    (PI_CODING_AGENT_DIR), so a relative or `~` value never means two places."""
+    raw = os.environ.get("PI_CODING_AGENT_DIR") or "~/.pi/agent"
+    return os.path.realpath(os.path.abspath(os.path.expanduser(raw)))
+
+
 def _report(report: str, bank: str) -> str:
     """The writer's report as the kernel sees it: a regular file (or a new one) under the bank's reports/,
     never a symlink and never team.json — its allowance must not reopen the bank."""
@@ -75,7 +82,7 @@ def _report(report: str, bank: str) -> str:
 
 
 def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str,
-            home: str | None = None) -> list[str]:
+            home: str | None = None, pi_dir: str | None = None) -> list[str]:
     """argv before the command. files: the writer's globs ([] for a read-only role); report: its report
     (None for a read-only role). Paths are resolved: sandbox-exec matches real paths."""
     real = os.path.realpath
@@ -90,9 +97,17 @@ def command(tree: str, files: list[str], report: str | None, bank: str, tmp: str
         if dirs:
             rules.append("(allow file-write-create " + " ".join(
                 f"(require-all (literal {_q(d)}) (vnode-type DIRECTORY))" for d in dirs) + ")")
+    # Pi's dir is closed even when a glob covers it; Pi only creates and removes its lock DIRECTORIES there
+    # (proper-lockfile: an empty dir F.lock next to F, at every start, read-only roles too). auth.json,
+    # settings and trust.json stay read-only: an expired login fails loudly.
+    pi = real(pi_dir) if pi_dir else agent_dir()
+    lock = _raw("^" + _esc(pi) + "/[^/]+[.]lock$")
+    rules.append(f"(deny file-write* (subpath {_q(pi)}))")
+    # (any write op, but only on a DIRECTORY named <x>.lock directly in Pi's dir: proper-lockfile also sets its
+    # mtime, an op sandbox-exec has no finer name for; a file of that name or anything inside stays refused)
+    rules.append(f"(allow file-write* (require-all (regex {lock}) (vnode-type DIRECTORY)))")
+    # .git and the bank last: nothing above reopens them; then only the report (a file under reports/)
     rules.append(f"(deny file-write* (subpath {_q(root + '/.git')}) (subpath {_q(real(bank))}))")
-    # Outside the globs only the report and the run's temp (in the base profile) are writable; Pi's own
-    # files (auth.json included) stay read-only: an expired login fails the run loudly instead.
     if report:
         rules.append(f"(allow file-write* (literal {_q(_report(report, bank))}))")
     text = PROFILE.read_text(encoding="utf-8") + "\n" + "\n".join(rules) + "\n"
