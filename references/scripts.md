@@ -325,6 +325,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_pi_run.py` | trusted launcher of a tier's external role: reads it from the config, runs `pi_command` as one argv command in the sandbox, accepts a writer's run (books blocked otherwise), leaves `<out>.run.json` for `verdict --evidence` |
 | `mb_team_pi_accept.py` | acceptance of an external writer's run (append-only report, last-line STATUS, new Fix section) and the sandbox refusals read from its output |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
+| `mb_team_console_guard.py` | the Stop reminder's check (hooks/mb-team-guard.py): is the orchestrator console behind the team's decisions (by content, a per-bank record under a lock; Workflow progress notes do not count) |
 | `mb_team_plan.py` | `plan`: track table, waves, effort mismatches, readiness (brief, glob overlap, shared foundations; `--accept-shared`) |
 | `mb_team_shared.py` | Shared-mechanisms registry (`<bank>/shared-mechanisms.md`), foundation detection across tracks, `extract` actions |
 | `mb_team_spec.py` | Wave-end whole-spec verification: team specs, `spec_verify` / `spec-gaps` actions, staleness key |

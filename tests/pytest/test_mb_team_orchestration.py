@@ -223,16 +223,31 @@ def test_guard_stop_reminds_once_when_the_console_is_stale(tmp_path):
     assert _hook(tmp_path, {**stop, "session_id": "S2"}).stdout.strip() == ""
 
 
+def _stopper(tmp_path: Path, bank: Path):
+    def blocks(sid: str = "S1") -> bool:
+        stop = {"hook_event_name": "Stop", "session_id": sid, "cwd": str(bank.parent), "stop_hook_active": False}
+        return bool(_hook(tmp_path, stop).stdout.strip())
+    return blocks
+
+
+def _note(console: Path, text: str) -> None:
+    """The orchestrator edits its own part: a line under Open questions (not the auto Tracks block)."""
+    lines = console.read_text(encoding="utf-8").splitlines()
+    lines.insert(lines.index("## Open questions") + 1, f"- {text}")
+    console.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _board(tmp_path: Path, bank: Path, *args: str) -> None:
+    _ok(subprocess.run(["bash", str(SCRIPTS / "mb-coord.sh"), *args, "--mb", str(bank)],
+                       capture_output=True, text=True, env=_env(tmp_path)))
+
+
 def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
     bank = _demo(tmp_path)
     _register(tmp_path, bank)
     console = bank / "orchestrator-console.md"
     console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
-    stop = {"hook_event_name": "Stop", "session_id": "S1", "cwd": str(bank.parent), "stop_hook_active": False}
-
-    def blocks() -> bool:
-        return bool(_hook(tmp_path, stop).stdout.strip())
-
+    blocks = _stopper(tmp_path, bank)
     assert not blocks()  # fresh console: its decision state is recorded
     # the track Workflow moves the track along and posts notes: no decision for the orchestrator
     for status in ("dispatched", "returned", "verifying"):
@@ -243,24 +258,66 @@ def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
     # a decision lands (the track finished): the console must be brought up to date
     _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "done", "--note", "judge GO"))
     assert blocks()
-    assert not blocks()  # once per decision state
-    with console.open("a", encoding="utf-8") as f:  # the orchestrator updates its own part
-        f.write("- A done, next: commit\n")
-    assert not blocks()
+    assert not blocks()  # reminded once while the state stays the same
+    _register(tmp_path, bank, "S2")
+    assert blocks("S2")  # the record is the console's, not the session's: a new session is reminded too
+    _note(console, "A done, next: commit")
+    assert not blocks("S2") and not blocks("S3")
     # a hand edit of team.json that changes a decision field wakes it again
     path = bank / "reports" / "demo" / "team.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data["tracks"][0]["deps"] = ["X"]
     path.write_text(json.dumps(data), encoding="utf-8")
     assert blocks()
-    with console.open("a", encoding="utf-8") as f:
-        f.write("- A deps X noted\n")
+    _note(console, "A deps X noted")
     assert not blocks()
-    # an open HANDOVER (no ACK) asks the orchestrator to widen files or acknowledge: it wakes it too
-    coord = [str(SCRIPTS / "mb-coord.sh"), "--mb", str(bank)]
-    _ok(subprocess.run(["bash", coord[0], "append", "--type", "HANDOVER", "--title", "needs g/y.py", "--track", "A",
-                        *coord[1:]], capture_output=True, text=True, env=_env(tmp_path)))
+    # an open HANDOVER (no ACK) asks the orchestrator to widen files or acknowledge
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs g/y.py", "--track", "A")
     assert blocks()
+
+
+def test_guard_stop_records_only_what_the_console_edit_could_see(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    # in one turn: the orchestrator edits its console, and a new BLOCKED lands before the Stop
+    _note(console, "next: review A")
+    _board(tmp_path, bank, "append", "--type", "BLOCKED", "--title", "needs a key", "--track", "A")
+    assert blocks()  # the edit predates the entry: it is not acknowledged by it
+    _note(console, "A blocked: key asked")
+    assert not blocks()
+
+
+def test_guard_stop_sees_a_changed_entry_at_the_same_count_and_reminds_again(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs a.py", "--track", "A")
+    assert blocks()
+    _note(console, "A: widen a.py")
+    _board(tmp_path, bank, "append", "--type", "ACK", "--title", "A: needs a.py")
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs b.py", "--track", "A")
+    assert blocks()  # one open HANDOVER as before, but another one
+
+
+def test_guard_stop_rebuilds_a_broken_record(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    lock_root = Path(_env(tmp_path)["MB_LOCK_DIR"]) / "team-guard"
+    for rec in lock_root.glob("console-*.json"):
+        rec.write_text("{broken", encoding="utf-8")
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "cancelled", "--note", "dropped"))
+    assert blocks()  # a broken record is rebuilt, never a silent fail-open
 
 
 def test_guard_is_registered_for_claude_code():
