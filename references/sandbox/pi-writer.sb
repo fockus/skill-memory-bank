@@ -1,0 +1,34 @@
+;; Base sandbox of an external (Pi) run of an MB Team track (MBPIPE-2, macOS sandbox-exec). The launcher
+;; (scripts/mb_team_pi_run.py, through mb_team_sandbox.command) appends the per-run writes: a writer's
+;; track globs and report, never .git or the bank; nothing else. Params (-D): HOME, TMP (the run's
+;; private temp, also its TMPDIR). Later rules override earlier ones.
+;;
+;; Network: outbound TCP to port 443 and the DNS resolver only. LIMIT: sandbox-exec filters neither by
+;; host name nor by protocol, so any host is reachable on 443 and a non-TLS client can talk to it too.
+;; Only a forwarding proxy with a provider allow-list (no direct network for the run) would close that;
+;; until then the secrets an exfiltration would need are closed for reading below.
+(version 1)
+(allow default)
+(deny network*)
+(allow network-outbound (remote tcp "*:443"))
+(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+
+;; Secrets outside the tree stay unreadable.
+(deny file-read*
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.aws"))
+  (subpath (string-append (param "HOME") "/.gnupg"))
+  (subpath (string-append (param "HOME") "/.config/gh"))
+  (subpath (string-append (param "HOME") "/.docker"))
+  (subpath (string-append (param "HOME") "/.kube"))
+  (subpath (string-append (param "HOME") "/.codex"))
+  (subpath (string-append (param "HOME") "/.claude"))
+  (subpath (string-append (param "HOME") "/Library/Keychains"))
+  (literal (string-append (param "HOME") "/.netrc")))
+
+;; Writes: the run's private temp and the few devices a CLI needs; nothing else unless appended.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "TMP"))
+  (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")
+  (subpath "/dev/fd"))

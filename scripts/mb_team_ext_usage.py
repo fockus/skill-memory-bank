@@ -2,7 +2,8 @@
 """Usage and answer text of an external model's output (AGR-254): Pi `--mode json` and codex `exec --json`.
 
 Usage:
-  mb_team_ext_usage.py text FILE     # the model's final answer (plain text passes through unchanged)
+  mb_team_ext_usage.py text FILE [--format json|text]  # the final answer; exit 1 when there is none.
+                                     # Format: --format, else the launcher's FILE.run.json, else json (strict)
   mb_team_ext_usage.py usage FILE    # {tokens, kinds, cost_usd} as JSON; exit 1 when the output has none
 
 Pi: every assistant `message_end` event carries message.usage {input, output, cacheRead, cacheWrite,
@@ -88,26 +89,48 @@ def parse(text: str) -> dict | None:
     }
 
 
-def final_text(text: str) -> str:
-    """The last answer of a Pi / codex JSON output; anything else is returned as is."""
-    last = None
+def final_text(text: str, fmt: str = "json") -> str:
+    """The final answer: for JSON output the text of the LAST finished reply (Pi assistant `message_end`,
+    codex `agent_message`), "" when it has none — an earlier reply or the raw events are never the
+    answer. Plain text only when the text format is chosen explicitly."""
+    if fmt == "text":
+        return text
+    last = ""
     for e in _events(text):
         msg = e.get("message") if isinstance(e.get("message"), dict) else {}
         item = e.get("item") if isinstance(e.get("item"), dict) else {}
         if e.get("type") == "message_end" and msg.get("role") == "assistant":
-            last = _pi_text(msg) or last
+            last = _pi_text(msg)
         elif e.get("type") == "item.completed" and item.get("type") == "agent_message":
-            last = item.get("text") or last
-    return text if last is None else last
+            last = item.get("text") if isinstance(item.get("text"), str) else ""
+    return last.strip()
+
+
+def run_format(path: Path) -> str:
+    """The output format the launcher (mb_team_pi_run.py) recorded next to an output; json without one."""
+    record = Path(f"{path}.run.json")
+    try:
+        fmt = json.loads(record.read_text(encoding="utf-8")).get("format")
+    except (OSError, ValueError, AttributeError):
+        return "json"
+    return fmt if fmt in ("json", "text") else "json"
 
 
 def main(argv: list[str]) -> int:
+    fmt = None
+    if len(argv) == 4 and argv[2] == "--format" and argv[3] in ("json", "text"):
+        argv, fmt = argv[:2], argv[3]
     if len(argv) != 2 or argv[0] not in ("text", "usage"):
-        print("usage: mb_team_ext_usage.py text|usage FILE", file=sys.stderr)
+        print("usage: mb_team_ext_usage.py text FILE [--format json|text] | usage FILE", file=sys.stderr)
         return 2
-    text = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
+    path = Path(argv[1])
+    text = path.read_text(encoding="utf-8", errors="replace")
     if argv[0] == "text":
-        print(final_text(text))
+        answer = final_text(text, fmt or run_format(path))
+        if not answer.strip():
+            print(f"{path}: no final answer (empty or unfinished last reply)", file=sys.stderr)
+            return 1
+        print(answer)
         return 0
     usage = parse(text)
     print(json.dumps(usage))

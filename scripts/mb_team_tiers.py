@@ -4,8 +4,8 @@
 The CLI (`mb-team.sh tier show|suggest|escalate`) is mb_team_tier_cli.py.
 
 A tier names the roles of a track: executor and fix (a Claude agent `{model, effort}` or an
-external Pi run `{provider, model, thinking, tools}`), verifier (`combined: true` = one external
-pass gives check, review and verdict), review (external rounds, `extra_on_blocker`) and judge.
+external Pi run `{provider, model, thinking, tools}`), verifier, review (external rounds,
+`extra_on_blocker`; `verdict: true` = its last round gives the verdict, `judge: none`), judge and wrapper.
 `suggest` only proposes: the orchestrator decides with `track set <ID> --tier <name>`.
 """
 
@@ -108,8 +108,9 @@ def policy(team: dict, name: str) -> str:
 
 
 def combined(tiers: dict, name: str) -> bool:
-    verifier = _dict(_dict(tiers.get("levels")).get(name)).get("verifier")
-    return isinstance(verifier, dict) and verifier.get("combined") is True
+    """The tier's verdict comes from an external pass (review.verdict), not a judge: --evidence needed."""
+    review = _dict(_dict(tiers.get("levels")).get(name)).get("review")
+    return isinstance(review, dict) and review.get("verdict") is True
 
 
 def next_tier(tiers: dict, name: str) -> str | None:
@@ -129,30 +130,34 @@ def resolve(tiers: dict, name: str, tree: str, track_agent: str) -> dict:
     if any(dropped(level.get(r)) for r in ("executor", "fix")):
         errors.append(f"team.tiers.levels.{name}: executor and fix are required")
     verifier = _role(level.get("verifier"), template, tree, "plan-verifier")
-    combined = bool(verifier and _dict(level.get("verifier")).get("combined"))
-    if dropped(level.get("judge")) and not combined:
+    review = None if dropped(level.get("review")) else level.get("review")
+    by_review = bool(isinstance(review, dict) and review.get("verdict"))
+    if dropped(level.get("judge")) != by_review:
         errors.append(
-            f"team.tiers.levels.{name}: judge none needs a combined verifier (someone must give the verdict)"
+            f"team.tiers.levels.{name}: judge none goes with `review.verdict: true` (exactly one gives the verdict)"
         )
     if any(isinstance(level.get(r), dict) and level[r].get("provider") for r in level):
         check_pi_command(errors.append, template)
     if errors:
         raise ValueError("; ".join(errors))
-    review = None if dropped(level.get("review")) else level["review"]
     escalate = _dict(tiers.get("escalate"))
+    wrapper = _dict(level.get("wrapper"))
     return {
         "tier": name,
         "executor": _role(level["executor"], template, tree, track_agent),
         "fix": _role(level["fix"], template, tree, track_agent),
-        "verifier": {**verifier, "combined": combined} if verifier else None,
+        "verifier": verifier,
         "review": {
             **_external(review, template, tree),
             "rounds": int(review.get("rounds", 1)),
             "extra_on_blocker": int(review.get("extra_on_blocker", 0)),
         }
-        if review and not combined
+        if review
         else None,
-        "judge": None if combined else _role(level.get("judge"), template, tree, "mb-judge"),
+        # review.verdict: the LAST review round gives the verdict (GO/GO_WITH_BACKLOG/NO_GO) in place of a judge
+        "verdict": _external(review, template, tree) if by_review else None,
+        "judge": None if by_review else _role(level.get("judge"), template, tree, "mb-judge"),
+        "wrapper": {"model": wrapper["model"], "effort": wrapper.get("effort") or "low"} if wrapper else None,
         "escalate": {
             "to": next_tier(tiers, name),
             "on_no_go": escalate.get("on_no_go", False),

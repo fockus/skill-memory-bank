@@ -56,7 +56,8 @@ def _planned_dependents(team: dict, ids: list[str]) -> set[str]:
     return found
 
 
-def commit_plan(team: dict, board: dict, ids: list[str], finished: bool = True) -> tuple[list[str], list[str]]:
+def commit_plan(team: dict, board: dict, ids: list[str], finished: bool = True,
+                cfg: dict | None = None) -> tuple[list[str], list[str]]:
     """(owned files to stage, foreign changed files); TeamError(1) when the commit must be refused.
 
     finished=False (commit-check) skips the "track is finished" check only."""
@@ -71,7 +72,7 @@ def commit_plan(team: dict, board: dict, ids: list[str], finished: bool = True) 
                      if e.get("track") in ids]
     changed = st.changed(team)
     if finished:  # the judge runs commit-check before its verdict exists
-        problems += verdict.problems(team, ids, changed)
+        problems += verdict.problems(team, ids, changed, cfg)
     owned = [p for p in changed if any(st.owns(by_id[i], p) for i in ids)]
     waiting = _planned_dependents(team, ids)
     for p in owned:
@@ -97,7 +98,7 @@ def _plan(args, finished: bool) -> tuple[str, str, dict, list[str], list[str], l
     if not isinstance(board, dict):  # no board read = unknown BLOCKED/HANDOVER entries: refuse, never pass
         raise TeamError(f"commit refused: cannot read the board (mb-coord.sh tracks rc {r.returncode}): "
                         f"{(r.stderr or r.stdout).strip()[:200] or 'empty output'}", 1)
-    owned, foreign = commit_plan(team, board, ids, finished)
+    owned, foreign = commit_plan(team, board, ids, finished, st.configs(bank)[2])
     print(f"to commit ({len(owned)}):\n" + "".join(f"  {p}\n" for p in owned), end="")
     return bank, topic, team, ids, owned, foreign
 
@@ -140,7 +141,7 @@ def cmd_commit(args) -> int:
     # Re-checked after the prompt and the gate: a track file saved meanwhile was never judged.
     # ponytail: a save in the ms between this check and `git commit --only` still slips through; closing
     # it needs a commit from a private index (mb_vcs.sh) built from the digested blobs.
-    late = verdict.problems(st.load(bank, topic), ids, st.changed(team))
+    late = verdict.problems(st.load(bank, topic), ids, st.changed(team), st.configs(bank)[2])
     if late:
         raise TeamError("commit refused:\n  " + "\n  ".join(late), 1)
     snapshot = None

@@ -60,36 +60,53 @@ def review_rounds(pipe: dict, rv: dict) -> int:
     return min(rv["max_rounds"], rv["max_rounds"] if wanted is None else int(wanted))
 
 
+def _launched(role: dict | None, name: str) -> dict | None:
+    """An external role runs only through the launcher (mb_team_pi_run.py), which reads it from the config
+    itself: args name the role, never a command or a claim of isolation (MBPIPE-2)."""
+    if not role or not role.get("provider"):
+        return role
+    return {"provider": role["provider"], "model": role["model"], "effort": role["effort"], "launch": name}
+
+
 def tier_roles(tiers: dict, t: dict, tier: str, ctx: dict) -> dict:
     """Track fields of a tiered track (AGR-223); they replace the size-preset roles.
 
-    ctx: tree, team_cmd, template, wrapper (the team default). The wrapper takes the tier judge's
-    model, else a Claude verifier's, else the default. escalate.next carries the next tier's fields,
+    ctx: tree, team_cmd, template, wrapper (the team default), team. The wrapper is the tier's
+    `wrapper`, else takes the tier judge's model, else a Claude verifier's, else the default. escalate.next carries the next tier's fields,
     so the Workflow script climbs without reading the config."""
     try:
         r = tiers_mod.resolve(tiers, tier, ctx["tree"], t["agent"])
     except ValueError as exc:
         raise TeamError(f"track {t['id']}: {exc}") from exc
-    ex, review, verifier = r["executor"], r["review"], r["verifier"]
-    claude = r["judge"] or (verifier if verifier and not verifier["command"] else None)
+    ex, review, verifier = _launched(r["executor"], "executor"), r["review"], r["verifier"]
+    claude = r["judge"] or (verifier if verifier and not verifier.get("provider") else None)
+    wrapper = (
+        {**ctx["wrapper"], **r["wrapper"]}
+        if r["wrapper"]  # the tier names it (AGR-264)
+        else {**ctx["wrapper"], "model": claude["model"]}
+        if claude and claude["model"]
+        else ctx["wrapper"]
+    )
     nxt = r["escalate"]["to"]
     return {
         "tier": r["tier"],
-        "policy": tiers_mod.policy(ctx["team"], r["tier"]),  # `verdict --begin` binds the judge to it
+        "policy": tiers_mod.policy(
+            ctx["team"], r["tier"]
+        ),  # `verdict --begin` binds the judge to it
         "model": ex["model"],
         "effort": ex["effort"],
-        "command": ex["command"],
-        "cmd_template": ex.get("cmd_template", ""),
-        "cmd_values": ex.get("cmd_values", {}),
         "provider": ex["provider"],  # the backend: external Pi when set, else a Claude agent
+        "launch": ex.get("launch", ""),
         "agent": ex.get("agent") or t["agent"],  # a tier may name the Claude executor agent
-        "verifier": verifier,
-        "fix": r["fix"],
+        "verifier": _launched(verifier, "verifier"),
+        "fix": _launched(r["fix"], "fix"),
         "judge": r["judge"],
-        "wrapper": {**ctx["wrapper"], "model": claude["model"]} if claude and claude["model"] else ctx["wrapper"],
+        # review.verdict: the last review round gives the verdict, judge none
+        "verdict": _launched(r["verdict"], "verdict"),
+        "wrapper": wrapper,
         "review_rounds": review["rounds"] if review else 0,
         "review_extra": review["extra_on_blocker"] if review else 0,
-        "review": {**review, "template": ctx["template"]} if review else None,
+        "review": {**_launched(review, "review"), "template": ctx["template"]} if review else None,
         "escalate": {
             **r["escalate"],
             "command": f"{ctx['team_cmd']} tier escalate {shlex.quote(t['id'])}",
@@ -114,8 +131,16 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     cost = models_mod.resolve_cost(project, bundled, host)
     judge_model = _model(models_mod.resolve_model("judge", project, bundled, host, cost)[0])
     rv = external_review(project, bundled, cfg)
-    values = {k: shlex.quote(v) for k, v in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"]))}
-    rv = {**rv, "command": tiers_mod.fill(rv["command"], values), "cmd_template": rv["command"], "cmd_values": values}
+    values = {
+        k: shlex.quote(v)
+        for k, v in (("tree", team["tree"]), ("model", rv["model"]), ("effort", rv["effort"]))
+    }
+    rv = {
+        **rv,
+        "command": tiers_mod.fill(rv["command"], values),
+        "cmd_template": rv["command"],
+        "cmd_values": values,
+    }
     q = shlex.quote
     team_cmd = f"bash {q(str(SKILL / 'scripts' / 'mb-team.sh'))} --mb {q(bank)} --topic {q(topic)}"
     template = str(SKILL / "workflows" / "mb-team-track.review.md")
@@ -124,8 +149,11 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         t, pipe = by_id[tid], by_id[tid]["pipeline"] or {}
         root = os.path.realpath(bank)
         # the Workflow writes its artifacts to reports/<topic>/<id>-review: symlinks resolved, all inside the bank
-        for key, rel in (("prompt", t["prompt"]), ("report", t["report"]),
-                         ("review dir", os.path.join("reports", topic, f"{tid}-review"))):
+        for key, rel in (
+            ("prompt", t["prompt"]),
+            ("report", t["report"]),
+            ("review dir", os.path.join("reports", topic, f"{tid}-review")),
+        ):
             path = os.path.realpath(os.path.join(bank, rel))
             if os.path.commonpath([root, path]) != root:
                 raise TeamError(f"track {tid}: {key} {rel} leaves the bank")
@@ -153,19 +181,30 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
                 "review_rounds": review_rounds(pipe, rv),
                 "fix": {"agent": t["agent"], "model": executor, "effort": efforts["fix"]},
                 "judge": {"agent": "mb-judge", "model": judge_model, "effort": efforts["judge"]},
-                "wrapper": {"agent": "codex-reviewer", "model": judge_model, "effort": efforts["wrapper"]},
+                "wrapper": {
+                    "agent": "codex-reviewer",
+                    "model": judge_model,
+                    "effort": efforts["wrapper"],
+                },
                 "prompt": os.path.join(bank, t["prompt"]),
                 "report": os.path.join(bank, t["report"]),
                 "files": t["files"],
             }
         )
         if t.get("tier"):
-            ctx = {"tree": team["tree"], "team_cmd": team_cmd, "template": template,
-                   "wrapper": tracks[-1]["wrapper"], "team": cfg}
+            ctx = {
+                "tree": team["tree"],
+                "team_cmd": team_cmd,
+                "template": template,
+                "wrapper": tracks[-1]["wrapper"],
+                "team": cfg,
+            }
             tracks[-1].update(tier_roles(cfg["tiers"], t, t["tier"], ctx))
     return {
         "topic": topic,
-        "run": st.now().replace("-", "").replace(":", ""),  # prefixes review/fix files: runs never overwrite
+        "run": st.now()
+        .replace("-", "")
+        .replace(":", ""),  # prefixes review/fix files: runs never overwrite
         "bank": bank,
         "tree": team["tree"],
         "skill": str(SKILL),
@@ -173,7 +212,9 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         "gate": f"{team_cmd} commit-check --tracks",
         "brief": os.path.join(bank, team["brief"]),
         "checks": cfg["checks"],
-        "adapt": cfg["adapt"],  # AGR-226: not-converging review rounds and the reaction per trouble  # AGR-224: project checks of the executor gate and every verifier
+        "adapt": cfg[
+            "adapt"
+        ],  # AGR-226: not-converging review rounds and the reaction per trouble  # AGR-224: project checks of the executor gate and every verifier
         "max_parallel": team.get("max_parallel") or cfg["max_parallel"],
         # The script refuses to run when this differs from its own SCRIPT_SHA (a stale cached copy).
         "script_sha": script_sha.digest(script_sha.SCRIPT.read_text(encoding="utf-8")),

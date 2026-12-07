@@ -97,9 +97,18 @@ def test_codex_usage_splits_cached_input_and_has_no_cost():
     assert final_text(CODEX) == "VERDICT: PASS"
 
 
-def test_plain_text_has_no_usage_and_passes_through():
+def test_plain_text_has_no_usage_and_passes_only_when_text_is_chosen():
     assert parse("ISSUES:\nnone\nVERDICT: PASS\n") is None
-    assert final_text("VERDICT: PASS\n") == "VERDICT: PASS\n"
+    assert final_text("VERDICT: PASS\n", "text") == "VERDICT: PASS\n"
+    assert final_text("VERDICT: PASS\n") == ""  # JSON mode: no events → no answer, never the raw output
+
+
+def test_json_answer_is_the_last_finished_reply_only():
+    first = json.dumps({"type": "message_end", "message": {"role": "assistant", "content": "VERDICT: GO"}})
+    empty = json.dumps({"type": "message_end", "message": {"role": "assistant", "content": [
+        {"type": "toolCall", "name": "bash"}]}})
+    assert final_text(f"{first}\n{empty}\n") == ""  # an earlier GO is never the final answer
+    assert final_text(json.dumps({"type": "agent_end"}) + "\n") == ""  # service events are no answer
 
 
 def test_usage_collect_external_reads_the_review_outputs_once(tmp_path):
@@ -145,6 +154,12 @@ def test_text_command_unwraps_for_the_workflow_wrappers(tmp_path):
         text=True,
     )
     assert r.returncode == 0 and r.stdout.strip().endswith("VERDICT: APPROVED")
+    out.write_text(json.dumps({"type": "agent_end"}) + "\n", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_ext_usage.py"), "text", str(out)],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 1 and "no final answer" in r.stderr and r.stdout == ""
 
 
 def test_bundled_commands_emit_json_and_the_workflow_reads_through_the_text_command():

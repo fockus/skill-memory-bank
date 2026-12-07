@@ -180,7 +180,7 @@ team workflow-args --tracks A,B > "$BANK/reports/$TOPIC/workflow-args.json"   # 
 
 Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"` (installed also as `name:
 "mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the judge's
-last blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles, external Pi executor/fixer, combined pass and escalation from `team.tiers`; otherwise the track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
+last blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles from `team.tiers` (a sandboxed Pi executor/fixer, a verdict review in place of a judge, the wrapper model); otherwise the track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
 commit's rules gate, read-only) → `review_rounds` cross-model rounds (0 for `review: none`; later rounds see only the fix
 diff; a `large` track gets one more on its last fix diff, blocker/major findings → one fix) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
 `start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the

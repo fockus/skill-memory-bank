@@ -1,0 +1,423 @@
+"""The trusted launcher of an external (Pi) role (MBPIPE-2, scripts/mb_team_pi_run.py): it takes the role
+from the bank's config, never from Workflow args; runs one argv command inside the sandbox with a private
+TMPDIR; accepts a writer's run itself and books BLOCKED when the run fails. A stub `sh` plays Pi: the
+prompt file is its script. No model, no network."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import mb_team_pi_run as pi_run  # noqa: E402
+from mb_pipeline_validate_tiers import pi_argv  # noqa: E402
+from test_mb_team_state import _team  # noqa: E402
+from test_mb_team_tiers import _tiered  # noqa: E402
+
+REAL = sys.platform == "darwin" and os.access(pi_run.sandbox.BACKEND, os.X_OK)
+SH = "version: 1\nteam:\n  tiers:\n    pi_command: sh -s {provider} < {prompt} > {out} 2>&1\n"
+ANSWER = """printf '%s\\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}'\n"""
+
+
+def _bank(tmp_path: Path) -> Path:
+    bank = _tiered(tmp_path, SH, A="simple", B="simple", C="complex")
+    for d in ("a", "b"):
+        (bank.parent / d).mkdir()
+    return bank
+
+
+def _launch(bank: Path, tid: str, role: str, script: str, tag: str = "exec", *extra: str):
+    rdir = bank / "reports" / "demo" / f"{tid}-review"
+    rdir.mkdir(parents=True, exist_ok=True)
+    stem = rdir / f"r1-execute-{tag}"
+    Path(f"{stem}.prompt.md").write_text(script, encoding="utf-8")
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "mb_team_pi_run.py"),
+            "--mb",
+            str(bank),
+            "--topic",
+            "demo",
+            "--track",
+            tid,
+            "--role",
+            role,
+            "--stem",
+            str(stem),
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+        cwd=bank.parent,
+    )
+    return r, stem
+
+
+def _track(bank: Path, tid: str) -> dict:
+    return next(t for t in _team(bank)["tracks"] if t["id"] == tid)
+
+
+def _report(bank: Path, tid: str) -> Path:
+    return bank / _track(bank, tid)["report"]
+
+
+def test_pi_command_runs_as_one_argv_command():
+    argv, merge = pi_argv(
+        "perl -e 'alarm 9; exec @ARGV' pi {tools} --m {model} < {prompt} > {out} 2>&1"
+    )
+    assert (
+        argv == ["perl", "-e", "alarm 9; exec @ARGV", "pi", "{tools}", "--m", "{model}"] and merge
+    )
+    for bad in (
+        "prep && pi < {prompt} > {out}",
+        "pi; rm x < {prompt} > {out}",
+        "a | pi < {prompt} > {out}",
+        "pi < {prompt} > {out} && echo",
+        "pi {prompt} > {out}",
+    ):
+        try:
+            pi_argv(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad!r}")
+
+
+def test_a_compound_pi_command_is_refused_by_the_config_check(tmp_path):
+    bank = _tiered(tmp_path)
+    (bank / "pipeline.yaml").write_text(
+        "version: 1\nteam:\n  tiers:\n    pi_command: prep && pi < {prompt} > {out}\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "mb_team_config.py"), "--mb", str(bank), "show"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "team.tiers.pi_command: one command only" in r.stderr
+
+
+def test_the_role_comes_from_the_config_not_the_caller(tmp_path):
+    bank = _bank(tmp_path)
+    r, _ = _launch(
+        bank, "C", "executor", "echo hi\n"
+    )  # complex: a Claude executor, no external run
+    assert r.returncode == 2 and "not an external run" in r.stderr
+    r, _ = _launch(bank, "A", "verdict", "echo hi\n", "x", "--stem-check-off")
+    assert r.returncode == 2  # unknown flags are refused, there is no override
+
+
+def test_the_stem_must_stay_in_the_track_review_dir(tmp_path):
+    bank = _bank(tmp_path)
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "mb_team_pi_run.py"),
+            "--mb",
+            str(bank),
+            "--topic",
+            "demo",
+            "--track",
+            "A",
+            "--role",
+            "executor",
+            "--stem",
+            str(bank.parent / "a" / "x"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 2 and "review dir" in r.stderr
+
+
+def test_no_sandbox_means_a_booked_blocked_writer_and_the_env_cannot_fake_one(
+    tmp_path, monkeypatch, capsys
+):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "s.prompt.md").write_text("echo x > a/x.py\n", encoding="utf-8")
+    monkeypatch.setenv("MB_TEAM_SANDBOX_EXEC", "/bin/echo")  # ignored: the backend is fixed
+    monkeypatch.setattr(pi_run.sandbox, "BACKEND", str(tmp_path / "no-such-sandbox"))
+    code = pi_run.main(
+        [
+            "--mb",
+            str(bank),
+            "--topic",
+            "demo",
+            "--track",
+            "A",
+            "--role",
+            "executor",
+            "--stem",
+            str(rdir / "s"),
+        ]
+    )
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 1 and out["status"] == "BLOCKED" and "no sandbox" in out["reason"]
+    assert _track(bank, "A")["status"] == "blocked" and not (bank.parent / "a" / "x.py").exists()
+
+
+def test_acceptance_of_a_writer_run():
+    acc = pi_run.accept
+    ok = "Files\nSTATUS: DONE\n"
+    assert acc("executor", None, ok, 0, "done", "") == ("DONE", "")
+    assert acc("executor", None, ok, 3, "done", "")[0] == "BLOCKED"
+    assert "empty answer" in acc("executor", None, ok, 0, "  ", "")[1]
+    assert "no fresh report" in acc("executor", ok, ok, 0, "done", "")[1]
+    assert "STATUS" in acc("executor", None, "Files\n", 0, "done", "")[1]
+    assert acc("executor", None, "x\nSTATUS: BLOCKED\n", 0, "done", "") == ("BLOCKED", "executor BLOCKED")
+    # the STATUS line must END the new part: an earlier one followed by more text does not count
+    assert "last line" in acc("executor", None, "STATUS: DONE\nmore work left\n", 0, "done", "")[1]
+    # a rewritten earlier report is never this run's: the run appends
+    old = "old run\nSTATUS: DONE\n"
+    assert "rewrote" in acc("executor", old, "old run!\nSTATUS: DONE\n", 0, "done", "")[1]
+    assert acc("executor", old, old + "\n## Run 2\nSTATUS: DONE\n", 0, "done", "") == ("DONE", "")
+    fixed = ok + "\n## Fix execute-fix1\nkept 1\nSTATUS: DONE_WITH_CONCERNS\n"
+    assert acc("fix", ok, fixed, 0, "done", "Fix execute-fix1") == ("DONE_WITH_CONCERNS", "")
+    no_status = ok + "\n## Fix execute-fix1\nkept 1\n"
+    assert "STATUS" in acc("fix", ok, no_status, 0, "done", "Fix execute-fix1")[1]
+    # the heading is the section line itself, not a mention of it in some text
+    mention = ok + "\nsee Fix execute-fix1 later\nSTATUS: DONE\n"
+    assert "Fix execute-fix1" in acc("fix", ok, mention, 0, "done", "Fix execute-fix1")[1]
+    other = ok + "\n## Fix execute-fix2\nSTATUS: DONE\n"
+    assert "Fix execute-fix1" in acc("fix", ok, other, 0, "done", "Fix execute-fix1")[1]
+    late = ok + "\n## Fix execute-fix1\nSTATUS: DONE\n## Notes\nx\n"
+    assert acc("fix", ok, late, 0, "done", "Fix execute-fix1") == ("DONE", "")  # its own section ends with STATUS
+    # the section ends at the next heading: a STATUS of another section never counts for the Fix
+    foreign = ok + "\n## Fix execute-fix1\nkept 1\n## Notes\nSTATUS: DONE\n"
+    assert "last line" in acc("fix", ok, foreign, 0, "done", "Fix execute-fix1")[1]
+
+
+def test_existing_or_linked_artifacts_stop_the_run(tmp_path):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    (rdir / "s.out.md").symlink_to(victim)
+    r, _ = _launch(bank, "A", "verifier", "echo hi\n", "x")
+    assert r.returncode == 0  # its own fresh stem
+    (rdir / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(rdir / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode != 0 and "exists" in (r.stdout + r.stderr)
+    assert victim.read_text(encoding="utf-8") == "keep"
+    r2, stem = _launch(bank, "A", "verifier", "echo again\n", "x")  # the same stem twice
+    assert r2.returncode != 0 and "exists" in (r2.stdout + r2.stderr)
+
+
+def test_a_review_dir_linked_out_of_the_bank_stops_the_run(tmp_path):
+    bank = _bank(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    (bank / "reports" / "demo" / "A-review").symlink_to(elsewhere)
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(bank / "reports" / "demo" / "A-review" / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and not (elsewhere / "s.out.md").exists()
+
+
+def test_a_glob_the_profile_cannot_carry_is_booked_blocked(tmp_path):
+    bank = _bank(tmp_path)
+    _team_sh(bank, "track", "set", "A", "--add-files", 'a/q"x.py')
+    r, _ = _launch(bank, "A", "executor", ANSWER)
+    reason = _blocked(bank, "A", r)
+    assert ("cannot quote" in reason) if REAL else ("no sandbox" in reason)
+
+
+def test_a_writer_run_is_accepted_and_confined(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    script = (
+        f"echo ok > a/x.py; echo t > \"$TMPDIR/scratch\";"
+        f" echo \"$TMPDIR\" > a/tmpdir.txt; printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n"
+        + ANSWER
+    )
+    r, _ = _launch(bank, "A", "executor", script)
+    if not REAL:
+        assert (
+            r.returncode == 1
+            and "no sandbox" in r.stdout
+            and _track(bank, "A")["status"] == "blocked"
+        )
+        return
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads(r.stdout.strip().splitlines()[-1])["status"] == "DONE"
+    tree = bank.parent
+    assert (tree / "a" / "x.py").is_file()
+    tmpdir = (tree / "a" / "tmpdir.txt").read_text(encoding="utf-8").strip()
+    assert "mb-pi-" in tmpdir and not Path(tmpdir).exists()  # private per run, removed after it
+
+
+def _blocked(bank: Path, tid: str, r) -> str:
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _track(bank, tid)["status"] == "blocked"
+    return json.loads(r.stdout.strip().splitlines()[-1])["reason"]
+
+
+def test_failed_writer_runs_are_booked_blocked(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    r, _ = _launch(bank, "A", "executor", f"printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n")
+    if not REAL:
+        assert "no sandbox" in _blocked(bank, "A", r)
+        return
+    assert "empty answer" in _blocked(bank, "A", r)
+    report.write_text("old\nSTATUS: DONE\n", encoding="utf-8")
+    _team_sh(bank, "track", "set", "A", "--status", "planned", "--note", "retry")
+    r, _ = _launch(bank, "A", "executor", ANSWER, "exec2")  # the report stays the old one
+    assert "no fresh report" in _blocked(bank, "A", r)
+    _team_sh(bank, "track", "set", "A", "--status", "planned", "--note", "retry")
+    script = f"printf '\\n## Fix execute-fix1\\nkept 1\\n' >> '{report}'\n" + ANSWER
+    r, _ = _launch(bank, "A", "fix", script, "fix1", "--section", "Fix execute-fix1")
+    assert "STATUS" in _blocked(bank, "A", r)
+
+
+def _team_sh(bank: Path, *args: str) -> None:
+    r = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "mb-team.sh"), "--mb", str(bank), *args],
+        capture_output=True,
+        text=True,
+        cwd=bank.parent,
+    )
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_read_only_run_leaves_a_run_record_bound_to_the_judge_attempt(tmp_path):
+    bank = _bank(tmp_path)
+    _team_sh(
+        bank,
+        "verdict",
+        "--tracks",
+        "A",
+        "--begin",
+        "--tier",
+        "simple",
+        "--policy",
+        _track_policy(bank, "A"),
+    )
+    attempt = _track(bank, "A")["judge_start"]["attempt"]
+    r, stem = _launch(
+        bank, "A", "verdict", "echo 'ISSUES:'; echo none; echo 'VERDICT: GO'\n", "combined1"
+    )
+    if (
+        not REAL
+    ):  # a read-only role runs unconfined where no sandbox exists (the tree-hash guard checks it)
+        pass
+    assert r.returncode == 0, r.stdout + r.stderr
+    rec = json.loads(Path(f"{stem}.out.md.run.json").read_text(encoding="utf-8"))
+    assert rec["track"] == "A" and rec["role"] == "verdict" and rec["attempt"] == attempt
+    assert rec["exit_code"] == 0 and rec["format"] == "text" and len(rec["sha256"]) == 64
+
+
+def _track_policy(bank: Path, tid: str) -> str:
+    r = subprocess.run(
+        [
+            "bash",
+            str(ROOT / "scripts" / "mb-team.sh"),
+            "--mb",
+            str(bank),
+            "workflow-args",
+            "--tracks",
+            tid,
+        ],
+        capture_output=True,
+        text=True,
+        cwd=bank.parent,
+    )
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)["tracks"][0]["policy"]
+
+
+def test_a_write_outside_the_globs_is_refused_and_reported_blocked_with_its_path(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    script = (f"echo x > b/needed.py; echo f > .memory-bank/reports/demo/team.json.x; printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n" + ANSWER)
+    r, _ = _launch(bank, "A", "executor", script)
+    if not REAL:
+        assert "no sandbox" in _blocked(bank, "A", r)
+        return
+    reason = _blocked(bank, "A", r)
+    needed = str((bank.parent / "b" / "needed.py").resolve())
+    assert "outside the track globs" in reason and needed in reason
+    text = report.read_text(encoding="utf-8")
+    assert text.rstrip().splitlines()[-1].startswith("STATUS: BLOCKED") and needed in text
+    assert _track(bank, "A")["files"] == ["a/**"]  # never widened silently
+    assert not (bank.parent / "b" / "needed.py").exists()
+    assert not (bank / "reports" / "demo" / "team.json.x").exists() and "team.json.x" in reason
+
+
+def test_denied_paths_are_read_from_the_output():
+    out = ("sh: /r/b/x.py: Operation not permitted\n"
+           "Error: EPERM: operation not permitted, open '/r/c d/y.py'\nok\n")
+    assert pi_run.denied(out, "/tmp/run") == ["/r/b/x.py", "/r/c d/y.py"]
+    assert pi_run.denied("sh: /tmp/run/x: Operation not permitted\n", "/tmp/run") == []
+    assert pi_run.denied("sh: line 1: b/x.py: Operation not permitted\n", "/tmp/run", "/r") == ["/r/b/x.py"]
+
+
+def test_a_refusal_before_any_report_still_books_blocked_and_creates_the_report(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    r, _ = _launch(bank, "A", "executor", "echo x > b/needed.py\n" + ANSWER)
+    if not REAL:
+        assert "no sandbox" in _blocked(bank, "A", r)
+        return
+    assert "outside the track globs" in _blocked(bank, "A", r)
+    assert report.is_file() and "STATUS: BLOCKED" in report.read_text(encoding="utf-8")
+
+
+def test_a_quoted_eperm_in_the_model_answer_does_not_block(tmp_path):
+    bank = _bank(tmp_path)
+    report = _report(bank, "A")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    quote = "cat: /etc/passwd: Operation not permitted"
+    answer = ("printf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\","
+              f"\"content\":\"the test expects {quote}\"}}}}'\n")
+    r, stem = _launch(bank, "A", "executor", f"printf 'Files\\nSTATUS: DONE\\n' > '{report}'\n" + answer)
+    if not REAL:
+        return
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert r.returncode == 0 and out["status"] == "DONE", r.stdout + r.stderr
+    assert "/etc/passwd" in " ".join(out.get("diagnostic") or [])  # kept as diagnostic only
+
+
+def test_a_prompt_that_is_no_regular_file_is_refused(tmp_path):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    os.mkfifo(rdir / "f.prompt.md")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(rdir / "f")],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert r.returncode == 2 and "regular file" in r.stderr
+
+
+def test_a_reports_dir_linked_elsewhere_is_no_root_of_trust(tmp_path):
+    bank = _bank(tmp_path)
+    real_reports = bank / "reports"
+    moved = bank.parent / "moved-reports"
+    real_reports.rename(moved)
+    real_reports.symlink_to(moved)
+    rdir = moved / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "s.prompt.md").write_text("echo hi\n", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
+         "--track", "A", "--role", "verifier", "--stem", str(bank / "reports" / "demo" / "A-review" / "s")],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 2 and not (rdir / "s.out.md").exists()

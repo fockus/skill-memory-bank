@@ -2,9 +2,10 @@
 """Judge verdict bound to a track's diff: `mb-team.sh verdict`, checked by `team commit`.
 
 Usage (through mb-team.sh, which adds --mb <bank>):
-  mb_team_verdict.py verdict --tracks A[,B] --begin | --decision GO|GO_WITH_BACKLOG|NO_GO [--paths a,b] [--topic T]
+  mb_team_verdict.py verdict --tracks A[,B] --begin | --decision GO|GO_WITH_BACKLOG|NO_GO [--paths a,b]
+                     [--evidence OUT] | --check DECISION [--topic T]
 
-Stores {decision, digest, at, paths} as the track's `verdict` in team.json. The digest is sha256 over the
+Stores {decision, digest, at, paths} (+ tier, policy, attempt of a tiered track) as the track's `verdict`. The digest is sha256 over the
 track's commit paths as `commit-check` resolves them (changed vs HEAD plus untracked, owned by the
 track) plus the judge's `--paths` (its commit path list; tree-relative); path + content, a deleted file
 as deleted, sorted, without `.memory-bank/**` (bank bookkeeping, ticking tasks.md, is the orchestrator's
@@ -13,10 +14,17 @@ keeps the digest; any other change to the set or to a file invalidates it. `team
 with no verdict, a NO_GO verdict or a digest that no longer matches. Only this command writes it.
 --begin (the judge's first step) drops the verdict and records the digest the judge reviews; a GO is
 recorded only when the diff still has that digest, so a file saved during the judge is never approved.
---evidence OUT --exit-code N (a combined external pass): GO/GO_WITH_BACKLOG is refused unless N is 0,
-OUT ends with that VERDICT line and its ISSUES block is empty or "none".
+--begin also draws a fresh attempt id (judge_start.attempt).
+--evidence OUT (the verdict review of a `review.verdict` tier, one track): GO/GO_WITH_BACKLOG needs the
+run record OUT.run.json the launcher (mb_team_pi_run.py) wrote — this track, role verdict, the CURRENT
+attempt, OUT unchanged since (sha256), exit code 0 — and OUT's final answer ending with that VERDICT line
+with an empty or "none" ISSUES block.
 A tiered track: `--begin --tier T --policy P` must match its current tier and policy revision (stale
 workflow args are refused); judge_start keeps them and an allowing decision needs the same pair still.
+The verdict keeps tier and policy: `commit` refuses a tiered track whose verdict lacks them or names
+another tier or policy revision than the config has now (re-run the verdict).
+--check DECISION: exit 0 only when team.json holds that decision for every track and an allowing one still
+matches the diff (what the Workflow confirms before it returns a decision).
 Exit: 0 ok · 1 GO refused · 2 bad input.
 """
 
@@ -24,13 +32,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
+import secrets
 import stat
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mb_team_ext_usage as ext_usage  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_team_tiers as tiers_mod  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
@@ -40,18 +51,21 @@ DECISIONS = (*ALLOW, "NO_GO")
 HEADERS = ("ISSUES:", "BACKLOG:", "COMMIT_PATHS:", "VERDICT:")
 
 
-def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
+def evidence_refusal(decision: str, text: str, exit_code: int, fmt: str = "json") -> str:
     """Why an external pass's output cannot back an allowing decision; "" when it can.
 
-    The output must come from a run that exited 0, end with `VERDICT: <decision>` and list no ISSUES
-    (or "none"): a GO next to a known defect is never recorded."""
-    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    The run must have exited 0 and its output hold ONE result: exactly one `ISSUES:` block, empty or
+    "none", and exactly one VERDICT line, the last, equal to the decision. Repeated or partial blocks
+    are ambiguous and refused: a GO next to a known defect is never recorded. A Pi / codex JSON output
+    is read through its final answer (mb_team_ext_usage.final_text)."""
+    lines = [x.strip() for x in ext_usage.final_text(text, fmt).splitlines() if x.strip()]
     if exit_code != 0:
         return f"the external pass exited {exit_code}"
-    if not lines or lines[-1] != f"VERDICT: {decision}":
-        return f"the output does not end with 'VERDICT: {decision}'"
-    if "ISSUES:" not in lines:
-        return "the output has no ISSUES block"
+    verdicts = [x for x in lines if x.startswith("VERDICT:")]
+    if not lines or len(verdicts) != 1 or lines[-1] != f"VERDICT: {decision}":
+        return f"the output must hold one VERDICT line, the last, 'VERDICT: {decision}'"
+    if lines.count("ISSUES:") != 1:
+        return "the output must hold exactly one ISSUES block"
     issues = []
     for line in lines[lines.index("ISSUES:") + 1:]:
         if line.startswith(HEADERS):
@@ -59,6 +73,8 @@ def evidence_refusal(decision: str, text: str, exit_code: int) -> str:
         if line.lower() != "none":
             issues.append(line)
     return f"ISSUES lists {len(issues)} item(s)" if issues else ""
+
+
 BANK_PREFIX = ".memory-bank/"
 
 
@@ -80,10 +96,18 @@ def digest(team: dict, track: dict, changed: list[str], paths: tuple[str, ...] |
     return h.hexdigest()
 
 
-def problems(team: dict, ids: list[str], changed: list[str]) -> list[str]:
-    """One refusal line per selected track whose verdict does not allow the commit."""
+def problems(team: dict, ids: list[str], changed: list[str], cfg: dict | None = None) -> list[str]:
+    """One refusal line per selected track whose verdict does not allow the commit. cfg: the team config
+    (st.configs()[2]); a tiered track's verdict must name its current tier and policy revision."""
     out = []
     for t in (t for t in team["tracks"] if t["id"] in ids):
+        v = t.get("verdict")
+        if v and t.get("tier") and cfg is not None and v.get("decision") in ALLOW:
+            now = (t["tier"], tiers_mod.policy(cfg, t["tier"]))
+            if (v.get("tier"), v.get("policy")) != now:
+                out.append(f"{t['id']}: verdict given under tier {v.get('tier')} / policy {v.get('policy')}, "
+                           f"the config now says {now[0]} / {now[1]}: re-run the verdict (start: judge)")
+                continue
         v = t.get("verdict")
         if not v:
             out.append(f"{t['id']}: no judge verdict: run the judge (start: judge)")
@@ -126,21 +150,55 @@ def tier_problems(team_cfg: dict, t: dict, decision: str, begun: tuple[str, str]
         f"{t['id']}: the judge began under tier {start.get('tier')} / policy {start.get('policy')}, "
         f"the track is now {now[0]} / {now[1]}: re-run the judge"]
     if tiers_mod.combined(team_cfg["tiers"], tier) and not evidence:
-        out.append(f"{t['id']}: tier {tier} is combined: its verdict needs --evidence and --exit-code")
+        out.append(f"{t['id']}: tier {tier} gives its verdict by review: it needs --evidence")
     if not tiers_mod.combined(team_cfg["tiers"], tier) and evidence:
-        out.append(f"{t['id']}: tier {tier} has a judge: --evidence belongs to a combined tier")
+        out.append(f"{t['id']}: tier {tier} has a judge: --evidence belongs to a verdict review")
     return out
 
 
+def _evidence_refusal(track: dict, decision: str, out: str) -> str:
+    """Why OUT cannot back this allowing decision: its launcher run record must belong to this track and
+    the current --begin attempt, OUT unchanged since the run; then the answer itself (evidence_refusal)."""
+    path = Path(out)
+    try:
+        rec = json.loads(Path(f"{out}.run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return f"{out}: no run record (.run.json): the verdict review runs through mb_team_pi_run.py"
+    data = path.read_bytes() if path.is_file() else b""
+    attempt = (track.get("judge_start") or {}).get("attempt")
+    if not isinstance(rec, dict) or rec.get("track") != track["id"] or rec.get("role") != "verdict":
+        return "the output belongs to another track or role"
+    if not attempt or rec.get("attempt") != attempt:
+        return "the output is not from the current --begin attempt"
+    if rec.get("sha256") != hashlib.sha256(data).hexdigest():
+        return "the output changed after the run"
+    code = rec.get("exit_code")
+    return evidence_refusal(decision, data.decode("utf-8", errors="replace"),
+                            code if isinstance(code, int) else -1, rec.get("format") or "json")
+
+
+def cmd_check(bank: str, topic: str, ids: list[str], decision: str) -> int:
+    """Exit 0 only when team.json holds `decision` for every track and an allowing one still holds."""
+    team = st.load(bank, topic)
+    by_id = {t["id"]: t for t in team["tracks"]}
+    wrong = [f"{tid}: recorded {(by_id.get(tid) or {}).get('verdict', {}).get('decision') or 'nothing'}"
+             for tid in ids if ((by_id.get(tid) or {}).get("verdict") or {}).get("decision") != decision]
+    if not wrong and decision in ALLOW:
+        tiered = any(by_id[tid].get("tier") for tid in ids)
+        wrong = problems(team, ids, st.changed(team), st.configs(bank)[2] if tiered else None)
+    if wrong:
+        print("[team] verdict check failed:\n  " + "\n  ".join(wrong), file=sys.stderr)
+        return 1
+    print(f"verdict {','.join(ids)}: {decision} recorded")
+    return 0
+
+
 def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: list[str] = (),
-                evidence: tuple[str, int] | None = None, begun: tuple[str, str] = ("", "")) -> int:
+                evidence: str = "", begun: tuple[str, str] = ("", "")) -> int:
     """decision "" = --begin. Raises before anything is written, so team.json changes all or nothing.
-    evidence: (output file, exit code) of an external combined pass; an allowing decision must agree with it."""
-    if evidence and decision in ALLOW:
-        path = Path(evidence[0])
-        why = evidence_refusal(decision, path.read_text(encoding="utf-8") if path.is_file() else "", evidence[1])
-        if why:
-            raise TeamError(f"verdict refused: {why}; record NO_GO", 1)
+    evidence: the output file of the verdict review; an allowing decision must agree with it."""
+    if evidence and len(ids) != 1:
+        raise TeamError("--evidence backs the verdict of one track", 2)
     with st.locked(bank, topic) as team:
         by_id = {t["id"]: t for t in team["tracks"]}
         unknown = [i for i in ids if i not in by_id]
@@ -154,6 +212,10 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: lis
         wrong = [x for t in tiered for x in tier_problems(team_cfg, t, decision, begun, evidence)]
         if wrong:
             raise TeamError("verdict refused:\n  " + "\n  ".join(wrong), 1)
+        if evidence and decision in ALLOW:
+            why = _evidence_refusal(by_id[ids[0]], decision, evidence)
+            if why:
+                raise TeamError(f"verdict refused: {why}; record NO_GO", 1)
         changed = st.changed(team)
         now = {tid: digest(team, by_id[tid], changed) for tid in ids}  # what the judge started on: no --paths
         final = {tid: digest(team, by_id[tid], changed, paths) for tid in ids}
@@ -171,13 +233,16 @@ def cmd_verdict(bank: str, topic: str, ids: list[str], decision: str, paths: lis
             t = by_id[tid]
             t.pop("verdict", None)
             if not decision:
-                t["judge_start"] = {"digest": now[tid], "at": st.now()}
+                t["judge_start"] = {"digest": now[tid], "at": st.now(), "attempt": secrets.token_hex(8)}
                 if t.get("tier"):
                     t["judge_start"].update(tier=t["tier"], policy=begun[1])
                 print(f"judge start {tid}: {now[tid][:12]}")
                 continue
-            t.pop("judge_start", None)
+            start = t.pop("judge_start", None) or {}
             t["verdict"] = {"decision": decision, "digest": final[tid], "at": st.now(), "paths": list(paths)}
+            if t.get("tier"):  # commit re-checks them against the config of that moment
+                t["verdict"].update(tier=t["tier"], policy=tiers_mod.policy(team_cfg, t["tier"]),
+                                    attempt=start.get("attempt"))
             print(f"verdict {tid}: {decision} {final[tid][:12]}")
     return 0
 
@@ -191,23 +256,22 @@ def main(argv: list[str]) -> int:
     step = parser.add_mutually_exclusive_group(required=True)
     step.add_argument("--begin", action="store_true")
     step.add_argument("--decision", choices=DECISIONS)
+    step.add_argument("--check", choices=DECISIONS, help="confirm the decision team.json holds")
     parser.add_argument("--paths", default="", help="the judge's commit path list, csv (with --decision)")
-    parser.add_argument("--evidence", default="", help="output file of an external combined pass (with --decision)")
-    parser.add_argument("--exit-code", type=int, default=None, help="its exit code (with --evidence)")
+    parser.add_argument("--evidence", default="", help="output of the verdict review run (with --decision)")
     parser.add_argument("--tier", default="", help="the tier the judge runs under (with --begin; workflow-args)")
     parser.add_argument("--policy", default="", help="that tier's policy revision (with --begin; workflow-args)")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
         ids = [x.strip() for x in args.tracks.split(",") if x.strip()]
-        if args.paths and not args.decision:
-            raise TeamError("--paths goes with --decision, not --begin", 2)
-        return cmd_verdict(
-            bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.decision or "",
-            _judged_paths(args.paths),
-            (args.evidence, args.exit_code if args.exit_code is not None else -1) if args.evidence else None,
-            (args.tier, args.policy),
-        )
+        if (args.paths or args.evidence) and not args.decision:
+            raise TeamError("--paths and --evidence go with --decision", 2)
+        topic = st.find_topic(bank, args.topic, closed_too=True)
+        if args.check:
+            return cmd_check(bank, topic, ids, args.check)
+        return cmd_verdict(bank, topic, ids, args.decision or "", _judged_paths(args.paths), args.evidence,
+                           (args.tier, args.policy))
     except TeamError as exc:
         print(f"[team] {exc}", file=sys.stderr)
         return exc.code
