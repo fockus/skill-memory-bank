@@ -178,16 +178,17 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
     if writer and not track.get("files"):
         return _blocked("the track has no globs: a sandboxed writer needs Files")
     pi = sandbox.agent_dir()  # resolved ONCE: the profile, the login check and Pi get the very same path
-    why = pi_login.ensure(argv, spec["provider"], spec["model"], pi)  # outside the sandbox: auth.json is read-only inside
-    if why:
-        return _blocked(why)
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
-        try:
+        try:  # one launch plan: Pi as one absolute path, one environment for the login check and the run
+            argv, at, env = pi_login.plan(argv, {**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
             pre = (sandbox.command(tree, track["files"] if writer else [], report, bank, tmp, pi_dir=pi)
                    if tool else [])
-        except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
+        except ValueError as exc:  # a command shape or path the plan cannot carry: never run it
             return _blocked(str(exc))
+        why = pi_login.ensure(argv[at], spec["provider"], spec["model"], env, tree)  # outside the sandbox
+        if why:
+            return _blocked(why)
         before = _read(report)
         fds: list[int] = []
         try:  # the process's own stderr goes to its own artifact, never into the model's answer
@@ -198,7 +199,7 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
                 os.close(fd)
             raise
         out_fd, rec_fd, err_fd = fds
-        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, {"TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
+        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     start = track.get("judge_start") or {}
@@ -208,7 +209,7 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
             "attempt": start.get("attempt") if role == "verdict" else None,
             "exit_code": code, "sha256": hashlib.sha256(data).hexdigest(), "format": fmt}))
     text = data.decode("utf-8", errors="replace")
-    stale = pi_login.inside_refresh(text)
+    stale = pi_login.inside_refresh(text, err)
     if stale:
         return {"status": "BLOCKED", "reason": stale, "exit_code": code}
     if not writer:
@@ -231,8 +232,7 @@ def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, env: di
     `2>&1` is not honoured: stderr always stays apart from the model's answer."""
     with os.fdopen(out_fd, "w+b") as fout, os.fdopen(err_fd, "w+b") as ferr:
         try:
-            code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree,
-                                  env={**os.environ, **env}).returncode
+            code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree, env=env).returncode
         except OSError as exc:  # the command itself is missing
             ferr.write(f"{exc}\n".encode())
             code = 127

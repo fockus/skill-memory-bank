@@ -21,7 +21,8 @@ from test_mb_team_state import _team  # noqa: E402
 from test_mb_team_tiers import _tiered  # noqa: E402
 
 REAL = sys.platform == "darwin" and os.access(pi_run.sandbox.BACKEND, os.X_OK)
-SH = "version: 1\nteam:\n  tiers:\n    pi_command: sh -s {provider} < {prompt} > {out} 2>&1\n"
+DOUBLE = ROOT / "tests" / "fixtures" / "pi-double" / "pi"  # a local Pi stand-in: runs the prompt as a script
+SH = f"version: 1\nteam:\n  tiers:\n    pi_command: {DOUBLE} {{provider}} < {{prompt}} > {{out}} 2>&1\n"
 ANSWER = """printf '%s\\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}'\n"""
 
 
@@ -424,7 +425,7 @@ def test_a_reports_dir_linked_elsewhere_is_no_root_of_trust(tmp_path):
 
 
 def test_an_agent_dir_flag_in_pi_command_is_refused(tmp_path):
-    bank = _tiered(tmp_path, "version: 1\nteam:\n  tiers:\n    pi_command: sh -s --agent-dir /x < {prompt} > {out}\n",
+    bank = _tiered(tmp_path, f"version: 1\nteam:\n  tiers:\n    pi_command: {DOUBLE} --agent-dir /x < {{prompt}} > {{out}}\n",
                    A="simple")
     (bank.parent / "a").mkdir()
     r, _ = _launch(bank, "A", "executor", "echo hi\n")
@@ -484,7 +485,7 @@ def test_a_login_that_is_not_ready_blocks_before_the_run(tmp_path, monkeypatch, 
     rdir = bank / "reports" / "demo" / "A-review"
     rdir.mkdir(parents=True)
     (rdir / "v.prompt.md").write_text("echo ran > ran.txt\n", encoding="utf-8")
-    monkeypatch.setattr(pi_run.pi_login, "ensure", lambda argv, p, m, d: f"Pi login for {p} is not ready")
+    monkeypatch.setattr(pi_run.pi_login, "ensure", lambda pi, p, m, env, cwd: f"Pi login for {p} is not ready")
     code = pi_run.main(["--mb", str(bank), "--topic", "demo", "--track", "A", "--role", "verifier",
                         "--stem", str(rdir / "v")])
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
