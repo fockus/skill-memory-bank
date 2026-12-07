@@ -11,8 +11,9 @@ running `mb-team.sh` / `team ...`, or MB_ORCHESTRATOR=1), main thread only:
   - `git commit` is denied once per distinct command with the board and a pointer to `team commit`.
   - The first allowed tool call carries references/team-orchestrator-rules.md as additionalContext (once per
     session); an ordinary session gets nothing.
-Stop (here): blocks once per change when orchestrator-console.md is older than the newest team.json or the board
-(with an open team), or is over its line cap.
+Stop (here): reminds when the console is behind the team's decisions or over its line cap
+(scripts/mb_team_console_guard.py: the decision state by content, a per-bank record; a Workflow's progress
+notes do not wake it; an edit of the console acknowledges what that turn could see).
 Opt-out: MB_TEAM_GUARD=off, or `team_guard=off` in <bank>/.mb-config. Any error fails open.
 State: $MB_LOCK_DIR (default /tmp/mb-locks-<uid>)/team-guard/<session>.json — host-local, never in git.
 """
@@ -28,10 +29,11 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
+import mb_team_console_guard as console_guard  # noqa: E402
 from mb_team_guard_core import (  # noqa: E402
     OFF,
     decide,
-    once,
+    once,  # noqa: F401  (kept importable from the hook: tests use it here)
     orchestrator,
     save,  # noqa: E402,F401  (kept importable from the hook: tests patch it here)
 )
@@ -98,29 +100,25 @@ def on_stop(payload: dict, sid: str, st: dict) -> None:
     teams = list((bank / "reports").glob("*/team.json"))
     if not teams:
         return
-    changes = [p.stat().st_mtime for p in teams]
-    if (
-        any(not json.loads(p.read_text()).get("closed") for p in teams)
-        and (bank / "COORDINATION.md").exists()
-    ):
-        changes.append((bank / "COORDINATION.md").stat().st_mtime)
     console = user_dir(bank) / "orchestrator-console.md"
-    newest = max(changes)
-    why = []
-    if not console.exists() or console.stat().st_mtime < newest:
-        why.append(
-            "orchestrator-console.md is older than the last team.json / board change: update Open "
-            "questions, Running, Next and Unrecorded decisions (track lines are written by `track set`)"
-        )
     cap = subprocess.run(
         ["bash", str(SKILL / "scripts" / "mb-console.sh"), "check", "--mb", str(bank)],
         capture_output=True,
         text=True,
         timeout=10,
     )
-    if cap.returncode == 1:
-        why.append(cap.stderr.strip())
-    if why and once(sid, f"stop:{int(newest)}:{cap.returncode}"):
+    over = cap.stderr.strip() if cap.returncode == 1 else ""
+    behind, remind = console_guard.check(bank, teams, console, sid, "cap" if over else "")
+    why = []
+    if behind:
+        why.append(
+            "orchestrator-console.md lags the team's decisions (a track finished or halted, a verdict, an "
+            "ADaPT stop, an open BLOCKED/HANDOVER or a QUESTION, or a hand edit): update Open questions, "
+            "Running, Next and Unrecorded decisions (track lines are written by `track set`)"
+        )
+    if over:
+        why.append(over)
+    if why and remind:
         print(json.dumps({"decision": "block", "reason": "MB Team console: " + "; ".join(why)}))
 
 

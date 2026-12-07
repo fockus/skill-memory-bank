@@ -223,6 +223,138 @@ def test_guard_stop_reminds_once_when_the_console_is_stale(tmp_path):
     assert _hook(tmp_path, {**stop, "session_id": "S2"}).stdout.strip() == ""
 
 
+def _stopper(tmp_path: Path, bank: Path):
+    def blocks(sid: str = "S1") -> bool:
+        stop = {"hook_event_name": "Stop", "session_id": sid, "cwd": str(bank.parent), "stop_hook_active": False}
+        return bool(_hook(tmp_path, stop).stdout.strip())
+    return blocks
+
+
+def _note(console: Path, text: str) -> None:
+    """The orchestrator edits its own part: a line under Open questions (not the auto Tracks block)."""
+    lines = console.read_text(encoding="utf-8").splitlines()
+    lines.insert(lines.index("## Open questions") + 1, f"- {text}")
+    console.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _board(tmp_path: Path, bank: Path, *args: str) -> None:
+    _ok(subprocess.run(["bash", str(SCRIPTS / "mb-coord.sh"), *args, "--mb", str(bank)],
+                       capture_output=True, text=True, env=_env(tmp_path)))
+
+
+def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()  # fresh console: its decision state is recorded
+    # the track Workflow moves the track along and posts notes: no decision for the orchestrator
+    for status in ("dispatched", "returned", "verifying"):
+        _ok(_team(tmp_path, bank, "track", "set", "A", "--status", status, "--note", f"workflow {status}"))
+        assert not blocks(), status
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--note", "external review r1 started"))
+    assert not blocks()
+    # a decision lands (the track finished): the console must be brought up to date
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "done", "--note", "judge GO"))
+    assert blocks()
+    assert not blocks()  # reminded once while the state stays the same
+    _register(tmp_path, bank, "S2")
+    assert blocks("S2")  # the record is the console's, not the session's: a new session is reminded too
+    _note(console, "A done, next: commit")
+    _register(tmp_path, bank, "S3")  # a session never reminded before: its silence proves the ack
+    assert not blocks("S3") and not blocks("S2")
+    # a hand edit of team.json that changes a decision field wakes it again
+    path = bank / "reports" / "demo" / "team.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["tracks"][0]["deps"] = ["X"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert blocks()
+    _note(console, "A deps X noted")
+    assert not blocks()
+    # an open HANDOVER (no ACK) asks the orchestrator to widen files or acknowledge
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs g/y.py", "--track", "A")
+    assert blocks()
+
+
+def test_guard_stop_records_only_what_the_console_edit_could_see(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    # in one turn: the orchestrator edits its console, and a new BLOCKED lands before the Stop
+    _note(console, "next: review A")
+    _board(tmp_path, bank, "append", "--type", "BLOCKED", "--title", "needs a key", "--track", "A")
+    assert blocks()  # the edit predates the entry: it is not acknowledged by it
+    _note(console, "A blocked: key asked")
+    assert not blocks()
+
+
+def test_guard_stop_sees_a_changed_entry_at_the_same_count_and_reminds_again(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs a.py", "--track", "A")
+    assert blocks()
+    _note(console, "A: widen a.py")
+    _board(tmp_path, bank, "append", "--type", "ACK", "--title", "A: needs a.py")
+    _board(tmp_path, bank, "append", "--type", "HANDOVER", "--title", "needs b.py", "--track", "A")
+    assert blocks()  # one open HANDOVER as before, but another one
+
+
+def test_guard_stop_rebuilds_a_broken_record(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    lock_root = Path(_env(tmp_path)["MB_LOCK_DIR"]) / "team-guard"
+    for rec in lock_root.glob("console-*.json"):
+        rec.write_text("{broken", encoding="utf-8")
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "cancelled", "--note", "dropped"))
+    assert blocks()  # a broken record is rebuilt, never a silent fail-open
+
+
+def test_guard_stop_a_held_record_lock_skips_without_hanging(tmp_path):
+    import fcntl
+    import time as _time
+
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    blocks = _stopper(tmp_path, bank)
+    assert not blocks()
+    lock = next((Path(_env(tmp_path)["MB_LOCK_DIR"]) / "team-guard").glob("console-*.json.lock"))
+    fd = os.open(lock, os.O_WRONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    try:
+        _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "cancelled", "--note", "dropped"))
+        t0 = _time.monotonic()
+        assert not blocks()  # the record is busy: skipped, never a hang and never a block
+        assert _time.monotonic() - t0 < 15
+    finally:
+        os.close(fd)
+    assert blocks()  # the next Stop sees it
+
+
+def test_guard_stop_checks_the_line_cap_even_when_the_board_is_unreadable(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n" + "".join(f"- line {i}\n" for i in range(60)), encoding="utf-8")
+    (bank / "COORDINATION.md").write_bytes(b"\xff\xfe not utf-8 \x00")
+    stop = {"hook_event_name": "Stop", "session_id": "S1", "cwd": str(bank.parent), "stop_hook_active": False}
+    out = _hook(tmp_path, stop).stdout.strip()
+    assert out and "cap" in json.loads(out)["reason"]
+
+
 def test_guard_is_registered_for_claude_code():
     hooks = json.loads((ROOT / "settings" / "hooks.json").read_text(encoding="utf-8"))
     pre = [h["command"] for e in hooks["PreToolUse"] for h in e["hooks"]
@@ -290,3 +422,65 @@ def test_track_set_add_files_widens_globs_for_team_commit_and_refuses_overlap(tm
     log = subprocess.run(["git", "-C", str(bank.parent), "log", "-1", "--name-only", "--format=%s"],
                          capture_output=True, text=True, check=True).stdout
     assert "shared/helper.py" in log
+
+
+def test_guard_stop_a_late_stop_never_records_an_older_snapshot(tmp_path, monkeypatch):
+    """The decision state is read under the record lock: a Stop that waited for the lock records the
+    state of that moment, never the one it saw before waiting."""
+    import fcntl
+    import threading
+    monkeypatch.setenv("MB_LOCK_DIR", str(tmp_path / "locks"))
+    sys.path.insert(0, str(SCRIPTS))
+    import mb_team_console_guard as cg
+
+    bank = _demo(tmp_path)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    teams = list((bank / "reports").glob("*/team.json"))
+    state = {"fp": "old"}
+    monkeypatch.setattr(cg, "decisions", lambda b, t: state["fp"])
+    assert cg.check(bank, teams, console, "S1") == (False, False)
+    lock = next(cg.state_dir().glob("console-*.json.lock"))
+    fd = os.open(lock, os.O_WRONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    out = {}
+    waiting = threading.Event()
+    real_flock = fcntl.flock
+
+    def spy(f, op):  # signals once the late Stop has really hit the held lock
+        try:
+            return real_flock(f, op)
+        except BlockingIOError:
+            waiting.set()
+            raise
+
+    monkeypatch.setattr(cg.fcntl, "flock", spy)
+    late = threading.Thread(target=lambda: out.setdefault("r", cg.check(bank, teams, console, "S1")))
+    late.start()
+    assert waiting.wait(5)  # the late Stop is waiting for the lock we hold
+    state["fp"] = "new"  # a decision lands meanwhile
+    os.close(fd)
+    late.join()
+    rec = json.loads(next(cg.state_dir().glob("console-*.json")).read_text())
+    assert rec["seen"] == "new" and out["r"][0] is True
+
+
+def test_guard_stop_a_hanging_board_read_skips_the_decision_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("MB_LOCK_DIR", str(tmp_path / "locks"))
+    sys.path.insert(0, str(SCRIPTS))
+    import mb_team_console_guard as cg
+
+    bank = _demo(tmp_path)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    teams = list((bank / "reports").glob("*/team.json"))
+    seen = {}
+
+    def slow(cmd, **kw):
+        seen["timeout"] = kw.get("timeout")
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout") or 0)
+
+    monkeypatch.setattr(cg.subprocess, "run", slow)
+    assert cg.check(bank, teams, console, "S1") == (False, False)  # skipped, nothing recorded as seen
+    assert cg.check(bank, teams, console, "S1", "cap") == (False, True)  # the line cap still reminds
+    assert seen["timeout"] is not None and seen["timeout"] <= 2
