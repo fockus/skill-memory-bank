@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '5a0c148023fbc5ba26a629c800e1e744664d3fcc096f815d484f538b431afc81'
+const SCRIPT_SHA = '6c807b53c3d011e1081f57d7150bb1d35aa1808e0d98a937b5e1f157ef796703'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -104,7 +104,7 @@ const LAUNCHED = (cmd) => `Run exactly, in the background, and wait for it to fi
    It is the trusted launcher: it runs the model inside the sandbox and checks the run itself — exit code, a non-empty final answer, a report this run changed whose new part ends in a STATUS line — and books the track blocked when any of that fails. Never change or replace the command. Its last output line is JSON {status, reason}.`
 // A read-only external role still needs scratch space (pytest's tmp_path, tool caches): the launcher gives
 // each run a private $TMPDIR; a self-made write blocker would break the very tests it must run.
-const TMPNOTE = 'Scratch files go to $TMPDIR only (private and writable; the launcher points uv\'s and pytest\'s caches there): the sandbox already refuses every other write, so never add a write blocker of your own (an audit hook or the like breaks pytest).'
+const TMPNOTE = 'Scratch files go to $TMPDIR only (private and writable; uv\'s cache lives there, uv runs offline on the ready .venv, pytest\'s cache plugin is off): the sandbox already refuses every other write, so never add a write blocker of your own (an audit hook or the like breaks pytest).'
 // After recording a decision: it counts only when the bank holds it (a refused or lost record is no GO).
 const CONFIRM = (t) => `${A.team} verdict --tracks ${t.id} --check <decision>`
 const numbered = (items) => items.map((x, i) => `   ${i + 1}. ${x}`).join('\n')
@@ -293,7 +293,7 @@ const combined = (t, pass, diff, blocking) => {
 You drive the verdict review pass ${pass} (${role.model} ${role.effort}: the reviewer whose verdict replaces a judge) for MB Team track ${t.id}. Run first: ${catchUp(t)}${BEGIN(t)} && ${book(t, '', `combined pass ${pass} started`)}
 1. ${MK(t)}. ${HASHES(t, `${s}.before.txt`)} ${diff ? `Copy the fix diff ${diff} to ${s}.diff.` : `Build ${TRACK_DIFF} into ${s}.diff.`}
 2. Write ${s}.prompt.md, self-contained: working tree ${A.tree}; read the task and DoD ${t.prompt}, the brief ${A.brief} (its severity scale binds), the executor report ${t.report} and the diff ${s}.diff${diff ? `; this is a re-pass after a fix: check ONLY that diff and whether each previous blocking item is resolved:
-${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file, commit, use the network or call models. ${TMPNOTE} It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
+${numbered(blocking)}` : `; check EVERY DoD line against the real code and tests and review the diff for defects`}; run the named tests itself (one pytest process at a time); must NOT edit, create or delete any file in the repository, commit, use the network or call models. ${TMPNOTE} It must end with: "ISSUES:" (blocker/major defects and unmet DoD lines, file:line and proof; "none"), "BACKLOG:" (minor items), "COMMIT_PATHS:" (tree-relative paths of the track), then a last line "VERDICT: GO", "VERDICT: GO_WITH_BACKLOG" or "VERDICT: NO_GO".
 3. ${RUN_EXT(ext(role, s, t, 'verdict'), 'it exits non-zero (a technical failure: step 6)')} It is the trusted launcher; it records the run (exit code, output digest, this attempt) next to the output.
 4. Recompute the same hashes into ${q(`${s}.after.txt`)} and compare with ${s}.before.txt: every new, removed or changed file is a blocking item "external verifier changed the tree: <files>".
 5. ${RECHECK()}Run ${GATE(t)}

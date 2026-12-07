@@ -125,7 +125,8 @@ Workflow args name only the role (`launch`), never a command or a claim of isola
   `scripts/mb_team_sandbox.py`). No other backend and no environment override exist;
 - gives each run a private temp dir as `TMPDIR` (removed after the run); writes elsewhere in temp fail.
   Tool caches that live in HOME or the tree go there too: `UV_CACHE_DIR=<TMPDIR>/uv-cache` and
-  `PYTEST_ADDOPTS` gets `-p no:cacheprovider` (the caller's options kept), so a read-only role can run
+  `PYTEST_ADDOPTS` gets `-p no:cacheprovider` (the caller's options kept); a read-only role also gets
+  `UV_OFFLINE=1` and `UV_NO_SYNC=1` (the ready .venv, no network, no write to the tree), so it can run
   `uv run pytest`. Read-only prompts tell the model not to add write blockers of its own.
 
 What a run may write:

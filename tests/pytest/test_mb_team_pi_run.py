@@ -503,14 +503,33 @@ def test_a_login_that_is_not_ready_blocks_before_the_run(tmp_path, monkeypatch, 
 
 def test_a_run_gets_private_tool_caches_under_its_temp(tmp_path, monkeypatch):
     """uv and pytest keep caches in HOME and the tree, which the sandbox closes: the run gets its own under
-    TMPDIR (removed after it), so a read-only role can still run the test suite."""
+    TMPDIR (removed after it); a read-only role also gets uv offline and without sync."""
     monkeypatch.setenv("PYTEST_ADDOPTS", "-x")
     bank = _bank(tmp_path)
-    script = 'printf "%s|%s|%s\\n" "$TMPDIR" "$UV_CACHE_DIR" "$PYTEST_ADDOPTS"; mkdir -p "$UV_CACHE_DIR/s" && echo wrote\n'
+    script = 'printf "%s|%s|%s|%s|%s\\n" "$TMPDIR" "$UV_CACHE_DIR" "$PYTEST_ADDOPTS" "$UV_OFFLINE" "$UV_NO_SYNC"\n'
     r, stem = _launch(bank, "A", "verifier", script, "v")
     assert r.returncode == 0, r.stderr
-    first, *rest = Path(f"{stem}.out.md").read_text(encoding="utf-8").splitlines()
-    tmpdir, uv, addopts = first.split("|")
-    assert uv.startswith(tmpdir) and "mb-pi-" in uv
+    tmpdir, uv, addopts, offline, nosync = Path(f"{stem}.out.md").read_text(encoding="utf-8").strip().split("|")
+    assert uv.startswith(tmpdir) and "mb-pi-" in uv and (offline, nosync) == ("1", "1")
     assert addopts.split() == ["-x", "-p", "no:cacheprovider"]  # the caller's options kept, the cache plugin off
-    assert rest == ["wrote"]
+
+
+def test_a_read_only_role_runs_uv_and_pytest_in_the_real_sandbox(tmp_path):
+    """A ready .venv, an empty private uv cache, a real pytest test with tmp_path: it passes inside the
+    read-only profile and leaves no cache or lock file in the tree."""
+    import shutil
+
+    if not (REAL and shutil.which("uv")):
+        pytest.skip("needs macOS sandbox-exec and uv")
+    bank = _bank(tmp_path)
+    tree = bank.parent
+    (tree / "pyproject.toml").write_text('[project]\nname = "p"\nversion = "0"\nrequires-python = ">=3.10"\n',
+                                         encoding="utf-8")
+    (tree / "a" / "test_scratch.py").write_text(
+        "def test_scratch(tmp_path):\n    (tmp_path / 'x').write_text('1')\n    assert (tmp_path / 'x').read_text() == '1'\n",
+        encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", str(tree / ".venv")], check=True)
+    r, stem = _launch(bank, "A", "verifier", "uv run pytest -q a/test_scratch.py 2>&1\n", "u")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "1 passed" in Path(f"{stem}.out.md").read_text(encoding="utf-8")
+    assert not (tree / ".pytest_cache").exists() and not (tree / "uv.lock").exists()
