@@ -191,7 +191,9 @@ A GO of an earlier round never ends the track. The wrapper reruns `team.checks` 
 then records `verdict --begin --tier --policy` and `--decision … --evidence <out>`, confirms it with
 `verdict --check <decision>` and only then returns it. The command refuses GO unless the launcher's run
 record belongs to this track and the current `--begin` attempt, the output is unchanged since the run,
-the run exited 0 and its final answer holds ONE ISSUES block (empty or "none") and one VERDICT line,
+the run exited 0 and its final answer holds ONE ISSUES block (empty or "none", also inline:
+`ISSUES: none`; a header in any dressing — case, bold, a space before the colon — counts, and one in a
+code block refuses the GO) and one VERDICT line,
 the last. Only a NO_GO with a blocker gets a fix and a re-pass over the fix diff, up to
 `extra_on_blocker` times (only blocking items count, never the rationale); a NO_GO with majors only
 stays NO_GO. A technical failure of the run (launcher exit, no final answer) records no verdict: the
