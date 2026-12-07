@@ -9,6 +9,25 @@ import re
 _STATUS = re.compile(r"^STATUS:\s*(DONE_WITH_CONCERNS|DONE|BLOCKED)\s*$")
 
 
+def _level(line: str) -> int:
+    """Markdown heading level of a line (`## x` → 2); 0 when it is no heading."""
+    hashes = len(line) - len(line.lstrip("#"))
+    return hashes if 0 < hashes <= 6 and line[hashes:hashes + 1] == " " else 0
+
+
+def _section_end(lines: list[str], head: int) -> int:
+    """Index where the section starting at `head` ends: the next heading of the same or a higher level
+    (a bare heading counts as level 2); sub-headings and `#` lines inside ``` code blocks stay in it."""
+    level = _level(lines[head]) or 2
+    fenced = False
+    for i in range(head + 1, len(lines)):
+        if lines[i].startswith("```"):
+            fenced = not fenced
+        elif not fenced and 0 < _level(lines[i]) <= level:
+            return i
+    return len(lines)
+
+
 def accept(
     role: str, before: str | None, after: str | None, code: int, answer: str, section: str
 ) -> tuple[str, str]:
@@ -29,8 +48,7 @@ def accept(
         heads = [i for i, ln in enumerate(lines) if ln.lstrip("#").strip() == section]
         if len(heads) != 1:
             return "BLOCKED", f"no single new '{section}' section heading in the report"
-        end = next((i for i in range(heads[0] + 1, len(lines)) if lines[i].startswith("#")), len(lines))
-        lines = lines[heads[0] : end]  # the section ends at the next heading
+        lines = lines[heads[0] : _section_end(lines, heads[0])]
     m = _STATUS.match(lines[-1]) if lines else None
     if not m:
         return "BLOCKED", "the new part of the report must end with a STATUS line (its last line)"

@@ -197,6 +197,12 @@ def test_acceptance_of_a_writer_run():
     # the section ends at the next heading: a STATUS of another section never counts for the Fix
     foreign = ok + "\n## Fix execute-fix1\nkept 1\n## Notes\nSTATUS: DONE\n"
     assert "last line" in acc("fix", ok, foreign, 0, "done", "Fix execute-fix1")[1]
+    # sub-headings and comments in code blocks belong to the section (the NODERUN fix report)
+    nested = ok + ("\n## Fix execute-fix1\n### Gates\n```\n$ ruff check\n# a shell comment\n```\n"
+                   "### Not covered\n- xdist\n\nSTATUS: DONE_WITH_CONCERNS\n")
+    assert acc("fix", ok, nested, 0, "done", "Fix execute-fix1") == ("DONE_WITH_CONCERNS", "")
+    sibling = ok + "\n## Fix execute-fix1\n### Gates\nok\n## Notes\nSTATUS: DONE\n"
+    assert "last line" in acc("fix", ok, sibling, 0, "done", "Fix execute-fix1")[1]  # a same-level heading ends it
 
 
 def test_existing_or_linked_artifacts_stop_the_run(tmp_path):

@@ -179,7 +179,8 @@ What a run may write:
 The launcher accepts a writer's run itself and books the track blocked otherwise: exit code 0, a
 non-empty final answer, a report this run APPENDED to (an earlier report kept verbatim) whose new part
 ends with a STATUS line as its last line (a fix: exactly one new heading line "Fix <start>-<tag>"; the
-section ends at the next heading, and its own last line is the STATUS — another section's never counts). STATUS: BLOCKED is booked blocked too. Every run
+section ends at the next heading of the same or a higher level — its sub-headings and `#` lines in code
+blocks stay in it — and its own last line is the STATUS; another section's never counts). STATUS: BLOCKED is booked blocked too. Every run
 leaves `<out>.run.json` (track, role, `--begin` attempt, exit code, output sha256, format). Tokens come
 from `--mode json` (`track usage-collect --external`).
 
@@ -293,8 +294,6 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   the real Pi), and no rename-specific op. It cannot replace `auth.json` or link to it.
 - **Pi tool results.** A sandbox refusal Pi reports in a tool result (stdout JSON) does not block the
   run; parsing those events would turn it into a booked BLOCKED with the path.
-- **Fix section end.** Any line starting with `#` inside a Fix section (a sub-heading, a comment in a
-  code fence) ends the section, so its STATUS is missed and the run is a false BLOCKED.
 - **Bad-input exits.** A launcher refusal with exit 2 (`TeamError`: bad stem, existing artifact, no
   prompt) does not book the track blocked; the wrapper reports it.
 - **`adapt split` dependencies.** Parts that share files get no deps between them automatically; it
