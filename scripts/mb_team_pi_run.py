@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mb_team_ext_usage as ext_usage  # noqa: E402
+import mb_team_pi_login as pi_login  # noqa: E402
 import mb_team_sandbox as sandbox  # noqa: E402
 import mb_team_state as st  # noqa: E402
 from mb_pipeline_validate_tiers import dropped, pi_argv  # noqa: E402
@@ -162,13 +163,13 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
             raise TeamError(f"{base}.prompt.md: not a regular file", 2)
         os.set_blocking(fin, True)
         with os.fdopen(fin, "rb") as prompt_f:
-            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, fmt)
+            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, fmt, spec)
     finally:
         os.close(dfd)
 
 
 def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, section: str,
-            tree: str, argv: list[str], fmt: str) -> dict:
+            tree: str, argv: list[str], fmt: str, spec: dict) -> dict:
     writer = role in WRITERS
     report = os.path.join(bank, track["report"]) if writer else None
     tool = sandbox.BACKEND if sys.platform == "darwin" and os.access(sandbox.BACKEND, os.X_OK) else None
@@ -176,7 +177,10 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
         return _blocked("no sandbox here (macOS sandbox-exec): an external writer never runs unconfined")
     if writer and not track.get("files"):
         return _blocked("the track has no globs: a sandboxed writer needs Files")
-    pi = sandbox.agent_dir()  # resolved ONCE: the profile and Pi get the very same path
+    pi = sandbox.agent_dir()  # resolved ONCE: the profile, the login check and Pi get the very same path
+    why = pi_login.ensure(argv, spec["provider"], spec["model"], pi)  # outside the sandbox: auth.json is read-only inside
+    if why:
+        return _blocked(why)
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
         try:
@@ -203,9 +207,12 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
             "track": track["id"], "role": role,
             "attempt": start.get("attempt") if role == "verdict" else None,
             "exit_code": code, "sha256": hashlib.sha256(data).hexdigest(), "format": fmt}))
+    text = data.decode("utf-8", errors="replace")
+    stale = pi_login.inside_refresh(text)
+    if stale:
+        return {"status": "BLOCKED", "reason": stale, "exit_code": code}
     if not writer:
         return {"status": "RAN", "reason": "" if code == 0 else f"exit code {code}", "exit_code": code}
-    text = data.decode("utf-8", errors="replace")
     # decisive: the exit code and what the PROCESS reported on stderr; a match in the model's own text
     # (a quoted test message, a tool result it read) is only a diagnostic
     refused = denied(err, tmp, tree)

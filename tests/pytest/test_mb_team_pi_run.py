@@ -468,3 +468,25 @@ def test_the_pi_dir_is_resolved_once_for_the_profile_and_pi(tmp_path, monkeypatc
         profile = seen[0][1]  # the generated rule closes and opens exactly that dir
         real = os.path.realpath(agent1)
         assert f'(subpath "{real}")' in profile and pi_run.sandbox._esc(real) + "/[^/]+[.]lock$" in profile
+
+
+def test_a_login_refresh_pi_needed_inside_blocks_the_run_with_its_reason(tmp_path):
+    bank = _bank(tmp_path)
+    marker = '{"type":"message_end","message":{"errorMessage":"Credential store modify failed for openai: EPERM"}}'
+    r, _ = _launch(bank, "A", "verdict", f"printf '%s\\n' '{marker}'\n", "c1")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "refresh its login" in json.loads(r.stdout.strip().splitlines()[-1])["reason"]
+    assert _track(bank, "A")["status"] == "blocked"
+
+
+def test_a_login_that_is_not_ready_blocks_before_the_run(tmp_path, monkeypatch, capsys):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "v.prompt.md").write_text("echo ran > ran.txt\n", encoding="utf-8")
+    monkeypatch.setattr(pi_run.pi_login, "ensure", lambda argv, p, m, d: f"Pi login for {p} is not ready")
+    code = pi_run.main(["--mb", str(bank), "--topic", "demo", "--track", "A", "--role", "verifier",
+                        "--stem", str(rdir / "v")])
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 1 and "not ready" in out["reason"] and not (bank.parent / "ran.txt").exists()
+    assert not (rdir / "v.out.md").exists()  # nothing ran

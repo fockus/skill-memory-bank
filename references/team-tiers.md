@@ -132,7 +132,10 @@ What a run may write:
   every start; only a directory of that name directly in Pi's dir, nothing inside it). Pi's dir is
   `PI_CODING_AGENT_DIR` resolved once by the launcher (relative and `~` resolved) and passed to Pi;
   `--agent-dir` in `pi_command` is refused. Pi's dir stays closed even when a writer glob covers it. Pi's own files (`auth.json`, `settings.json`, `trust.json`) stay read-only, so an
-  expired login fails the run loudly. A run whose model call fails still exits 0 with an empty
+  expired login fails the run loudly. Before every run the launcher checks the login OUTSIDE the
+  sandbox (`pi auth check --provider P --model M`, which refreshes an expired OAuth token and prints only a
+  status): a login that is not ready blocks the run before any model call
+  (`scripts/mb_team_pi_login.py`). A run whose model call fails still exits 0 with an empty
   answer: the acceptance books it BLOCKED ("empty answer"). It never writes `.git` or the bank,
   even when the bank lies inside the repository. A track without globs cannot run a Pi writer.
 - Globs become anchored regexes with every character escaped but `*`, `**`, `?`; a glob with `..`, an
@@ -270,6 +273,10 @@ Known limits of MBPIPE-2, accepted for now (each is a later part):
   proxy with a provider allow-list closes it.
 - **Verdict runner.** The wrapper still runs `verdict --evidence` and `--check` by instruction; a
   runner outside the agent that records the gate result itself is the full fix.
+- **Pi token expiring mid-run.** `pi auth check` refreshes only an expired token and has no minimum
+  lifetime option (`print-bearer-token --min-expiry` does not resolve the openai login). A token that
+  expires during a run makes Pi fail inside the read-only sandbox ("Credential store modify failed"):
+  the run is BLOCKED with that reason, and running it again refreshes first.
 - **Pi lock directories.** The rule for `<pi dir>/<x>.lock` allows any write op on such a DIRECTORY,
   so a run may also chmod it or rename it to another `*.lock` name in Pi's dir. sandbox-exec has no
   narrower op that still lets proper-lockfile set the lock's mtime (create/unlink/times alone fail on
