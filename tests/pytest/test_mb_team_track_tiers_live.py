@@ -116,9 +116,10 @@ def test_tiers_run_end_to_end_through_the_workflow_with_a_stub_pi(tmp_path, monk
     stub.write_text(STUB, encoding="utf-8")
     stub.chmod(0o755)
     monkeypatch.setenv("PI_DOUBLE_SCRIPT", str(stub))  # the local Pi stand-in runs the stub for each model call
+    monkeypatch.setenv("PATH", f"{DOUBLE.parent}{os.pathsep}{os.environ['PATH']}")  # `pi` = the stand-in
     (bank / "pipeline.yaml").write_text(
         "version: 1\nteam:\n  tiers:\n"
-        f"    pi_command: {DOUBLE} {{provider}} {{model}} < {{prompt}} > {{out}}\n",
+        "    pi_command: pi {provider} {model} < {prompt} > {out}\n",
         encoding="utf-8",
     )
     _team_sh(bank, "init", "demo", "--no-goal", "--tree", str(tree))

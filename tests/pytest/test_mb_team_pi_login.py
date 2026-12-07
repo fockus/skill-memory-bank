@@ -28,7 +28,7 @@ ANSWER = """printf '%s\\n' '{"type":"message_end","message":{"role":"assistant",
 
 def _bank(tmp_path: Path) -> Path:
     cfg = ("version: 1\nteam:\n  tiers:\n    pi_command: perl -e 'alarm 3600; exec @ARGV' env -u OPENAI_API_KEY "
-           f"{DOUBLE} {{provider}} < {{prompt}} > {{out}} 2>&1\n")
+           "pi {provider} < {prompt} > {out} 2>&1\n")
     bank = _tiered(tmp_path, cfg, A="simple")
     (bank.parent / "a").mkdir()
     return bank
@@ -41,7 +41,9 @@ def _launch(bank: Path, role: str, script: str, tag: str, env: dict) -> subproce
     return subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "mb_team_pi_run.py"), "--mb", str(bank), "--topic", "demo",
          "--track", "A", "--role", role, "--stem", f"{rdir}/{tag}"],
-        capture_output=True, text=True, cwd=bank.parent, env={**os.environ, "OPENAI_API_KEY": "from-shell", **env},
+        capture_output=True, text=True, cwd=bank.parent,
+        env={**os.environ, "PATH": f"{DOUBLE.parent}{os.pathsep}{os.environ['PATH']}", "OPENAI_API_KEY": "from-shell",
+             **env},
     )
 
 
@@ -94,15 +96,27 @@ def test_what_pi_printed_never_reaches_the_reason_or_the_track_note(tmp_path):
     assert "not ready (no credentials)" in r.stdout
 
 
-def test_only_the_supported_command_shapes_are_planned(tmp_path):
-    env = {"PATH": str(DOUBLE.parent)}
-    argv, at, plan_env = login.plan(["perl", "-e", "alarm 9; exec @ARGV", "env", "-u", "K", "pi", "-p"],
-                                    {**env, "K": "v"})
-    assert argv[at] == str(DOUBLE) and "K" not in plan_env
-    for bad in (["env", "K=v", "pi"], ["sh", "-c", "pi -p"], ["sh", str(DOUBLE)], ["perl", "-e", "system 1", "pi"],
-                ["env", "-i", "pi"], ["pi-wrapper"], ["/usr/bin/env", "-u"]):
+def test_only_a_bare_pi_on_the_launcher_path_is_planned():
+    env = {"PATH": str(DOUBLE.parent), "K": "v"}
+    argv, at, plan_env, wait = login.plan(["perl", "-e", "alarm 9; exec @ARGV", "env", "-u", "K", "pi", "-p"], env)
+    assert argv[at] == str(DOUBLE) and "K" not in plan_env and wait == 9  # the check never outlives the alarm
+    assert login.plan(["pi", "-p"], env)[3] == login.TIMEOUT
+    for bad in (["env", "K=v", "pi"], ["sh", "-c", "pi -p"], ["sh", "pi"], ["perl", "-e", "system 1", "pi"],
+                ["env", "-i", "pi"], ["pi-wrapper"], ["/usr/bin/env", "-u"], [str(DOUBLE)], ["./pi"], ["bin/pi"]):
         with pytest.raises(ValueError):
             login.plan(bad, env)
+    for pinned in ("PATH", "PI_CODING_AGENT_DIR", "TMPDIR", "HOME"):
+        with pytest.raises(ValueError, match=pinned):
+            login.plan(["env", "-u", pinned, "pi"], env)
+    with pytest.raises(ValueError, match="not found"):
+        login.plan(["pi"], {"PATH": "/nonexistent"})
+
+
+def test_a_check_answer_of_the_wrong_types_blocks(tmp_path):
+    bank = _bank(tmp_path)
+    for i, out in enumerate(('{"status":[]}', '{"status":"not_ready","reason":{"k":1}}', '{"status":{"x":1}}')):
+        r = _launch(bank, "verifier", "echo ran\n", f"t{i}", {"PI_DOUBLE_CHECK": out, "PI_DOUBLE_CHECK_RC": "1"})
+        assert r.returncode == 1 and "is not ready: run `pi auth login opencode-go`" in r.stdout, out
 
 
 def test_a_refresh_inside_is_read_from_pi_errors_never_from_the_answer():

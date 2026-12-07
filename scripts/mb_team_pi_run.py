@@ -181,12 +181,12 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
         try:  # one launch plan: Pi as one absolute path, one environment for the login check and the run
-            argv, at, env = pi_login.plan(argv, {**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
+            argv, at, env, wait = pi_login.plan(argv, {**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
             pre = (sandbox.command(tree, track["files"] if writer else [], report, bank, tmp, pi_dir=pi)
                    if tool else [])
         except ValueError as exc:  # a command shape or path the plan cannot carry: never run it
             return _blocked(str(exc))
-        why = pi_login.ensure(argv[at], spec["provider"], spec["model"], env, tree)  # outside the sandbox
+        why = pi_login.ensure(argv[at], spec["provider"], spec["model"], env, tree, wait)  # outside the sandbox
         if why:
             return _blocked(why)
         before = _read(report)
