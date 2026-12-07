@@ -455,11 +455,16 @@ def test_the_pi_dir_is_resolved_once_for_the_profile_and_pi(tmp_path, monkeypatc
     real_command = pi_run.sandbox.command
     monkeypatch.setattr(pi_run.sandbox, "agent_dir", resolve)
     monkeypatch.setattr(pi_run.sandbox, "command",
-                        lambda *a, **k: (seen.append(k.get("pi_dir")), real_command(*a, **k))[1])
+                        lambda *a, **k: (lambda pre: (seen.append((k.get("pi_dir"), pre[-1])), pre)[1])(
+                            real_command(*a, **k)))
     code = pi_run.main(["--mb", str(bank), "--topic", "demo", "--track", "A", "--role", "verifier",
                         "--stem", str(rdir / "o")])
     assert code == 0, capsys.readouterr()
     assert len(calls) == 1
     assert (rdir / "o.out.md").read_text(encoding="utf-8").strip() == str(tmp_path / "agent1")
     if REAL:
-        assert seen == [str(tmp_path / "agent1")]
+        agent1 = str(tmp_path / "agent1")
+        assert [d for d, _ in seen] == [agent1]
+        profile = seen[0][1]  # the generated rule closes and opens exactly that dir
+        real = os.path.realpath(agent1)
+        assert f'(subpath "{real}")' in profile and pi_run.sandbox._esc(real) + "/[^/]+[.]lock$" in profile
