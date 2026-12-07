@@ -13,8 +13,9 @@ running `mb-team.sh` / `team ...`, or MB_ORCHESTRATOR=1), main thread only:
     session); an ordinary session gets nothing.
 Stop (here): blocks once per decision state when the console no longer matches the team's decisions, or is
 over its line cap. Decisions (`decisions()`): the track list, tier/deps/files, finished or halted statuses
-(planned and the Workflow's working statuses count as one "open"), verdicts, ADaPT stops, closed teams and the
-board's BLOCKED/QUESTION entries — not the STATUS/HANDOVER notes and status moves a track Workflow posts. The
+(planned and the Workflow's working statuses count as one "open"), verdicts, ADaPT stops, closed teams, the
+board's BLOCKED/QUESTION entries and its open (un-ACKed) BLOCKED/HANDOVER — not the STATUS notes and status
+moves a track Workflow posts. The
 orchestrator's own part of the console (all but the auto "## Tracks" block) is fingerprinted: when it changes,
 the current decision state counts as written down. Before the first such record the old rule applies
 (console older than the newest team.json / board change).
@@ -119,7 +120,18 @@ def decisions(bank: Path, teams: list[Path]) -> str:
             for t in team.get("tracks") or []]])
     board = bank / "COORDINATION.md"
     asks = sum(ln.startswith(ASKS) for ln in board.read_text(encoding="utf-8").splitlines()) if board.exists() else 0
-    return _sha(json.dumps([facts, asks], sort_keys=True, default=str))
+    return _sha(json.dumps([facts, asks, _open_entries(bank)], sort_keys=True, default=str))
+
+
+def _open_entries(bank: Path) -> list:
+    """Open BLOCKED and HANDOVER entries (no ACK yet): each asks the orchestrator to act (widen files, ACK)."""
+    r = subprocess.run(["bash", str(SKILL / "scripts" / "mb-coord.sh"), "tracks", "--json", "--mb", str(bank)],
+                       capture_output=True, text=True, timeout=10)
+    try:
+        board = json.loads(r.stdout) if r.returncode == 0 else {}
+    except ValueError:
+        board = {}
+    return [len(board.get("open_blocked") or []), len(board.get("open_handover") or [])]
 
 
 def own_part(console: Path) -> str:

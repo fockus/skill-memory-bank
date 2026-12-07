@@ -253,6 +253,14 @@ def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
     data["tracks"][0]["deps"] = ["X"]
     path.write_text(json.dumps(data), encoding="utf-8")
     assert blocks()
+    with console.open("a", encoding="utf-8") as f:
+        f.write("- A deps X noted\n")
+    assert not blocks()
+    # an open HANDOVER (no ACK) asks the orchestrator to widen files or acknowledge: it wakes it too
+    coord = [str(SCRIPTS / "mb-coord.sh"), "--mb", str(bank)]
+    _ok(subprocess.run(["bash", coord[0], "append", "--type", "HANDOVER", "--title", "needs g/y.py", "--track", "A",
+                        *coord[1:]], capture_output=True, text=True, env=_env(tmp_path)))
+    assert blocks()
 
 
 def test_guard_is_registered_for_claude_code():
