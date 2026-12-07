@@ -223,6 +223,38 @@ def test_guard_stop_reminds_once_when_the_console_is_stale(tmp_path):
     assert _hook(tmp_path, {**stop, "session_id": "S2"}).stdout.strip() == ""
 
 
+def test_guard_stop_ignores_track_progress_and_wakes_on_a_decision(tmp_path):
+    bank = _demo(tmp_path)
+    _register(tmp_path, bank)
+    console = bank / "orchestrator-console.md"
+    console.write_text("# console\n## Open questions\n- none\n", encoding="utf-8")
+    stop = {"hook_event_name": "Stop", "session_id": "S1", "cwd": str(bank.parent), "stop_hook_active": False}
+
+    def blocks() -> bool:
+        return bool(_hook(tmp_path, stop).stdout.strip())
+
+    assert not blocks()  # fresh console: its decision state is recorded
+    # the track Workflow moves the track along and posts notes: no decision for the orchestrator
+    for status in ("dispatched", "returned", "verifying"):
+        _ok(_team(tmp_path, bank, "track", "set", "A", "--status", status, "--note", f"workflow {status}"))
+        assert not blocks(), status
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--note", "external review r1 started"))
+    assert not blocks()
+    # a decision lands (the track finished): the console must be brought up to date
+    _ok(_team(tmp_path, bank, "track", "set", "A", "--status", "done", "--note", "judge GO"))
+    assert blocks()
+    assert not blocks()  # once per decision state
+    with console.open("a", encoding="utf-8") as f:  # the orchestrator updates its own part
+        f.write("- A done, next: commit\n")
+    assert not blocks()
+    # a hand edit of team.json that changes a decision field wakes it again
+    path = bank / "reports" / "demo" / "team.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["tracks"][0]["deps"] = ["X"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert blocks()
+
+
 def test_guard_is_registered_for_claude_code():
     hooks = json.loads((ROOT / "settings" / "hooks.json").read_text(encoding="utf-8"))
     pre = [h["command"] for e in hooks["PreToolUse"] for h in e["hooks"]

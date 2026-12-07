@@ -330,7 +330,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 - **REQ-TEAM-092** — a track's model changes after dispatch only on an explicit user decision; no automatic fallback.
 - **Orchestrator guard** (`hooks/mb-team-guard.py`, Claude Code): a session that ran `mb-team.sh` may not edit
   files of the tree outside the bank, gets the board and a pointer to `team commit` on its first plain `git commit`
-  of each command, and a Stop reminder when the console is older than team.json or the board. Off only on the
+  of each command, and a Stop reminder when the console lags the team's decisions (not a Workflow's progress notes). Off only on the
   user's request: `MB_TEAM_GUARD=off` or `team_guard=off` in `<bank>/.mb-config`.
 - **Orchestrator rules** (`references/team-orchestrator-rules.md`): the same hook injects them once as context into a
   session that runs `mb-team.sh`; an ordinary session never gets them.
