@@ -323,6 +323,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_ext_usage.py` | `text\|usage FILE`: the answer and the usage (input, output, cache_read, cache_creation, cost) of a Pi `--mode json` or codex `exec --json` output |
 | `mb_team_sandbox.py` | the sandbox profile of an external (Pi) run: `/usr/bin/sandbox-exec` with `references/sandbox/pi-writer.sb` plus per-run writes (a writer: its track globs and report, never .git or the bank; a private TMPDIR) |
 | `mb_team_pi_run.py` | trusted launcher of a tier's external role: reads it from the config, runs `pi_command` as one argv command in the sandbox, accepts a writer's run (books blocked otherwise), leaves `<out>.run.json` for `verdict --evidence` |
+| `mb_team_pi_login.py` | Pi's login checked and refreshed outside the sandbox before a run (`pi auth check`, status only); a refresh Pi needed inside is named |
 | `mb_team_pi_accept.py` | acceptance of an external writer's run (append-only report, last-line STATUS, new Fix section) and the sandbox refusals read from its output |
 | `mb_team_console.py` | Console line writer and line-cap check behind `mb-console.sh` |
 | `mb_team_console_guard.py` | the Stop reminder's check (hooks/mb-team-guard.py): is the orchestrator console behind the team's decisions (by content, a per-bank record under a lock; Workflow progress notes do not count) |

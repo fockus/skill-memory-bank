@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mb_team_ext_usage as ext_usage  # noqa: E402
+import mb_team_pi_login as pi_login  # noqa: E402
 import mb_team_sandbox as sandbox  # noqa: E402
 import mb_team_state as st  # noqa: E402
 from mb_pipeline_validate_tiers import dropped, pi_argv  # noqa: E402
@@ -162,13 +163,13 @@ def run(bank: str, topic: str, tid: str, role: str, stem: str, section: str = ""
             raise TeamError(f"{base}.prompt.md: not a regular file", 2)
         os.set_blocking(fin, True)
         with os.fdopen(fin, "rb") as prompt_f:
-            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, fmt)
+            return _launch(dfd, base, prompt_f, bank, track, role, section, tree, argv, fmt, spec)
     finally:
         os.close(dfd)
 
 
 def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, section: str,
-            tree: str, argv: list[str], fmt: str) -> dict:
+            tree: str, argv: list[str], fmt: str, spec: dict) -> dict:
     writer = role in WRITERS
     report = os.path.join(bank, track["report"]) if writer else None
     tool = sandbox.BACKEND if sys.platform == "darwin" and os.access(sandbox.BACKEND, os.X_OK) else None
@@ -176,14 +177,18 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
         return _blocked("no sandbox here (macOS sandbox-exec): an external writer never runs unconfined")
     if writer and not track.get("files"):
         return _blocked("the track has no globs: a sandboxed writer needs Files")
-    pi = sandbox.agent_dir()  # resolved ONCE: the profile and Pi get the very same path
+    pi = sandbox.agent_dir()  # resolved ONCE: the profile, the login check and Pi get the very same path
     tmp = tempfile.mkdtemp(prefix="mb-pi-")
     try:
-        try:
+        try:  # one launch plan: Pi as one absolute path, one environment for the login check and the run
+            argv, at, env, wait = pi_login.plan(argv, {**os.environ, "TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
             pre = (sandbox.command(tree, track["files"] if writer else [], report, bank, tmp, pi_dir=pi)
                    if tool else [])
-        except ValueError as exc:  # a glob or path the profile cannot carry: never run without it
+        except ValueError as exc:  # a command shape or path the plan cannot carry: never run it
             return _blocked(str(exc))
+        why = pi_login.ensure(argv[at], spec["provider"], spec["model"], env, tree, wait)  # outside the sandbox
+        if why:
+            return _blocked(why)
         before = _read(report)
         fds: list[int] = []
         try:  # the process's own stderr goes to its own artifact, never into the model's answer
@@ -194,7 +199,7 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
                 os.close(fd)
             raise
         out_fd, rec_fd, err_fd = fds
-        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, {"TMPDIR": tmp + "/", "PI_CODING_AGENT_DIR": pi})
+        code, data, err = _exec([*pre, *argv], prompt_f, out_fd, err_fd, tree, env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     start = track.get("judge_start") or {}
@@ -203,9 +208,12 @@ def _launch(dfd: int, base: str, prompt_f, bank: str, track: dict, role: str, se
             "track": track["id"], "role": role,
             "attempt": start.get("attempt") if role == "verdict" else None,
             "exit_code": code, "sha256": hashlib.sha256(data).hexdigest(), "format": fmt}))
+    text = data.decode("utf-8", errors="replace")
+    stale = pi_login.inside_refresh(text, err)
+    if stale:
+        return {"status": "BLOCKED", "reason": stale, "exit_code": code}
     if not writer:
         return {"status": "RAN", "reason": "" if code == 0 else f"exit code {code}", "exit_code": code}
-    text = data.decode("utf-8", errors="replace")
     # decisive: the exit code and what the PROCESS reported on stderr; a match in the model's own text
     # (a quoted test message, a tool result it read) is only a diagnostic
     refused = denied(err, tmp, tree)
@@ -224,8 +232,7 @@ def _exec(cmd: list[str], prompt_f, out_fd: int, err_fd: int, tree: str, env: di
     `2>&1` is not honoured: stderr always stays apart from the model's answer."""
     with os.fdopen(out_fd, "w+b") as fout, os.fdopen(err_fd, "w+b") as ferr:
         try:
-            code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree,
-                                  env={**os.environ, **env}).returncode
+            code = subprocess.run(cmd, stdin=prompt_f, stdout=fout, stderr=ferr, cwd=tree, env=env).returncode
         except OSError as exc:  # the command itself is missing
             ferr.write(f"{exc}\n".encode())
             code = 127

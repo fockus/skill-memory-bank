@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,7 +23,14 @@ from test_mb_team_state import _team  # noqa: E402
 from test_mb_team_tiers import _tiered  # noqa: E402
 
 REAL = sys.platform == "darwin" and os.access(pi_run.sandbox.BACKEND, os.X_OK)
-SH = "version: 1\nteam:\n  tiers:\n    pi_command: sh -s {provider} < {prompt} > {out} 2>&1\n"
+DOUBLE = ROOT / "tests" / "fixtures" / "pi-double" / "pi"  # a local Pi stand-in: runs the prompt as a script
+SH = "version: 1\nteam:\n  tiers:\n    pi_command: pi {provider} < {prompt} > {out} 2>&1\n"
+
+
+@pytest.fixture(autouse=True)
+def _pi_double_on_path(monkeypatch):
+    """`pi` on the launcher's PATH is the local stand-in (no real Pi, no network)."""
+    monkeypatch.setenv("PATH", f"{DOUBLE.parent}{os.pathsep}{os.environ['PATH']}")
 ANSWER = """printf '%s\\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}'\n"""
 
 
@@ -424,7 +433,7 @@ def test_a_reports_dir_linked_elsewhere_is_no_root_of_trust(tmp_path):
 
 
 def test_an_agent_dir_flag_in_pi_command_is_refused(tmp_path):
-    bank = _tiered(tmp_path, "version: 1\nteam:\n  tiers:\n    pi_command: sh -s --agent-dir /x < {prompt} > {out}\n",
+    bank = _tiered(tmp_path, "version: 1\nteam:\n  tiers:\n    pi_command: pi --agent-dir /x < {prompt} > {out}\n",
                    A="simple")
     (bank.parent / "a").mkdir()
     r, _ = _launch(bank, "A", "executor", "echo hi\n")
@@ -468,3 +477,25 @@ def test_the_pi_dir_is_resolved_once_for_the_profile_and_pi(tmp_path, monkeypatc
         profile = seen[0][1]  # the generated rule closes and opens exactly that dir
         real = os.path.realpath(agent1)
         assert f'(subpath "{real}")' in profile and pi_run.sandbox._esc(real) + "/[^/]+[.]lock$" in profile
+
+
+def test_a_login_refresh_pi_needed_inside_blocks_the_run_with_its_reason(tmp_path):
+    bank = _bank(tmp_path)
+    marker = '{"type":"message_end","message":{"errorMessage":"Credential store modify failed for openai: EPERM"}}'
+    r, _ = _launch(bank, "A", "verdict", f"printf '%s\\n' '{marker}'\n", "c1")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "refresh its login" in json.loads(r.stdout.strip().splitlines()[-1])["reason"]
+    assert _track(bank, "A")["status"] == "blocked"
+
+
+def test_a_login_that_is_not_ready_blocks_before_the_run(tmp_path, monkeypatch, capsys):
+    bank = _bank(tmp_path)
+    rdir = bank / "reports" / "demo" / "A-review"
+    rdir.mkdir(parents=True)
+    (rdir / "v.prompt.md").write_text("echo ran > ran.txt\n", encoding="utf-8")
+    monkeypatch.setattr(pi_run.pi_login, "ensure", lambda pi, p, m, env, cwd, wait: f"Pi login for {p} is not ready")
+    code = pi_run.main(["--mb", str(bank), "--topic", "demo", "--track", "A", "--role", "verifier",
+                        "--stem", str(rdir / "v")])
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 1 and "not ready" in out["reason"] and not (bank.parent / "ran.txt").exists()
+    assert not (rdir / "v.out.md").exists()  # nothing ran

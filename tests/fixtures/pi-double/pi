@@ -1,0 +1,20 @@
+#!/bin/sh
+# A local stand-in for Pi in tests (no network, no model).
+# `pi auth …` answers PI_DOUBLE_CHECK (default: a ready status) and exits PI_DOUBLE_CHECK_RC (default 0).
+# Any other call runs PI_DOUBLE_SCRIPT, or else its stdin (the test prompt), as a shell script.
+# With PI_DOUBLE_LOG each call appends: kind|argv0|PI_CODING_AGENT_DIR|TMPDIR|PWD|OPENAI_API_KEY set?
+log() {
+  [ -n "${PI_DOUBLE_LOG:-}" ] || return 0
+  ( printf '%s|%s|%s|%s|%s|%s\n' "$1" "$0" "${PI_CODING_AGENT_DIR-}" "${TMPDIR-}" "$PWD" \
+      "${OPENAI_API_KEY+set}" >> "$PI_DOUBLE_LOG" ) 2>/dev/null
+  return 0
+}
+if [ "${1:-}" = auth ]; then
+  log check
+  ready='{"status":"ready","provider":"double","authType":"api_key"}'
+  printf '%s\n' "${PI_DOUBLE_CHECK-$ready}"
+  exit "${PI_DOUBLE_CHECK_RC:-0}"
+fi
+log run
+if [ -n "${PI_DOUBLE_SCRIPT:-}" ]; then exec sh "$PI_DOUBLE_SCRIPT" "$@"; fi
+exec sh -s
