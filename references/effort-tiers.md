@@ -5,6 +5,14 @@ a payment flow does need a review. This file is the single source of the five ti
 tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
 (default: `references/pipeline.default.yaml`).
 
+## Contents
+
+- [How to pick a tier](#how-to-pick-a-tier)
+- [Tiers](#tiers)
+- [Fast track (small tier, AGR-124)](#fast-track-small-tier-agr-124)
+- [QA declaration](#qa-declaration)
+- [Parallel work (AGR-073)](#parallel-work-agr-073)
+
 ## How to pick a tier
 
 1. Before the first edit, estimate the tier from the signals below and say it in one line
@@ -33,16 +41,17 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
 - **Signals:** one feature in 1–3 files with a clear contract, e.g. integrating an external API client.
 - **Plan:** none, no `/mb work`. **Tests:** one test per stated behavior, no mock-tests of glue,
   config or external SDK calls. **Docs:** no new documents; README/CHANGELOG get 1–2 lines if relevant.
-- **Verification:** targeted tests and lint of the changed files.
+- **Verification:** targeted tests and lint of the changed files, recorded by the tool (§ Fast track).
 - **QA:** off under `auto` (`--qa` or `qa.enabled: true` turns it on).
-- **Workflow:** inline; when the user does ask for `/mb work`, preset `simple` (implementer self-checks).
+- **Workflow:** the fast track below — the main session does the work, no plan, no `/mb work`, no
+  implementer dispatch. When the user does ask for `/mb work`, preset `simple` (implementer self-checks).
 
 ### standard
 
 - **Signals:** a change across several modules, a new endpoint with storage, a refactor with callers.
 - **Plan:** `/mb plan` with SMART DoD for the plan (per stage only at a real boundary). **Tests:** TDD on the new logic, behavior not lines.
   **Docs:** update the touched docs; new documents only on request.
-- **Verification:** targeted checks while working; the full suite in `/mb verify` and before commit.
+- **Verification:** affected tests day to day; the full suite before a push or PR, as the project's `publish_gate` decides (default `block`) (AGR-134, AGR-142).
 - **QA:** on under `auto` when `qa/README.md` exists.
 - **Workflow:** `/mb work`, preset `medium` (implementer + one verifier pass at the end of the plan).
 
@@ -51,7 +60,7 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
 - **Signals:** a new subsystem, unclear or conflicting requirements, several plausible designs.
 - **Plan:** `/mb discuss` → `/mb sdd` → tasks; the spec is the source of truth. **Tests:** TDD,
   one test per spec scenario. **Docs:** what the spec requires.
-- **Verification:** per the spec; the full suite in `/mb verify` and before commit.
+- **Verification:** per the spec; the full suite before a push or PR, as the project's `publish_gate` decides (default `block`).
 - **QA:** on under `auto` when `qa/README.md` exists.
 - **Workflow:** `/mb work` on the spec, preset `complex` (adds one reviewer and a bounded fix loop).
 
@@ -63,6 +72,37 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
 - **Verification:** the full suite and every configured gate.
 - **QA:** on under `auto` when `qa/README.md` exists.
 - **Workflow:** `/mb work`, preset `governed` (verifier, review ensemble, independent judge, fix loop).
+
+## Fast track (small tier, AGR-124)
+
+The tier selects it — no flag. Also the answer to "do it quickly". The main session makes the change
+and, before it says "done", leaves two records the tool writes itself (`scripts/mb-evidence.py`,
+keyed by the working-tree digest; the bank is not part of it):
+
+```bash
+E="$SKILL_DIR/scripts/mb-evidence.py"
+python3 "$E" test --against HEAD -- <targeted test command>   # or --no-behavior-change "<why>"
+python3 "$E" review          # cross-model reviewer when configured; else exit 4 + a prompt path:
+                             #   dispatch mb-reviewer with that prompt (fresh context), save its reply,
+python3 "$E" review --report <reply file>
+python3 "$E" check fast-track   # exit 0 = a passing test record and a non-blocking review of this diff
+```
+
+- **Red proof:** `--against HEAD` reruns the same command on the base code plus this change's test
+  files in a temporary worktree; exit 3 "no failing test on base" means the tests do not detect the
+  change. A change without a behavior change declares `--no-behavior-change "<why>"`; the reviewer
+  sees the reason.
+- **Correctness, not architecture** (AGR-138): the review judges whether the change works; a small
+  change follows the conventions of the code around it, and no architecture default applies.
+- **Blocking:** a blocker or major finding confirmed by a run or a quoted code path
+  (`evidence: "run: …"` / `"code: file:line …"`). Unconfirmed and minor findings go to the report as
+  follow-ups. Fix the blockers, `test` again, then `review` again: the second round sees only the
+  changes since the first; a third round needs the owner (`--owner-ok "<their words>"`).
+- Records live under `git rev-parse --git-path mb-evidence`. `test --changed-since <ref>` (the affected
+  tests) is what implementers and `plan-verifier` run; `test --full` (the whole suite) runs before a push or
+  PR (`mb-done-gates.sh` only without a remote); `check publish` is the push/PR gate, its mode is
+  `publish_gate` in `<bank>/.mb-config`: block (default) | warn | block-without-ci (AGR-142).
+  A passing record for an unchanged tree is reused, not rerun.
 
 ## QA declaration
 

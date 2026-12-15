@@ -4,8 +4,9 @@
 Backs `hooks/mb-recall.sh` and `hooks/mb-semantic-recall.sh`: the shell pipes one JSON
 request on stdin (raw semantic + lexical hits); this module derives a stable bounded id
 per chunk, a human-readable age, a one-line summary, detects the
-`[SUPERSEDED: date -> ref]` marker, fuses the two rankings via Reciprocal Rank Fusion
-(single source of truth: ``memory_bank_skill.rrf``), ranks superseded hits last, and
+`[SUPERSEDED: date -> ref]` marker and the archive markers `mb-agree.sh` writes
+(`[superseded by AGR-N]`, `[rejected]`), fuses the two rankings via Reciprocal Rank Fusion
+(single source of truth: ``memory_bank_skill.rrf``), ranks retired hits last, and
 renders one of: ``compact`` (default) · ``expand`` (one body, exit 3 if absent) · ``full``
 · ``inject``. Fail-open: unreachable RRF degrades to semantic-first order. Stdlib only.
 
@@ -14,6 +15,7 @@ Request schema (stdin JSON)::
     {
       "mode":     "compact" | "expand" | "full" | "inject",
       "mb":       "/abs/path/to/.memory-bank", "expand_id": "<id>" | null, "limit": 10,
+      "query":    "<prompt>", "index_dir": "<index>",   # inject: relevance floor input
       "semantic": [{"source": "...", "text": "...", "score": 0.9, "anchor": "p0"}, ...],
       "lexical":  [{"source": "session/x.md", "line": 3, "text": "matched line"}]
     }
@@ -31,8 +33,12 @@ import sys
 import time
 from pathlib import Path
 
+# Same <private> stripping + secret redaction the semantic index applies at chunk time.
+from semantic_chunk import _sanitize as _strip_private
+
 SEP = " · "  # " · " — the compact-line field separator.
 SUPERSEDED_LABEL = "⊘ superseded"  # "⊘ superseded"
+REJECTED_LABEL = "⊘ rejected"
 _SUMMARY_MAX = 110  # cap a single summary; the line guard below trims further if needed
 _LINE_MAX = 199  # hard ceiling per compact line — strictly under the 200-char budget
 _SLUG_MAX = 24  # cap the human-readable slug portion of an id
@@ -43,6 +49,27 @@ _HASH_LEN = 6  # short stable hash of (full source, anchor) — guarantees id un
 # (references/metadata.md § Supersede convention). A live chunk merely *mentioning*
 # the `[SUPERSEDED` syntax (e.g. a how-to note) must NOT be flagged.
 _SUPERSEDED_RE = re.compile(r"\[SUPERSEDED:\s*\d{4}-\d{2}-\d{2}\s*->\s*\S+.*?\]")
+# Archive markers scripts/mb-agree.sh appends to a registry entry it retires
+# (`add --supersedes` / `reject`); agreements.md is indexed whole, Archive included.
+_AGR_ENTRY_RE = re.compile(r"^\s*- AGR-\d+ ")
+_AGR_RETIRED_RE = re.compile(r"\[(superseded by AGR-\d+|rejected)\]\s*$")
+# Finished work (`sync` writes [expired], `done N` writes [done]) leaves recall entirely (AGR-143).
+_AGR_FINISHED_RE = re.compile(r"\[(expired|done)\]\s*$")
+
+
+def _is_finished(line: str) -> bool:
+    return bool(_AGR_ENTRY_RE.match(line) and _AGR_FINISHED_RE.search(line.rstrip()))
+
+
+def _drop_finished(text: str) -> str:
+    """The text without finished agreement entries; "" when nothing but those (and headings) is left."""
+    lines = text.splitlines()
+    if not any(_is_finished(line) for line in lines):
+        return text
+    kept = [line for line in lines if not _is_finished(line)]
+    if not any(line.strip() and not line.lstrip().startswith("#") for line in kept):
+        return ""
+    return "\n".join(kept)
 
 
 # RRF — single source of truth. Import the committed module; degrade fail-open.
@@ -144,24 +171,65 @@ def _summary(text: str) -> str:
     return "(empty)"
 
 
-def _is_superseded(text: str) -> bool:
-    """True only for an actual `[SUPERSEDED: YYYY-MM-DD -> <ref>]` marker, not for a
-    chunk that merely mentions the marker syntax."""
-    return bool(_SUPERSEDED_RE.search(text or ""))
+def _retired_label(text: str) -> str:
+    """Label for retired memory, ``""`` for live text. Retired = an actual
+    `[SUPERSEDED: YYYY-MM-DD -> <ref>]` marker (not a mere mention of its syntax), or
+    agreement entries that all carry an mb-agree archive marker. A chunk that still
+    holds one live agreement stays unlabelled."""
+    text = text or ""
+    if _SUPERSEDED_RE.search(text):
+        return SUPERSEDED_LABEL
+    marks = [
+        _AGR_RETIRED_RE.search(line.rstrip())
+        for line in text.splitlines()
+        if _AGR_ENTRY_RE.match(line)
+    ]
+    if not marks or not all(marks):
+        return ""
+    if all(m.group(1) == "rejected" for m in marks):
+        return REJECTED_LABEL
+    return SUPERSEDED_LABEL
+
+
+def _mark_retired(hit: dict, text: str) -> None:
+    hit["label"] = hit["label"] or _retired_label(text)
+    hit["superseded"] = bool(hit["label"])
+
+
+def _read_source(mb: Path, source: str) -> str:
+    try:
+        return (mb / source).read_text(errors="replace")
+    except OSError:
+        return ""
 
 
 def _file_text(mb: Path, source: str) -> str:
-    """Full body of a source file (frontmatter stripped) — used as the expand /
-    full body for lexical-only hits, which carry only the matched grep line."""
-    try:
-        raw = (mb / source).read_text(errors="replace")
-    except OSError:
-        return ""
+    """Full body of a source file (frontmatter stripped, <private> blocks removed) —
+    used as the expand / full body for lexical-only hits, which carry only the
+    matched grep line."""
+    raw = _read_source(mb, source)
     if raw.startswith("---"):
         end = raw.find("\n---", 3)
         if end != -1:
             raw = raw[end + 4 :]
-    return raw.strip()
+    return _strip_private(raw).strip()
+
+
+def _private_lines(raw: str) -> set[int]:
+    """1-based line numbers that sit inside a <private>…</private> block (an
+    unclosed block runs to end of file)."""
+    lines: set[int] = set()
+    inside = False
+    for no, line in enumerate(raw.splitlines(), start=1):
+        if inside or "<private>" in line:
+            lines.add(no)
+        opened = line.rfind("<private>")
+        closed = line.rfind("</private>")
+        if opened != -1 and opened > closed:
+            inside = True
+        elif closed != -1:
+            inside = False
+    return lines
 
 
 def _build_hits(req: dict) -> list[dict]:
@@ -186,6 +254,7 @@ def _build_hits(req: dict) -> list[dict]:
                 "summary": "",  # first meaningful line, used by the compact index
                 "age": _age(mb, source, now),
                 "superseded": False,
+                "label": "",  # retired-memory label (superseded / rejected); "" = live
                 "sem": 0,
                 "lex": 0,
             }
@@ -198,15 +267,18 @@ def _build_hits(req: dict) -> list[dict]:
         if not src:
             continue
         anchor = str(h.get("anchor", "")) or "0"
-        text = str(h.get("text", ""))
+        text = _drop_finished(str(h.get("text", "")))
+        if not text and h.get("text"):
+            continue  # only finished agreements in this chunk
         hit = _get(src, anchor)
         if text:  # semantic chunk text is the best summary + body source
             hit["text"] = text
             hit["summary"] = _summary(text)
-            hit["superseded"] = hit["superseded"] or _is_superseded(text)
+            _mark_retired(hit, text)
         if hit["sem"] == 0:
             hit["sem"] = i + 1
 
+    private_by_source: dict[str, set[int]] = {}
     for i, h in enumerate(req.get("lexical") or []):
         src = str(h.get("source", ""))
         if not src:
@@ -215,12 +287,18 @@ def _build_hits(req: dict) -> list[dict]:
             lineno = int(h.get("line") or 0)
         except (TypeError, ValueError):
             lineno = 0
+        if src not in private_by_source:
+            private_by_source[src] = _private_lines(_read_source(mb, src))
+        if lineno in private_by_source[src]:
+            continue  # the match is private text — it must not surface at all
         anchor = f"L{lineno}"  # deterministic lexical anchor → its own row + id
-        match = str(h.get("text", ""))
+        match = _strip_private(str(h.get("text", "")))
+        if _is_finished(match):
+            continue
         hit = _get(src, anchor)
         if not hit["summary"] and match:  # the matched line is what the user searched for
             hit["summary"] = _summary(match)
-        hit["superseded"] = hit["superseded"] or _is_superseded(match)
+        _mark_retired(hit, match)
         if hit["lex"] == 0:
             hit["lex"] = i + 1
 
@@ -229,10 +307,10 @@ def _build_hits(req: dict) -> list[dict]:
     for key in order:
         hit = by_key[key]
         if not hit["text"]:
-            full = _file_text(mb, hit["source"])
+            full = _drop_finished(_file_text(mb, hit["source"]))
             if full:
                 hit["text"] = full
-                hit["superseded"] = hit["superseded"] or _is_superseded(full)
+                _mark_retired(hit, full)
                 if not hit["summary"]:
                     hit["summary"] = _summary(full)
         if not hit["summary"]:
@@ -257,8 +335,8 @@ def _build_hits(req: dict) -> list[dict]:
 
 # Fusion + ordering
 def _rank(hits: list[dict]) -> list[dict]:
-    """Order hits: non-superseded first (RRF-fused when both channels present),
-    superseded last. Deterministic."""
+    """Order hits: live first (RRF-fused when both channels present), retired
+    (superseded / rejected) last. Deterministic."""
     have_sem = any(h["sem"] for h in hits)
     have_lex = any(h["lex"] for h in hits)
     rrf_merge = _load_rrf() if (have_sem and have_lex) else None
@@ -296,7 +374,7 @@ def _compact_line(hit: dict) -> str:
     first, then the displayed source if the id+age+source skeleton still overflows."""
     summary = hit["summary"]
     if hit["superseded"]:
-        summary = f"{SUPERSEDED_LABEL} {summary}"
+        summary = f"{hit.get('label') or SUPERSEDED_LABEL} {summary}"
     source = hit["source"]
     line = SEP.join([hit["id"], hit["age"], summary, source])
     if len(line) <= _LINE_MAX:
@@ -340,7 +418,7 @@ def render_full(hits: list[dict], limit: int) -> str:
         return ""
     blocks = []
     for h in ranked:
-        tag = f" {SUPERSEDED_LABEL}" if h["superseded"] else ""
+        tag = f" {h.get('label') or SUPERSEDED_LABEL}" if h["superseded"] else ""
         body = (h["text"] or "").strip()
         blocks.append(f"### {h['id']} ({h['age']}){tag}\n{h['source']}\n{body}")
     return "\n\n".join(blocks)
@@ -350,10 +428,23 @@ def render_expand(hits: list[dict], expand_id: str) -> tuple[str, int]:
     for h in hits:
         if h["id"] == expand_id:
             body = (h["text"] or "").strip()
-            tag = f" {SUPERSEDED_LABEL}" if h["superseded"] else ""
+            tag = f" {h.get('label') or SUPERSEDED_LABEL}" if h["superseded"] else ""
             out = f"# {h['id']} ({h['age']}){tag}\nsource: {h['source']}\n\n{body}"
             return out, 0
     return "", 3
+
+
+def _above_floor(req: dict) -> list[dict]:
+    """Per-prompt injection keeps only hits that clear the relevance floor
+    (recall_floor.py); any failure keeps none — silence beats noise here."""
+    try:
+        from recall_floor import FLOOR, filter_hits
+
+        floor = float(os.environ.get("MB_RECALL_FLOOR") or FLOOR)
+        hits = list(req.get("semantic") or [])
+        return filter_hits(str(req.get("query", "")), hits, req["index_dir"], floor)
+    except Exception:
+        return []
 
 
 # Entrypoint
@@ -366,6 +457,8 @@ def main(argv=None) -> int:
 
     mode = req.get("mode", "compact")
     limit = int(req.get("limit") or os.environ.get("MB_RECALL_LIMIT", "10"))
+    if mode == "inject" and req.get("index_dir"):
+        req["semantic"] = _above_floor(req)
     hits = _build_hits(req)
 
     if mode == "expand":

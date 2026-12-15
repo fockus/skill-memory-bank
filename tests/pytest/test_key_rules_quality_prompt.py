@@ -47,7 +47,7 @@ def test_quality_prompt_custom_architecture_alone_is_a_list() -> None:
 
 
 @pytest.mark.parametrize(("answers", "check"), [
-    ("9\n4\n\n\n\n", lambda s: s.architecture == "microservices"),
+    ("10\n4\n\n\n\n", lambda s: s.architecture == "microservices"),  # 9 presets: 10 is out of range
     ("\nmaybe\nsmall+\n\n\n", lambda s: s.quality == {"tdd": "small+"}),
     ("\n\n\n180/95/70\n50/50/50\n", lambda s: s.quality["coverage"]["overall"] == 50),
 ])

@@ -95,8 +95,8 @@ def write_plan(st: dict, run: str, topic: str, qa: str, bugs: list[dict], bodies
 
 
 def final_qa_returned(st: dict, bank: pathlib.Path, outcome: str) -> None:
-    """Blocked twice → `blocked:<r>`; gate green → `pass`; red → fix plans as items, or `red` past
-    `qa.max_cycles`."""
+    """Blocked twice → `blocked:<r>`; gate green with an executed report → `pass`; no QA evidence
+    counts as blocked; red → fix plans as items, or `red` past `qa.max_cycles`."""
     if outcome.startswith("qa-blocked:"):
         st["final_qa_blocked"] += 1
         if st["final_qa_blocked"] >= 2:
@@ -105,8 +105,12 @@ def final_qa_returned(st: dict, bank: pathlib.Path, outcome: str) -> None:
     qa = pipeline(bank).get("qa") or {}
     gate = qa.get("gate") if isinstance(qa.get("gate"), dict) else {"critical": 0, "major": 0}
     run = final_run(st)
-    if sh("mb-qa-bug.sh", "--mb", str(bank), "gate", "--run", run, "--gate", json.dumps(gate)).returncode == 0:
+    rc = sh("mb-qa-bug.sh", "--mb", str(bank), "gate", "--run", run, "--gate", json.dumps(gate)).returncode
+    if rc == 0:
         st["final_qa"] = "pass"
+        return
+    if rc == 2:  # no report / nothing executed / bad gate: a blocked run, never a pass
+        final_qa_returned(st, bank, "qa-blocked:no-qa-evidence")
         return
     st["final_qa_cycle"] += 1
     max_cycles = qa.get("max_cycles")

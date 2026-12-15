@@ -444,3 +444,29 @@ def test_strips_stale_suffixed_marker_so_no_duplicate(merge_mod, tmp_settings, t
     assert not any("session-memory" in c for c in stop_cmds)
     # ...and the fresh canonical Stop hook is present exactly once
     assert sum("[MB] done" in c for c in stop_cmds) == 1
+
+
+def test_reinstall_keeps_a_hook_the_user_removed_and_adds_new_ones(tmp_settings, tmp_hooks_minimal):
+    assert run_merge(tmp_settings, tmp_hooks_minimal).returncode == 0
+    data = json.loads(tmp_settings.read_text())
+    del data["hooks"]["Stop"]  # the user disables the Stop hook
+    tmp_settings.write_text(json.dumps(data))
+    hooks = json.loads(tmp_hooks_minimal.read_text())
+    hooks["SessionEnd"] = [{"hooks": [{"type": "command", "command": "~/.claude/hooks/new.sh # [memory-bank-skill]"}]}]
+    tmp_hooks_minimal.write_text(json.dumps(hooks))
+
+    for _ in range(2):
+        assert run_merge(tmp_settings, tmp_hooks_minimal).returncode == 0
+
+    after = json.loads(tmp_settings.read_text())["hooks"]
+    assert "Stop" not in after
+    assert "PreToolUse" in after and "SessionEnd" in after
+
+
+def test_install_after_all_managed_hooks_are_gone_reinstalls_everything(tmp_settings, tmp_hooks_minimal):
+    assert run_merge(tmp_settings, tmp_hooks_minimal).returncode == 0
+    tmp_settings.write_text("{}")  # uninstall removed every managed hook
+
+    assert run_merge(tmp_settings, tmp_hooks_minimal).returncode == 0
+
+    assert set(json.loads(tmp_settings.read_text())["hooks"]) == {"PreToolUse", "Stop"}

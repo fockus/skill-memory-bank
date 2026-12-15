@@ -5,7 +5,8 @@ directory (no numpy, no vectors, no embedding model) and scores with Okapi BM25,
 so a per-prompt search process stays ~tens of MB and returns in milliseconds.
 The tokenizer mirrors ``memory_bank_skill.semantic_search.tokenize`` (code-aware
 snake_case/camelCase splits, unicode tokens kept) — keep the two in sync until
-the planned engine unification lands (backlog I-132).
+the planned engine unification lands (backlog I-132). Memory recall then reduces
+tokens to light stems (``terms``); code search does not.
 """
 
 from __future__ import annotations
@@ -65,6 +66,30 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
+# Inflection endings, longest first. Russian inflects heavily ("коммиты" / "коммитов",
+# "языке" / "язык"); English mostly by -s/-ed/-ing. One strip per word, stem kept >= 3.
+_RU_ENDING_TEXT = """иями ями ами ией ием иях ого его ому ему ыми ими ая яя ое ее ые ие ый ий ой ей
+    ам ям ах ях ом ем ов ев ть ти ет ит ут ют ат ят ла ло ли ся сь а я о е ы и у ю ь й"""
+_RU_ENDINGS = tuple(sorted(_RU_ENDING_TEXT.split(), key=len, reverse=True))
+_EN_ENDINGS = ("ing", "ed", "s")
+
+
+def stem(token: str) -> str:
+    """Strip one inflection ending so word forms of one term match (light, no dictionary)."""
+    if len(token) < 4 or not token.isalpha():
+        return token
+    cyrillic = "а" <= token[0] <= "я" or token[0] == "ё"
+    for ending in _RU_ENDINGS if cyrillic else _EN_ENDINGS:
+        if token.endswith(ending) and len(token) - len(ending) >= 3:
+            return token if token.endswith("ss") else token[: -len(ending)]
+    return token
+
+
+def terms(text: str) -> list[str]:
+    """Search terms of ``text``: tokens reduced to their stems."""
+    return [stem(t) for t in tokenize(text)]
+
+
 def load_meta(index_dir) -> list[dict]:
     """All indexed chunk rows from meta.jsonl (the flat, current corpus)."""
     path = Path(index_dir) / "meta.jsonl"
@@ -92,11 +117,11 @@ def search(index_dir, query: str, top_k: int = 5, weights=None) -> list[dict]:
     Scores are BM25 (not cosine): only hits with at least one matching term
     survive, so there is no min-score knob on this path.
     """
-    q_terms = tokenize(query)
+    q_terms = terms(query)
     rows = load_meta(index_dir)
     if not q_terms or not rows:
         return []
-    docs = [tokenize(r["text"]) for r in rows]
+    docs = [terms(r["text"]) for r in rows]
     n = len(docs)
     avgdl = (sum(len(d) for d in docs) / n) or 1.0
     df: dict[str, int] = {}

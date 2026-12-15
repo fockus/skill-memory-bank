@@ -175,16 +175,12 @@ if [[ -f "$glossary_path" && ! -L "$glossary_path" ]]; then
   fi
 fi
 
-# Active plans (not in `done/`)
-if [[ -d "$MB_U/plans" ]]; then
-  active_plans=$(find "$MB_U/plans" -maxdepth 1 -name "*.md" -type f ! -type l 2>/dev/null | sort -r | head -3)
-  if [[ -n "$active_plans" ]]; then
-    echo "--- Active plans ---"
-    while IFS= read -r plan; do
-      echo "  - $(basename "$plan")"
-    done <<< "$active_plans"
-    echo ""
-  fi
+# The active plan (scripts/_lib_plans.sh — the one definition every caller shares)
+active_plan=$(mb_active_plan "$MB_U" || true)
+if [[ -n "$active_plan" ]]; then
+  echo "--- Active plans ---"
+  echo "  - $(basename "$active_plan")"
+  echo ""
 fi
 
 # Codebase summary (from `mb-codebase-mapper`)
@@ -267,7 +263,7 @@ fi
 
 # Latest note
 if [[ -d "$MB_U/notes" ]]; then
-  latest_note=$(find "$MB_U/notes" -name "*.md" -type f 2>/dev/null | sort -r | head -1)
+  latest_note=$(find "$MB_U/notes" -name "*.md" -type f ! -path "*/notes/archive/*" 2>/dev/null | sort -r | head -1)
   if [[ -n "$latest_note" ]]; then
     echo "--- Latest note: $(basename "$latest_note") ---"
     cat "$latest_note"

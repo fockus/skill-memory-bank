@@ -210,3 +210,45 @@ def test_plan_stage_explicit_role_developer_beats_qa_heuristic(tmp_path: Path) -
     (obj,) = _parse_jsonl(r.stdout)
     assert obj["role"] == "developer"
     assert obj["agent"] == "mb-developer"
+
+
+def test_plan_stage_body_keywords_do_not_reroute_from_developer(tmp_path: Path) -> None:
+    """Without a **Role:** line, only the heading routes a stage (performance-simplification
+    Stage 9): a script fix whose body names pytest, coverage or architecture stays developer."""
+    mb = _init_mb(tmp_path)
+    plan = mb / "plans" / "p.md"
+    body = (
+        "**What to do:**\n- fix the sync script; keep the architecture and the SQL metric\n\n"
+        "**Testing:**\n- pytest and bats cover the edge case; coverage stays\n\n"
+        "**DoD:**\n- [ ] tests pass\n"
+    )
+    plan.write_text(_plan([_stage(1, "sync removes stale entries", body)]), encoding="utf-8")
+    r = _run("--target", str(plan), mb=mb)
+    assert r.returncode == 0, r.stderr
+    (obj,) = _parse_jsonl(r.stdout)
+    assert obj["role"] == "developer"
+
+
+def test_verify_plan_cadence_one_pass_at_plan_end_plus_a_marked_checkpoint(tmp_path: Path) -> None:
+    """AGR-134: the plan-end pass is the one verifier pass; a stage marked as a risky checkpoint
+    keeps its own, nothing else gets one."""
+    mb = _init_mb(tmp_path)
+    plan = mb / "plans" / "p.md"
+    risky = "**Checkpoint:** schema migration\n\n- [ ] migrated\n"
+    plan.write_text(
+        _plan(
+            [
+                _stage(1, "do A", "- [ ] a\n"),
+                _stage(2, "migrate", risky),
+                _stage(3, "do C", "- [ ] c\n"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    r = _run("--target", str(plan), "--verify", "plan", mb=mb)
+    assert r.returncode == 0, r.stderr
+    objs = _parse_jsonl(r.stdout)
+    assert [o["verify"] for o in objs] == [False, True, True]
+    assert [o["final_verify"] for o in objs] == [False, False, True]
+    off = _parse_jsonl(_run("--target", str(plan), "--verify", "off", mb=mb).stdout)
+    assert not any(o["verify"] or o["final_verify"] for o in off)

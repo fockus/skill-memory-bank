@@ -1,7 +1,7 @@
 ---
 description: "Creates a detailed work plan with DoD and saves it in memory-bank. Use when multi-stage work needs planning — «составь план», «распланируй задачу»."
 allowed-tools: [Read, Glob, Grep, Bash, Edit, Write, Task]
-argument-hint: <type> <topic>
+argument-hint: "[type] <topic>"
 ---
 
 # Plan: $ARGUMENTS
@@ -22,168 +22,79 @@ SKILL_DIR="${MB_SKILLS_ROOT:-${SKILL_DIR:-$HOME/.claude/skills/memory-bank}}"
 
 ## 0. Validate arguments
 
-Parse `$ARGUMENTS` into `<type> <topic>`. Allowed `type`: `feature`, `fix`, `refactor`, `experiment`. If `type` is missing or not in the allowed set, stop and ask the user. If `topic` is empty, stop and ask.
+Honor explicit arguments. Otherwise infer the type and a short topic slug from the requested outcome
+and the conversation: `fix` restores intended behavior, `refactor` keeps behavior while changing
+structure, `experiment` tests a hypothesis, `feature` adds capability; for mixed work use the primary
+outcome. Ask only if the goal is unknown or plausible readings materially change scope, risk or
+acceptance. Always pass a supported type to the script.
 
-> **Hierarchy reminder:** Phase → Sprint → Stage. See `references/templates.md` § *Plan decomposition* for sizing rules. Cyrillic «Этап / Спринт / Фаза» — legacy alias; the scaffold script will soft-warn if you use them in `<topic>`.
+**Phase → Sprint → Stage** only when the work spans several specs, or one spec must be cut into parts delivered one after another → read `references/templates.md` § Plan decomposition.
 
-## 1. Preparation
+## 1. Prepare and size
 
-Read before you start:
+- List the open plans that touch the same files or topic first, e.g.
+  `grep -l -e '<topic>' -e '<path you will edit>' <bank>/plans/*.md` (`plans/done/` is closed work).
+  Extend or close a matching plan instead of starting a duplicate, and say which one you chose.
+- Reuse loaded context; read the relevant code, tests and contracts. When revising a plan, keep
+  completed work, evidence and stable stage numbers.
+- Size with `references/effort-tiers.md`. A planning request authorizes planning only.
 
-1. `~/.claude/CLAUDE.md` — global rules
-2. `$SKILL_DIR/references/templates.md` — the "Plan decomposition — Phase → Sprint → Stage" section (what a stage is, when to add one)
-3. `./RULES.MD` (project-level, if present) — project-specific decomposition rules
-4. `./.memory-bank/roadmap.md` — current priorities (if present)
-5. `./.memory-bank/checklist.md` — current tasks (if present)
-6. `./.memory-bank/lessons.md` — known anti-patterns (if present)
-7. `./.memory-bank/codebase/*.md` — stack / architecture / conventions / concerns summaries (if populated)
+## 1.5. One plan, one stage
 
-Study the codebase in the context of the topic. Find and read the files relevant to `"$ARGUMENTS"`.
+A plan is one file with a single stage. Group work by observable outcome: a UI, API and test change
+that deliver one behavior stay together. Add a stage only if you can name its boundary:
 
-## 1.5. Decompose — Phase / Sprint / Stage
+- a dependency needs a deliverable before another part can start,
+- a layer or owner change requires an actual handoff,
+- a risky checkpoint needs independent acceptance, such as a migration or public contract,
+- parallel work has disjoint `Files:` and no ordering dependency.
 
-A stage exists to mark a boundary, not to cap size. Add a new stage only when one of these holds:
-
-- **dependency boundary** — the next part needs the previous one finished and in place;
-- **layer or owner change** — e.g. domain → infrastructure, or a different role agent takes over;
-- **risky checkpoint** — a point where you want to stop and confirm before going further (a migration, a public contract);
-- **parallel chunk** — a piece whose `Files:` are disjoint from the other stages, so it can run in its own wave.
-
-Otherwise keep the work in one stage. A single-stage plan is valid and is the usual shape for
-small/standard work (`references/effort-tiers.md`); splitting without a boundary only adds hand-offs
-and checks. There is no file, test or time limit per stage and no minimum stage count.
-Plan coarse; decompose as needed — ADaPT: an item that turns out too big is split during `/mb work`,
-only that item (`references/adapt.md`).
-
-**MB Team plans:** split into tracks of at most `team.tiers.suggest.split_lines` changed lines (1–1.5k) and mark
-each track `Tier: simple|medium|complex` with one reason; a complex track becomes a complex core plus
-simple/medium satellites. Rules and `tier suggest`: `references/team-tiers.md`.
-
-| Shape of the work | Target structure | Plan file(s) |
-|-------------------|------------------|--------------|
-| One coherent change, one session | **Plain plan** (no Phase/Sprint) | 1 file, usually 1 stage |
-| Several boundaries, several days | **One Sprint** = one plan file | 1 file, roughly up to ~7 stages as a guideline |
-| ≥ 2 Sprints with dependencies | **Phase** roadmap + one plan file per Sprint | 1 roadmap + N Sprint plan files |
-
-### Phase-level workflow
-
-If the work expands into a **Phase** (≥2 Sprints with dependencies):
-
-1. **Name Sprints up front** — list them with the architectural boundary that separates each, before any scaffolding.
-2. **Scaffold one plan file per Sprint** — call `mb-plan.sh` multiple times with suffixed topics, e.g. `<topic>_sprint1`, `<topic>_sprint2`. Each Sprint file gets its own `## Gate`.
-3. **Add a Phase entry to `roadmap.md`** — a dedicated section like `## Phase: <topic>` with:
-   - One-line goal
-   - Sprint list (ordered, with status: `⬜ planned` / `🟡 in progress` / `✅ done`)
-   - Cross-Sprint dependencies (which Sprint must finish before another starts)
-   - Phase-level Gate (the criterion that closes the Phase, broader than any individual Sprint Gate)
-4. **Run `mb-plan-sync.sh` once per Sprint file** so each Sprint gets its own `<!-- mb-active-plan -->` block; only the currently-active Sprint should be marked active in `roadmap.md`.
+A single-stage plan is the default, not a shortcut. If an item later proves too large, `/mb work`
+splits just that item (ADaPT, `references/adapt.md`). Track sizing for `/mb team`:
+`references/team-tiers.md`. A plan that wraps a spec (`linked_spec:` and `tasks:` frontmatter):
+`references/templates.md` § Plan as execution wrapper.
 
 ## 2. Scaffold the plan file
 
-Use the scaffolding script — it creates the file with one `<!-- mb-stage:1 -->` stage (markers are what `mb-plan-sync.sh` relies on later); add more stages only at the boundaries from section 1.5:
+For a new plan, pass `--tier <tier>` and `--no-qa` when the user asks to skip QA; otherwise the
+scaffold resolves `qa:` from the tier and project settings.
 
 ```bash
-bash "$SKILL_DIR"/scripts/mb-plan.sh <type> "<topic>"
-# Prints the created path, for example:
-# .memory-bank/plans/2026-04-21_refactor_<topic>.md
+bash "$SKILL_DIR"/scripts/mb-plan.sh "$type" "$topic" --tier "$tier"
 ```
 
-Size the plan with `references/effort-tiers.md`, then pass `--tier <tier>` and `--no-qa` when the user asks to skip QA; the scaffold writes the `qa:` declaration (`references/effort-tiers.md` § QA declaration).
-
-### SDD-lite flags (optional)
-
-When the topic has a pre-written EARS-validated context document under `.memory-bank/context/`, the scaffold can link it automatically:
-
-```bash
-# Auto-detect: looks for .memory-bank/context/<sanitized_topic>.md
-bash "$SKILL_DIR"/scripts/mb-plan.sh <type> "<topic>"
-
-# Explicit context path (any location)
-bash "$SKILL_DIR"/scripts/mb-plan.sh <type> "<topic>" --context path/to/context.md
-
-# Strict mode: require context AND pass EARS validation (mb-ears-validate.sh exit 0)
-bash "$SKILL_DIR"/scripts/mb-plan.sh <type> "<topic>" --sdd
-```
-
-When a context file is resolved (auto-detected or explicit), the scaffold injects a `## Linked context` section right after Context with a Markdown link. Use `--sdd` for spec-driven work where requirements must be EARS-validated before any planning happens — the script fails fast otherwise.
+Use the printed path. Keep the baseline, frontmatter, QA declaration and any QA DoD item. The helper
+auto-links an existing topic context; `--context <path>` names another file, `--sdd` requires EARS.
 
 ## 3. Fill in the plan
 
-Open the created file and fill each section. Required structure:
+Follow the compact example in `references/templates.md`; drop unused scaffold hints. A plan states
+outcomes (AGR-131): Context, the stage with `Files:` and a DoD, one Gate. The DoD, `Files:` and the
+constraints are the contract; **What to do** is a suggested route (AGR-126).
 
-- **Context** — problem, expected result, related files
-- **Stages** — each wrapped with `<!-- mb-stage:N -->` markers (do not remove them), with:
-  - Clear title
-  - *Files:* — the files the stage edits; `/mb work` computes parallel waves from these lines
-  - *What to do* — concrete actions
-  - *Testing (TDD — tests BEFORE implementation)* and *DoD (SMART)* — for the plan as a whole; give a
-    stage its own only when it has its own verifiable boundary. Every DoD item answers «how do we verify?».
-  - *Code rules* — one-line reference to the principles that apply
-- **Risks and mitigation** — table with Risk / Probability / Mitigation
-- **Gate** — overall success criterion (**mandatory** for a Sprint-level plan; single, measurable)
-
-Order stages by dependency. Verification runs once at the end of the plan by default (`/mb work`,
-AGR-075), so a stage does not need its own independent check.
-
-**Sanity check before proceeding:** every stage boundary has a reason from section 1.5, and the whole
-Sprint fits one session's context — if not, revisit section 1.5.
-
-If `lessons.md` has entries relevant to this topic, incorporate them into the stages.
+- **Context** — goal, current gap, scope limits, in a few lines.
+- **Stage** — keep the `<!-- mb-stage:N -->` / `<!-- /mb-stage:N -->` markers around `### Stage N: Title`,
+  a `**Files:**` line with the real edit targets, and the observable result as unchecked `- [ ]` lines
+  under `**DoD:**`. Real prerequisites go on a `**Blocked-by:** 1, 2` line. Add `**Role:** <role>` only
+  when a role other than developer clearly fits.
+- **Testing, Code rules, Risks** — optional; only what is specific to this plan. For money, security,
+  data loss and migrations keep the safeguards, negative tests and recovery steps.
+- **Gate** — one measurable completion condition.
 
 ## 3.5. QA test cases
 
-This step runs only when the plan says `qa: on` in its frontmatter; any `off — …` declaration skips it. When it does, dispatch `mb-qa` exactly once in test-case authoring mode (`agents/mb-qa.md`) with the plan path, the topic, the tier and the requirements source (spec `requirements.md`, linked context, or the plan DoD), using the host adapter table of `commands/qa.md` § run. The cases land in `<bank>/qa/test_cases/<topic>/`.
+Runs only when the plan says `qa: on`: dispatch `mb-qa` exactly once in test-case authoring mode with the plan path, topic, tier and requirements source — host table and case rules in `commands/qa.md` § run (AGR-139); the QA run itself comes after review.
 
-## 4. Synchronize with checklist and roadmap.md
-
-After filling the plan, run:
+## 4. Sync and check once
 
 ```bash
-bash "$SKILL_DIR"/scripts/mb-plan-sync.sh <plan-file-path>
+bash "$SKILL_DIR"/scripts/mb-plan-sync.sh "$plan_path"   # skip when the write hook already synced it
 ```
 
-The script is idempotent and:
-- Adds missing `## Stage N: <name>` sections to `checklist.md` with `⬜` items per DoD
-- Refreshes the `<!-- mb-active-plan -->` block in `roadmap.md`
-- Reports `added=N` so you see what changed
+Check one checklist row per stage and accurate links in `roadmap.md` and `status.md`. A plan alone
+earns no completion marks.
 
-Re-run `mb-plan-sync.sh` while iterating on the plan — it will reconcile new stages without touching old ones.
+## 5. Next step
 
-## 5. Update Memory Bank core files
-
-1. `roadmap.md` — already updated by the sync script; add a 1-2 sentence focus line if the direction shifted
-2. `status.md` — move relevant phase into "In progress"
-3. `notes/` — optional: create `YYYY-MM-DD_HH-MM_plan-<topic>.md` with a 5-10 line summary if the plan is non-trivial
-
-## Plan as execution wrapper
-
-A plan file can serve as a thin **sprint slice** over an existing spec, rather than
-the canonical decomposition itself. Declare the link in the plan's YAML frontmatter:
-
-```yaml
----
-linked_spec: specs/inventory-sync
-tasks: 1-3
----
-```
-
-When `/mb work` resolves `<target>`:
-- It detects `linked_spec` in the frontmatter and loads work-items from
-  `<linked_spec>/tasks.md` (parsed via `mb_work_items.py`).
-- The optional `tasks:` range (e.g., `1-3`) limits execution to that task subset —
-  useful for sprint slicing a large spec across multiple plan files.
-- The plan basename is used only for **traceability** (the `plan` field in JSON output
-  and in `mb-traceability-gen.sh` output) — not for work-item resolution.
-
-Spec tasks (`specs/<topic>/tasks.md`) are the **canonical decomposition**.
-Plan files act as sprint slices OR standalone tactical execution wrappers when
-no spec exists. Do not duplicate task definitions in both locations.
-
-## 6. Next step
-
-Tell the user:
-- Path to the plan file
-- The QA declaration (`qa: on` or `qa: off — <reason>`) and, when on, the number of cases written
-- Number of stages created
-- First stage to execute
-- Reminder: after work, `/verify` (or `/mb verify`) before `/done`
+Report the path, stage count, first actionable stage, real blockers and the QA declaration (with the
+case count when on). After implementation, run `/mb verify` before `/mb done`.

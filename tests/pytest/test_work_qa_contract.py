@@ -7,6 +7,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 WORK = (REPO / "commands" / "work.md").read_text(encoding="utf-8")
+# Stage 7: the 5c2 body moved verbatim to the loop reference; work.md links it.
+LOOP_REF = (REPO / "references" / "work-loop-reference.md").read_text(encoding="utf-8")
 RUNNER = (REPO / "agents" / "mb-qa-runner.md").read_text(encoding="utf-8")
 
 
@@ -17,7 +19,7 @@ def _section(text: str, start: str, end: str) -> str:
 
 
 def test_work_qa_step_names_the_loop_contract():
-    qa = _section(WORK, "### 5c2.", "### 5d.")
+    qa = _section(LOOP_REF, "### 5c2.", "### 5d.")
     for token in ("qa.prepare", "mb-qa-runner", "mb-qa-bug.sh", " gate --run", "qa-cycle",
                   "before_review", "after_review", "on_max_cycles", "BLOCKED", "qa/test_cases/",
                   "expected_build", "qa.md` § run"):
@@ -42,7 +44,7 @@ def test_runner_checks_expected_build_and_tags_bugs_with_the_run():
 def test_work_qa_halts_on_any_unrun_scenario():
     # A dead stand gives BLOCKED + "stand down" SKIP; any of them means QA did not finish and must halt,
     # otherwise a run with no executed scenario reaches the gate with zero bugs and passes.
-    qa = _section(WORK, "### 5c2.", "### 5d.")
+    qa = _section(LOOP_REF, "### 5c2.", "### 5d.")
     assert "Any scenario BLOCKED or SKIP" in qa
     assert "Every scenario BLOCKED" not in qa
     assert "any scenario BLOCKED or SKIP" in WORK  # the --auto hard-stop table row

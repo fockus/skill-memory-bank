@@ -34,20 +34,19 @@ check_srp() {
     fi
   done
   (( ${#offenders[@]} == 0 )) && return 0
-  # Size alone is a split candidate (WARNING). With --base, a file this change pushed over
-  # the threshold (or created over it) blocks: CRITICAL. Canon: rules/RULES.md § SOLID.
-  local i sev rationale base_n
+  # Size is a split candidate, never a blocker: a line count says nothing about
+  # how many responsibilities a file has. With --base the warning names the
+  # crossing. Canon: rules/RULES.md § SOLID.
+  local i rationale base_n
   for i in "${!offenders[@]}"; do
-    sev="WARNING"
     rationale="File exceeds SRP threshold (>${SRP_THRESHOLD}); split candidate."
     if [[ -n "${BASE_REF:-}" ]]; then
       base_n="$(_srp_lines_at_base "${offenders[$i]}")"
       if (( ${base_n:-0} <= SRP_THRESHOLD )); then
-        sev="CRITICAL"
-        rationale="This change pushed the file over the SRP threshold (${base_n:-0} → ${counts[$i]} lines); split it."
+        rationale="This change pushed the file over the SRP threshold (${base_n:-0} → ${counts[$i]} lines); split candidate."
       fi
     fi
-    emit_violation "solid/srp" "$sev" "${offenders[$i]}" 1 \
+    emit_violation "solid/srp" "WARNING" "${offenders[$i]}" 1 \
       "${counts[$i]} lines" "$rationale" "solid/srp" "baseline"
   done
 }

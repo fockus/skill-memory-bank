@@ -101,7 +101,8 @@ PROFILE_JSON="$(cd "$REPO" && bash "$SCRIPT_DIR/mb-profile.sh" path 2>/dev/null 
 # the rubric as authored.
 QUALITY_JSON="$(cd "$REPO" && bash "$SCRIPT_DIR/mb-profile.sh" quality --json --mb="$BANK" 2>/dev/null || printf '{}')"
 
-PIPELINE="$BANK/pipeline.yaml"
+# The pipeline the run uses (named pipelines, .mb-config), not only <bank>/pipeline.yaml.
+PIPELINE="$(bash "$SCRIPT_DIR/mb-pipeline.sh" path "$BANK" 2>/dev/null || true)"
 [ -f "$PIPELINE" ] || PIPELINE="$SKILL_ROOT/references/pipeline.default.yaml"
 
 export MBR_REPO="$REPO" MBR_BANK="$BANK" MBR_SPEC="$SPEC" \

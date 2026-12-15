@@ -207,6 +207,9 @@ def decide(f: dict) -> tuple[str, int]:
     if b and (b["exceeded"] or (f["steps"] > 0 and b["spent"] / f["steps"] > b["total"] - b["spent"])):
         return "stop_budget", 0
     items = f["items"]
+    halted = [i for i in items if i.get("stop_human") and not i["closed"]]
+    if halted:
+        return f"stop_human {halted[0]['stop_human']}", 0
     if any(i["stalls"] >= 2 for i in items):
         return "stop_human stall", 0
     stalled = [i for i in items if i["stalls"] == 1 and not i["pivoted"]]

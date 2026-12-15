@@ -82,7 +82,8 @@ EOF
   _stub_python3 '[{"score":0.9,"source":"notes/a.md","kind":"note","text":"'"$body"'","anchor":"p0"}]'
   # MB_SEMANTIC_PY pins the stub: a physically present hooks/.venv would
   # otherwise win sc_semantic_py resolution and run the real CLI (non-hermetic).
-  run env MB_SEMANTIC_PY="$STUB/python3" MB_SEMANTIC=auto bash "$HOOK" <<< '{"prompt":"how do we deploy the kamal proxy host","cwd":"'"$PROJ"'"}'
+  # MB_RECALL_FLOOR=0: this test checks the rendering; the floor has its own tests.
+  run env MB_SEMANTIC_PY="$STUB/python3" MB_SEMANTIC=auto MB_RECALL_FLOOR=0 bash "$HOOK" <<< '{"prompt":"how do we deploy the kamal proxy host","cwd":"'"$PROJ"'"}'
   [ "$status" -eq 0 ]
   [[ "$output" == *"Relevant Memory"* ]]
   # Compact form: the stable id (human-readable slug + short hash, anchor :p0), the

@@ -67,7 +67,7 @@ Locale resolution (highest → lowest): `--lang` flag → `MB_LANG` env → `.me
 
 The agent should invoke `scripts/mb-init-bank.sh --lang=<resolved> --storage=<resolved> [--agent=<resolved>]` to copy the correct `templates/locales/<lang>/.memory-bank/` bundle and wire the storage layout. Canonical anchors (`<!-- mb-active-plans -->`, `## Ideas`, `## ADR`) stay English across every locale — every `mb-*` script depends on them.
 
-> **Rules-only mode reminder.** A project may deliberately have *neither* local nor global Memory Bank (`[MEMORY BANK: ABSENT]`). In that case `/mb` lifecycle commands stay inactive, but the **engineering rules baseline still applies**: TDD, SOLID, Clean Architecture / FSD, DRY/KISS/YAGNI, Testing Trophy, protected files, no placeholders. Skipping `/mb init` is a valid user choice — never auto-initialize on first response.
+> **Rules-only mode reminder.** A project may deliberately have *neither* local nor global Memory Bank (`[MEMORY BANK: ABSENT]`). In that case `/mb` lifecycle commands stay inactive, but the **engineering rules baseline still applies**: SOLID, DRY, KISS, YAGNI, protected files, no placeholders, and "match the conventions already in the code" — no architecture defaults (AGR-138). Skipping `/mb init` is a valid user choice — never auto-initialize on first response.
 
 ---
 
@@ -87,6 +87,14 @@ Core files (templates — `${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/r
 - `adr.md` — header only (ADR registry, filled by `/mb adr`)
 - `progress.md` — header
 - `lessons.md` — header
+
+**Starting rules profile (AGR-138).** `mb-init-bank.sh` counts the project's source files (git-tracked or not-ignored, outside docs, dependencies and build output). Fewer than 3 → the full base set (`architecture: ["modular-monolith", "clean", "fsd", "ddd"]`, Testing Trophy on); 3 or more → `architecture: "existing"` — match the conventions already in the code, SOLID/DRY/KISS/YAGNI on top. An architecture already saved in the user or project rules profile is kept. It prints one line, for example:
+
+```
+mb-init-bank: Rules profile: existing code (42 source files) — architecture `existing`: match the conventions already in the code, SOLID/DRY/KISS/YAGNI on top; change: /mb rules set architecture <name[,name]>
+```
+
+Relay that line to the user. Precedence: project rule files (`RULES.md`, the rules profile) over existing code conventions over the skill defaults.
 
 **If `--minimal` — stop here.** Report `[MEMORY BANK: INITIALIZED]` + a hint to run `/mb start`.
 
@@ -194,6 +202,8 @@ If the answer is `y`, run:
 ```bash
 mb-profile.sh init --scope=project [--role=...] [--stack=...] [--architecture=...] [--delivery=...]
 ```
+
+Step 1 already wrote `.memory-bank/rules-profile.json` with its architecture. `init` rewrites the whole file, so for role/stack/delivery on an existing profile use `mb-profile.sh set --scope=project --file=.memory-bank/rules-profile.json role=<role> stack=<stack>`, and change the architecture only through `/mb rules set architecture <name[,name]>`.
 
 Do **not** make profile setup mandatory. Skipping a profile keeps the immutable safety baseline active without any reduction in safety guarantees.
 

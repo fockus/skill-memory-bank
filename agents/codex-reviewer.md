@@ -45,7 +45,13 @@ run that command as given, then normalize its output file.
    One retry on timeout or empty output at `model_reasoning_effort=medium`; two failures → SKIPPED
    ("codex timed out twice").
 5. **Normalize** the raw output: every finding is an issue with `severity` ∈ `blocker|major|minor|info`,
-   `file`, `line` (null if unknown), `description`, `recommendation`. `verdict` is `APPROVED` only with an
+   `file`, `line` (null if unknown), `description`, `recommendation`, and `evidence` — required for
+   blocker and major: `run: <command> -> <observed output>` or `code: <file>:<line> <quoted line>`
+   (`agents/mb-reviewer.md` § Proof and severity by reach). Ask codex for that proof in the prompt. A
+   blocker or major it gives without proof goes back to codex once (one more timeboxed run listing
+   those findings and asking for the run or the code line); still without proof, report it as `minor`
+   with "unproven:" in front of its description — the parser rejects an unproven blocker or major. Blocker and major are for defects
+   in ordinary use; one that needs a contrived setup is `minor`. `verdict` is `APPROVED` only with an
    empty issue list ("approved with notes" → issues + `CHANGES_REQUESTED`; the severity gate decides).
    Deduplicate issues that differ only in wording; in re-review mode add `prior_issues: [{id, status}]`.
 
@@ -55,7 +61,7 @@ run that command as given, then normalize its output file.
 {
   "status": "OK",
   "verdict": "APPROVED",
-  "issues": [{"severity": "major", "file": "src/x.py", "line": 42, "description": "...", "recommendation": "..."}],
+  "issues": [{"severity": "major", "file": "src/x.py", "line": 42, "description": "...", "recommendation": "...", "evidence": "code: src/x.py:42 <quoted line>"}],
   "counts": {"blocker": 0, "major": 1, "minor": 0, "info": 0},
   "prior_issues": [],
   "raw_output": "/absolute/path/to/raw-codex-output.txt",

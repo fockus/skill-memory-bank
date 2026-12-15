@@ -166,17 +166,13 @@ EOF
 # ─── Case 5: strictness=block exits non-zero on CRITICAL ──────────────────────
 
 @test "rules-check: strictness=block exits non-zero on CRITICAL" {
-  # solid/srp is CRITICAL when this change pushes files over the threshold (--base)
-  mkdir -p src
+  # clean_arch/direction is CRITICAL: a domain module importing infrastructure
+  # (file size alone is only a WARNING).
+  mkdir -p src/domain
   git init -q . && git config user.email t@t.t && git config user.name t
   git commit -q --allow-empty -m base
   base="$(git rev-parse HEAD)"
-  for name in alpha beta gamma; do
-    python3 -c "
-for i in range(350):
-    print(f'line_{i} = {i}')
-" > "src/${name}.py"
-  done
+  printf 'from app.infrastructure import db\n' > src/domain/order.py
 
   cat > "$TMPROOT/profile-block.json" <<'EOF'
 {
@@ -191,7 +187,7 @@ for i in range(350):
 EOF
 
   run bash "$CHECK" \
-    --files "src/alpha.py,src/beta.py,src/gamma.py" \
+    --files "src/domain/order.py" \
     --profile "$TMPROOT/profile-block.json" \
     --base "$base" \
     --out json

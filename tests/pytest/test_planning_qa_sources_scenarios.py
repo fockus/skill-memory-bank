@@ -250,7 +250,7 @@ def test_REQ_018__plan_qa_declaration_turns_qa_on_in_work(bank: Path) -> None:
     wrapper(bank, extra="qa: on\n")
     # The declaration is plain plan frontmatter that work.md reads and maps to --qa.
     assert "qa: on" in (bank / "plans" / "w1.md").read_text().splitlines()
-    work = flat(read("commands/work.md"))
+    work = flat(read("references/work-loop-reference.md"))  # step 1 flags + 5c2, moved in Stage 7
     assert re.search(r"plan.s .qa: on. declaration counts as .--qa. for both", work)
     assert re.search(r"@<topic>.*QA from the declaration.*cadence .stage. or .plan.", work)
     on = sh("mb-workflow.sh", "--mb", str(bank), "--host", "claude-code", "--qa", "--json")

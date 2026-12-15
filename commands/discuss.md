@@ -14,6 +14,7 @@ Before creating a non-trivial plan (`/mb plan feature/refactor/...`). Skip for t
 ## Arguments
 
 - `<topic>` — short slug (kebab-case). Becomes the filename: `.memory-bank/context/<topic>.md`.
+- `--deep` — one question per turn for an unclear or contested task (see *Interview — one round by default*). Without it the interview runs in rounds.
 
 ## Workflow
 
@@ -53,7 +54,7 @@ Then gather the rest:
 3. **Prior decisions** — `/mb recall <topic>` over `session/` + `notes/`; check `plans/` and `specs/` for earlier attempts at the same topic.
 4. **External research** (only when the topic involves an external library, protocol, standard, or ecosystem prior art): dispatch the `mb-researcher` subagent (WebSearch/WebFetch) and demand source URLs. Skip for purely internal topics — don't research what the repo already answers.
 
-Compress findings into a **Research digest** — ≤20 lines, each line one fact + citation (`file:line` or URL). Show it to the user before Phase 1; every recommendation in the interview cites the digest or the code. A recommendation without a citation is a guess — say so explicitly.
+Compress findings into a **Research digest** — ≤20 lines, each line one fact + citation (`file:line` or URL). Show it at the top of the first question round as what you found and will keep; every recommendation in the interview cites the digest or the code. A recommendation without a citation is a guess — say so explicitly. Whatever the digest settles — including the project's usual test layers — is a kept decision, not a question.
 
 ### Interview plan
 
@@ -75,9 +76,17 @@ bash "$SKILL_DIR/scripts/mb-interview-artifact-write.sh" install-plan \
 
 **Record the printed `digest` as `PLAN_DIGEST`, and re-record it on every reinstall** (closing a theme, appending a discovered one). The plan path is keyed by TOPIC alone, so a second `/mb discuss <topic>` in another session writes to that very file; the digest is the only handle that ties the close gate below to the plan this run actually installed.
 
-### 5 phases — one question at a time
+### Interview — one round by default
 
-After each phase, restate what was captured and ask the user to confirm before moving on.
+The default interview reaches a confirmed draft in one to three rounds:
+
+1. **One round.** A single message: the Research digest (what you found and will keep), then every open question whose answer changes the result or the risk — usually 2–4 — numbered, each with options and the recommended answer first.
+2. **Answers.** The user replies once. A follow-up round happens only when an answer opens a new decision that changes the result or the risk.
+3. **One confirmation.** Present the drafted decisions for a single confirmation (rule 8), which also carries the "anything to add?" question (rule 12).
+
+For an ordinary feature that is three user turns: the request, the answers, the confirmation. Only the sections the task needs are covered; there is no confirmation after each phase.
+
+**Deep mode.** `/mb discuss <topic> --deep` keeps the one-question deep interview for an unclear or contested task: one question per turn, a restate-and-confirm after each phase, and the depth floor of rule 10.
 
 #### Grilling rules — apply to every question
 
@@ -90,13 +99,13 @@ The 5 phases below are the **coverage checklist**, not a rigid script. While wal
 3. **Follow the dependency tree.** When an answer unblocks a downstream decision, chase that branch to resolution before returning to the next phase — order questions by dependency, not strictly by phase number.
 4. **Stress-test with concrete scenarios.** Don't ask "any edge cases?" in the abstract — invent specific scenarios ("the feed has the product but `price` is null") and force a precise answer on the boundary. (From `grill-with-docs`.)
 5. **Surface contradictions with code.** When stated intent conflicts with what the code actually does, call it out: "the code does X, but you said Y — which is right?" Resolve the contradiction before recording the requirement.
-6. **One question per turn, recommendation first.** Never bundle questions — one decision, wait for the answer, then the next. When using `AskUserQuestion`, put your recommended option first with "(Recommended)" in its label and the rationale in its description.
-7. **Relentless until shared understanding.** Phase coverage is the floor, not the finish line. If an answer opens a new ambiguity, chase it — even outside the 5 phases. Stop interviewing only when no decision remains that could change the requirements.
-8. **Final confirmation gate.** Before writing `context/<topic>.md`, present a numbered summary of every decision taken and get an explicit confirmation. Corrections reopen the affected branch; do not write the file until the summary is confirmed. (Grilling's "do not act until shared understanding is confirmed".)
+6. **One round per turn, recommendation first.** By default ask every independent open question in one numbered round; a question that depends on another answer waits for the next round. In `--deep` mode ask one question per turn and never bundle. When using `AskUserQuestion`, put your recommended option first with "(Recommended)" in its label and the rationale in its description.
+7. **Stop when nothing decisive is open.** The phases are a coverage checklist: cover only the sections the task needs and skip a phase the request or the research already answers. If an answer opens a new ambiguity that changes the result or the risk, put it in the next round — even outside the 5 phases. Stop interviewing when no decision remains that could change the requirements.
+8. **Final confirmation gate.** Before writing `context/<topic>.md`, present a numbered summary of every decision taken and get an explicit confirmation — the only confirmation the default interview asks for. Corrections reopen the affected branch; do not write the file until the summary is confirmed. (Grilling's "do not act until shared understanding is confirmed".)
 9. **Decision ledger.** Maintain a running numbered ledger throughout the interview: every decision taken (`D-NN`: decision + rationale + alternatives rejected) and every open question discovered. An answer that spawns new questions puts them on the ledger before you continue — nothing gets dropped because a branch ran long. The ledger is what rule 8 presents for confirmation, and it lands in the file as `## Decision Log` + `## Open Questions`.
-10. **Depth floor, no question cap.** A phase is done when questioning stops producing new information — not when it "feels covered". Heuristic: if the last two answers changed nothing on the ledger, move on; while answers keep changing requirements, keep asking. Never cut the interview short to save turns.
+10. **Ask only what changes the result or the risk.** Do not ask what the code, the project's conventions (including its usual test layers) or an earlier answer already settles. In `--deep` mode the depth floor applies: a phase is done when questioning stops producing new information — if the last two answers changed nothing on the ledger, move on; while answers keep changing requirements, keep asking.
 11. **No generation with open topics.** Do not generate any artifact while the interview plan still has open `- [ ]` topics — return to each open theme and ask the missing questions before generating (REQ-002). This is enforced by code, not by judgement: the blocking `mb-interview-artifact-check.sh plan … --require-closed` call in **Write & finalize** step 1 is what permits generation. Cancelling mid-interview keeps `status: draft` and preserves the plan file for resume (REQ-019).
-12. **Final "anything to add?" gate.** Once the interview plan has no open topics, ask the user a final "anything to add?" question before generation (REQ-003). A non-empty answer reopens the discussion iteration and records the new material on the decision ledger (REQ-004); only an explicit "no" lets generation proceed. Separate from rule 8 (the decision-summary confirmation) — this gate does not replace it.
+12. **Final "anything to add?" gate.** Once the interview plan has no open topics, ask the user a final "anything to add?" question before generation (REQ-003), in the same message as the rule-8 summary rather than as a separate turn. A non-empty answer reopens the discussion iteration and records the new material on the decision ledger (REQ-004); only an explicit "no" lets generation proceed — a reply that confirms the summary and adds nothing is that "no". It shares the message with rule 8 but does not replace it: both the confirmation and the "no" are required.
 13. **Glossary.** When a term is resolved during the interview, record it immediately in `$MB_PATH/glossary.md` — never the literal `.memory-bank/glossary.md`, which does not exist in a project whose bank is registered globally — through `bash "$SKILL_DIR/scripts/mb-glossary.sh" upsert --mb "$MB_PATH" --term-file <file> --definition-file <file>` (never a raw prompt write). The file is created lazily on the first term, one line per entry as «term — definition». Exit 1 means a conflict: an existing entry for that term disagrees, or the glossary already holds contradictory rows. Challenge the conflict with the user before recording the requirement (REQ-018).
 14. **Fast-to-code bypass.** At any point the user may explicitly choose fast-to-code mode to skip the remaining interview and decomposition steps; record the choice and its quality trade-off in the context frontmatter (REQ-020). Quality mode stays the default for every interview.
 
@@ -153,7 +162,7 @@ After all REQs are drafted, run the validator on the in-memory draft:
 echo "$DRAFT_REQ_BLOCK" | bash "$SKILL_DIR/scripts/mb-ears-validate.sh" -
 ```
 
-If exit ≠ 0, surface every violation back to the user and re-prompt for that specific REQ.
+If exit ≠ 0, fix the wording yourself; ask the user only when a violation hides an unclear intent, and then in the next round.
 
 #### Phase 3 — Non-Functional Requirements
 
@@ -168,18 +177,18 @@ Performance, security, scale, observability. Capture as `**NFR-NNN**: <descripti
 
 What breaks at boundaries? What happens when dependencies fail? What's the worst-case input? Apply grilling rule 4 — probe each with a **concrete scenario**, not an abstract category.
 
-### Batch mode
+### Question rounds
 
-`/mb discuss <topic> --batch` trades the one-question-at-a-time cadence for frontier rounds. `--batch` overrides grilling rule 6 (one question per turn) and only that rule — every other grilling rule still holds.
+Frontier rounds are the default cadence of grilling rule 6; `--batch` is still accepted and changes nothing. `--deep` replaces the rounds with one question per turn and changes only that cadence — every other grilling rule still holds.
 
 - **Frontier round.** Ask the whole current frontier of unblocked questions in one numbered round, with a recommendation on each question (REQ-015).
 - **Tool limit.** On hosts with `AskUserQuestion`, batch up to 4 questions per call and issue several calls in one round when the frontier exceeds four.
 - **Degradation.** On a host without an interactive question tool, the round degrades to a numbered plain-text list — it is never skipped (REQ-016).
 - **Partial answers.** When a round is only partially answered, answered themes close `- [x]` while every unanswered question stays `- [ ]` in the interview plan and returns in the next frontier (REQ-022).
-- **Fact-finding, parallel.** Before asking the round, fact-find every unblocked frontier question from the same sources as Phase 0 (code graph / semantic-search / grep; `mb-researcher` only for external topics); on a host that provides subagent dispatch, run the fact-finding in parallel subagents, one per frontier question (REQ-055).
+- **Fact-finding, parallel.** Before asking the round, fact-find every unblocked frontier question that Phase 0 did not already answer, from the same sources as Phase 0 (code graph / semantic-search / grep; `mb-researcher` only for external topics); on a host that provides subagent dispatch, run the fact-finding in parallel subagents, one per frontier question (REQ-055).
 - **Fact-finding, citation.** Each per-question recommendation must cite the found fact (`file:line` or URL), never a guess (REQ-015).
 - **Fact-finding, honest degradation.** On a host whose manifest lists `platform_limited: subagents`, run the same fact-finding sequentially in the main agent — never skipped — and report the degradation to the user in one line (REQ-056, AGR-013).
-- **Default off.** Without `--batch` the default is unchanged: one question per turn, with no parallel subagent dispatch (D-18).
+- **Deep mode.** With `--deep` the interview asks one question per turn, with no parallel subagent dispatch (D-18).
 
 ### Self-interview
 
@@ -191,7 +200,7 @@ What breaks at boundaries? What happens when dependencies fail? What's the worst
 - **Auto mode.** With `--auto` the run does not block on assumptions and offers their review after completion (REQ-014).
 - **`--auto` needs `--self`.** `--auto` without `--self` is a usage error raised before writing any files.
 - **Non-empty brief.** An empty or whitespace-only brief is a usage error raised before writing any files.
-- **Batch is orthogonal.** `--batch` is compatible with `--self` and changes only the frontier size, not the answer mode.
+- **Deep is orthogonal.** `--deep` is compatible with `--self` and changes only the frontier size, not the answer mode.
 - **Draft resume.** An existing `draft` context resumes the saved interview plan rather than starting over.
 - **Ready context.** An existing `ready` context keeps the current edit / overwrite / cancel choice unchanged.
 
@@ -214,7 +223,7 @@ bash "$SKILL_DIR/scripts/mb-interview-artifact-check.sh" plan "$MB_PATH/tmp/inte
 
    **Re-run the same gate command immediately before each publication** — before rendering `context/<topic>.md` and again before publishing the transcript — and require the same digest both times. Exit 0 in this step describes the file as it was at this instant only; between the gate and the write, a concurrent run can install an open plan over it, and a verdict that is never re-bound to the file it judged is a verdict about a file that may no longer exist.
 
-2. Render `context/<topic>.md` using the template in `references/templates.md` (`## Context (context/<topic>.md)` section). Write it thoroughly: include the **Research digest** (with its citations), the **Decision Log** (decision → rationale → alternatives rejected, from the ledger), and **Open Questions** (anything deferred, so `/mb plan` addresses or explicitly parks each). Every REQ must trace back to a ledger decision — no requirement appears out of thin air.
+2. Render `context/<topic>.md` using the template in `references/templates.md` (`## Context (context/<topic>.md)` section). Keep only the sections the task needs, and always include the **Research digest** (with its citations), the **Decision Log** (decision → rationale → alternatives rejected, from the ledger), and **Open Questions** (anything deferred, so `/mb plan` addresses or explicitly parks each). Every REQ must trace back to a ledger decision — no requirement appears out of thin air.
 3. Run `bash "$SKILL_DIR/scripts/mb-ears-validate.sh" "$CONTEXT_FILE"`. If it fails, fix in place and retry — do not commit invalid state.
 4. Run `bash "$SKILL_DIR/scripts/mb-traceability-gen.sh" "$MB_PATH"` so the matrix picks up new REQs.
 5. Update frontmatter `status: ready`.

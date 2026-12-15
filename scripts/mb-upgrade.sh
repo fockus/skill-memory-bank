@@ -154,7 +154,9 @@ echo "Local:  $local_version ($local_commit)"
 
 # ═══ Fetch from remote ═══
 echo "[info] Fetching from origin..."
-if ! git fetch origin 2>&1 | grep -v "^$" | head -5; then
+# A stalled HTTPS transfer (<1 KB/s for 30 s) aborts instead of hanging the upgrade.
+GIT_NET=(-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30)
+if ! git "${GIT_NET[@]}" fetch origin 2>&1 | grep -v "^$" | head -5; then
   : # may be a no-op if already up to date
 fi
 
@@ -206,7 +208,7 @@ fi
 
 # ═══ Apply ═══
 echo "[info] git pull --ff-only origin $branch..."
-if ! git pull --ff-only origin "$branch"; then
+if ! git "${GIT_NET[@]}" pull --ff-only origin "$branch"; then
   echo "[error] git pull failed (possibly divergent branches)" >&2
   echo "[hint] Manually: cd $SKILL_DIR && git pull" >&2
   exit 4

@@ -119,9 +119,12 @@ setup() {
 @test "doc's 5g sequences mb-work-state.sh done then mb-work-checkbox.sh flip, refusal means gate not passed" {
   run grep -q "mb-work-checkbox.sh flip" "${DOCS[@]}"
   [ "$status" -eq 0 ]
-  # ordering is a within-file property — both anchors live in work.md's step 5g
-  done_line=$(grep -n "mb-work-state.sh done" "$DOC" | head -1 | cut -d: -f1)
-  flip_line=$(grep -n "mb-work-checkbox.sh flip" "$DOC" | head -1 | cut -d: -f1)
+  # ordering is a within-file property — both anchors live in the 5g sequence
+  # that `mb-work-state.sh close` runs (moved to the loop reference in Stage 7)
+  local seq="$REPO_ROOT/references/work-loop-reference.md"
+  grep -q "mb-work-state.sh close <item_no>" "$DOC"
+  done_line=$(grep -n "mb-work-state.sh done" "$seq" | head -1 | cut -d: -f1)
+  flip_line=$(grep -n "mb-work-checkbox.sh flip" "$seq" | head -1 | cut -d: -f1)
   [ -n "$done_line" ]
   [ -n "$flip_line" ]
   [ "$done_line" -lt "$flip_line" ]

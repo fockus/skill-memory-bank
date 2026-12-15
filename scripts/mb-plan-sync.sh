@@ -15,6 +15,10 @@
 #     Match key = basename. Re-sync replaces the line; different plan appends.
 #   - Legacy singular `<!-- mb-active-plan -->` marker auto-upgrades to plural.
 #   - status.md is optional — if present, it gets the same upsert.
+#   - Prune: entries of plans found nowhere (not in plans/, plans/done/ or plans/archive/,
+#     where /mb compact moves closed plans) leave checklist.md and the active-plans blocks
+#     of roadmap.md and status.md; each removed entry is printed. Called with the path of a
+#     deleted plan that still has entries, it only prunes.
 #
 # Exit codes: 0 OK, 1 usage/missing file, 2 parse error.
 
@@ -29,19 +33,68 @@ PLAN_FILE="${1:?Usage: mb-plan-sync.sh <plan-file> [mb_path]}"
 MB_PATH=$(mb_resolve_path "${2:-}")
 MB_U="$(mb_user_dir "$MB_PATH")"
 
+CHECKLIST="$MB_U/checklist.md"
+PLAN_MD="$MB_U/roadmap.md"
+STATUS_MD="$MB_U/status.md"
+PLANS_DIR="$MB_PATH/plans"
+BASENAME=$(basename "$PLAN_FILE")
+
+# prune_deleted_plans — drop, and print, every entry of a plan found nowhere.
+prune_deleted_plans() {
+  [ ! -f "$CHECKLIST" ] || python3 "$SCRIPT_DIR/mb-checklist-v2.py" prune \
+    --checklist "$CHECKLIST" --plans-dir "$PLANS_DIR" | sed -n 's/^pruned /[sync] pruned /p'
+  local f
+  for f in "$PLAN_MD" "$STATUS_MD"; do
+    [ -f "$f" ] || continue
+    MB_PRUNE_FILE="$f" MB_PRUNE_PLANS="$PLANS_DIR" python3 - <<'PY'
+import os, re
+from pathlib import Path
+path, plans = Path(os.environ["MB_PRUNE_FILE"]), Path(os.environ["MB_PRUNE_PLANS"])
+lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+out, inside = [], False
+for line in lines:
+    if "<!-- mb-active-plans -->" in line:
+        inside = True
+    elif "<!-- /mb-active-plans -->" in line:
+        inside = False
+    elif inside:
+        m = re.search(r"\]\(plans/([^)/]+\.md)\)", line)
+        if m and not any((plans / sub / m.group(1)).is_file() for sub in ("", "done", "archive")):
+            print(f"[sync] pruned {path.name} entry: plans/{m.group(1)}")
+            continue
+    out.append(line)
+if out != lines:
+    path.write_text("".join(out), encoding="utf-8")
+PY
+  done
+}
+
+# finalize — roadmap-sync + traceability-gen (best-effort — warn, don't fail). The shared
+# batch hook finalizes once after all plan upserts (MB_PLAN_SYNC_DEFER_FINALIZE=1).
+finalize() {
+  [ "${MB_PLAN_SYNC_DEFER_FINALIZE:-0}" = "1" ] && return 0
+  if [ -x "$SCRIPT_DIR/mb-roadmap-sync.sh" ]; then
+    "$SCRIPT_DIR/mb-roadmap-sync.sh" "$MB_PATH" || echo "[warn] mb-roadmap-sync.sh failed (non-fatal)" >&2
+  fi
+  if [ -x "$SCRIPT_DIR/mb-traceability-gen.sh" ]; then
+    "$SCRIPT_DIR/mb-traceability-gen.sh" "$MB_PATH" || echo "[warn] mb-traceability-gen.sh failed (non-fatal)" >&2
+  fi
+  return 0
+}
+
 if [ ! -f "$PLAN_FILE" ]; then
+  if grep -qF -- "$BASENAME" "$CHECKLIST" "$PLAN_MD" "$STATUS_MD" 2>/dev/null; then
+    prune_deleted_plans
+    echo "[sync] plan=$BASENAME removed (file deleted)"
+    finalize
+    exit 0
+  fi
   echo "[error] Plan not found: $PLAN_FILE" >&2
   exit 1
 fi
 
-CHECKLIST="$MB_U/checklist.md"
-PLAN_MD="$MB_U/roadmap.md"
-STATUS_MD="$MB_U/status.md"
-
 [ -f "$CHECKLIST" ] || { echo "[error] checklist.md not found: $CHECKLIST" >&2; exit 1; }
 [ -f "$PLAN_MD" ]   || { echo "[error] roadmap.md not found: $PLAN_MD" >&2; exit 1; }
-
-BASENAME=$(basename "$PLAN_FILE")
 
 # Date from basename prefix YYYY-MM-DD_, fallback to today's date.
 if [[ "$BASENAME" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then
@@ -213,6 +266,7 @@ upsert_active_plan_entry "$PLAN_MD"   "$BASENAME" "$PLAN_DATE" "$plan_title"
 if [ -f "$STATUS_MD" ]; then
   upsert_active_plan_entry "$STATUS_MD" "$BASENAME" "$PLAN_DATE" "$plan_title"
 fi
+prune_deleted_plans
 
 # ═══════════════════════════════════════════════════════════════
 # Report
@@ -220,14 +274,4 @@ fi
 stage_count=$(printf '%s\n' "$stages" | grep -c . || true)
 echo "[sync] plan=$BASENAME stages=$stage_count added=$added_count"
 
-# ═══════════════════════════════════════════════════════════════
-# Chain: roadmap-sync + traceability-gen (best-effort — warn, don't fail)
-# ═══════════════════════════════════════════════════════════════
-# The shared batch hook finalizes once after all plan upserts.
-[ "${MB_PLAN_SYNC_DEFER_FINALIZE:-0}" = "1" ] && exit 0
-if [ -x "$SCRIPT_DIR/mb-roadmap-sync.sh" ]; then
-  "$SCRIPT_DIR/mb-roadmap-sync.sh" "$MB_PATH" || echo "[warn] mb-roadmap-sync.sh failed (non-fatal)" >&2
-fi
-if [ -x "$SCRIPT_DIR/mb-traceability-gen.sh" ]; then
-  "$SCRIPT_DIR/mb-traceability-gen.sh" "$MB_PATH" || echo "[warn] mb-traceability-gen.sh failed (non-fatal)" >&2
-fi
+finalize

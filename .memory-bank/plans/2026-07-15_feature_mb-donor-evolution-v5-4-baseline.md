@@ -7,7 +7,7 @@ linked_spec: specs/mb-donor-evolution
 tasks: 1-6
 depends_on: []
 parallel_safe: false
-status: queued
+status: cancelled
 created: 2026-07-15
 owner: main-agent (Fable) — plan; /mb work — execution
 roles: "implement=sonnet · review=codex gpt-5.5 · judge=opus"

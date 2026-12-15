@@ -3,10 +3,13 @@
 #
 # Contract:
 #   mb-test-run.sh --changed-since <git-ref> | --files <path>[,<path>...]
-#   JSON gains: selection ("targeted"|"full"), selected ([test files]; [] for full),
-#   reason (why a targeted request fell back to full; null otherwise).
+#   JSON gains: selection ("targeted"|"none"; "full" only for a custom test command),
+#   selected ([test files]; [] otherwise), reason (why the selection widened or is empty).
 #   Without the flags the output is byte-identical to the previous runner.
-#   Fallback is always the full suite, never "nothing ran".
+#   AGR-134: a targeted request never becomes a full run. An unmapped file or a shared
+#   test-infra change selects the tests of its package; with nothing selected no test runs
+#   (the full suite runs once, before the first push). A selection over half of the suite's
+#   test files runs nothing either (AGR-145) unless --allow-full is given.
 
 load lib/assert
 
@@ -106,43 +109,44 @@ assert_same_as_head() {
   echo "$output" | jq -e '.tests_total == 1'
 }
 
-@test "targeted python: conftest.py change falls back to full with reason" {
+@test "targeted python: conftest.py change runs the tests of its package with reason" {
   make_python_fixture
   printf '# touched\n' >"$PY/tests/conftest.py"
-  run bash "$RUN" --dir "$PY" --changed-since HEAD --out json
+  run bash "$RUN" --dir "$PY" --changed-since HEAD --allow-full --out json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.selection == "full"'
-  echo "$output" | jq -e '.selected == []'
+  echo "$output" | jq -e '.selection == "targeted"'
+  echo "$output" | jq -e '.selected == ["tests/test_a.py","tests/test_b.py"]'
   assert_substring "$(echo "$output" | jq -r '.reason')" "tests/conftest.py"
   echo "$output" | jq -e '.tests_total == 3'
 }
 
-@test "targeted python: a change with no mapped tests falls back to full with reason" {
+@test "targeted python: a change with no mapped tests runs nothing and says so" {
   make_python_fixture
   printf 'def c():\n    return 33\n' >"$PY/c.py"
   run bash "$RUN" --dir "$PY" --changed-since HEAD --out json
-  echo "$output" | jq -e '.selection == "full"'
-  assert_substring "$(echo "$output" | jq -r '.reason')" "no tests mapped"
-  echo "$output" | jq -e '.tests_total == 3'
+  echo "$output" | jq -e '.selection == "none" and .selected == []'
+  assert_substring "$(echo "$output" | jq -r '.reason')" "no tests mapped to changed files: c.py"
+  assert_substring "$(echo "$output" | jq -r '.reason')" "before a push or PR"
+  echo "$output" | jq -e '.tests_total == 0 and .not_applicable == true and .tests_pass == null'
 }
 
-@test "targeted python: invalid ref falls back to full with reason" {
+@test "targeted python: invalid ref runs nothing with reason" {
   make_python_fixture
   run bash "$RUN" --dir "$PY" --changed-since no-such-ref --out json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.selection == "full"'
+  echo "$output" | jq -e '.selection == "none"'
   assert_substring "$(echo "$output" | jq -r '.reason')" "invalid ref"
-  echo "$output" | jq -e '.tests_total == 3'
+  echo "$output" | jq -e '.tests_total == 0'
 }
 
 @test "targeted python: --files gives the same selection as --changed-since" {
   make_python_fixture
   printf 'def a():\n    return 11\n' >"$PY/a.py"
   printf 'def b():\n    return 22\n' >"$PY/b.py"
-  run bash "$RUN" --dir "$PY" --changed-since HEAD --out json
+  run bash "$RUN" --dir "$PY" --changed-since HEAD --allow-full --out json
   local via_ref
   via_ref="$(echo "$output" | jq -c '{selection, selected, reason, tests_total}')"
-  run bash "$RUN" --dir "$PY" --files a.py,b.py --out json
+  run bash "$RUN" --dir "$PY" --files a.py,b.py --allow-full --out json
   [ "$(echo "$output" | jq -c '{selection, selected, reason, tests_total}')" = "$via_ref" ]
   assert_substring "$via_ref" '"selected":["tests/test_a.py","tests/test_b.py"]'
 }
@@ -163,7 +167,7 @@ assert_same_as_head() {
     printf '{"type": "node", "kind": "function", "name": "b", "file": "b.py", "line": 1}\n'
     printf '{"type": "edge", "kind": "calls", "src": "tests/test_integration.py:test_integration", "dst": "b"}\n'
   } >"$PY/.memory-bank/codebase/graph.json"
-  run bash "$RUN" --dir "$PY" --files b.py --out json
+  run bash "$RUN" --dir "$PY" --files b.py --allow-full --out json
   echo "$output" | jq -e '.selected == ["tests/test_b.py","tests/test_integration.py"]'
   echo "$output" | jq -e '.tests_total == 3'
 }
@@ -178,22 +182,54 @@ assert_same_as_head() {
   echo "$output" | jq -e '.tests_total == 1'
 }
 
-@test "targeted bats: a tests/lib helper change falls back to full" {
+@test "targeted bats: tests of a nested ignored worktree are never selected" {
+  make_bats_fixture
+  printf '/.claude/\n' >"$SH/.gitignore"
+  mkdir -p "$SH/.claude/worktrees/w/tests/lib"
+  printf '@test "foreign" { false; }\n' >"$SH/.claude/worktrees/w/tests/test_x.bats"
+  printf '@test "foreign" { false; }\n' >"$SH/.claude/worktrees/w/tests/test_y.bats"
+  printf '#!/usr/bin/env bash\necho x2\n' >"$SH/scripts/x.sh"
+  printf 'helper() { true; }\n' >"$SH/tests/lib/helper.bash"
+  run bash "$RUN" --dir "$SH" --changed-since HEAD --allow-full --out json
+  echo "$output" | jq -e '.selected == ["tests/test_x.bats","tests/test_y.bats"]'
+  echo "$output" | jq -e '.tests_pass == true'
+}
+
+@test "targeted bats: a tests/lib helper change runs the tests of the enclosing package" {
   make_bats_fixture
   printf 'helper() { true; }\n' >"$SH/tests/lib/helper.bash"
-  run bash "$RUN" --dir "$SH" --changed-since HEAD --out json
-  echo "$output" | jq -e '.selection == "full"'
+  run bash "$RUN" --dir "$SH" --changed-since HEAD --allow-full --out json
+  echo "$output" | jq -e '.selection == "targeted"'
+  echo "$output" | jq -e '.selected == ["tests/test_x.bats","tests/test_y.bats"]'
   assert_substring "$(echo "$output" | jq -r '.reason')" "tests/lib/helper.bash"
   echo "$output" | jq -e '.tests_total == 3'
 }
 
-@test "targeted bats: untracked new script without tests falls back to full" {
+@test "targeted: a selection over half of the suite runs no test and names the release run" {
+  make_bats_fixture
+  printf 'helper() { true; }\n' >"$SH/tests/lib/helper.bash"
+  run bash "$RUN" --dir "$SH" --changed-since HEAD --out json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.selection == "none" and .selected == []'
+  echo "$output" | jq -e '.tests_total == 0 and .tests_pass == null'
+  assert_substring "$(echo "$output" | jq -r '.reason')" "2 of 2 test files"
+  assert_substring "$(echo "$output" | jq -r '.reason')" "before a release"
+  assert_substring "$(echo "$output" | jq -r '.reason')" "--allow-full"
+}
+
+@test "targeted: exactly half of the suite still runs" {
+  make_bats_fixture
+  run bash "$RUN" --dir "$SH" --files scripts/x.sh --out json
+  echo "$output" | jq -e '.selection == "targeted" and .tests_total == 1'
+}
+
+@test "targeted bats: untracked new script without tests runs nothing and says so" {
   make_bats_fixture
   printf '#!/usr/bin/env bash\n' >"$SH/scripts/new.sh"
   run bash "$RUN" --dir "$SH" --changed-since HEAD --out json
-  echo "$output" | jq -e '.selection == "full"'
+  echo "$output" | jq -e '.selection == "none"'
   assert_substring "$(echo "$output" | jq -r '.reason')" "no tests mapped"
-  echo "$output" | jq -e '.tests_total == 3'
+  echo "$output" | jq -e '.tests_total == 0'
 }
 
 @test "targeted: human output names the selection" {
@@ -254,16 +290,15 @@ make_mixed_fixture() {
 
 @test "mixed targeted: python and shell edits run both selections" {
   make_mixed_fixture
-  run bash "$RUN" --dir "$PY" --files a.py,scripts/x.sh --out json
+  run bash "$RUN" --dir "$PY" --files a.py,scripts/x.sh --allow-full --out json
   assert_substring "$output" '"stack":"bats+python"'
   assert_substring "$output" '"tests_total":2,'
   assert_substring "$output" '"selected":["tests/test_x.bats","tests/test_a.py"]'
 }
 
-@test "mixed targeted: nothing mapped in any stack falls back to the full mixed suite" {
+@test "mixed targeted: nothing mapped in any stack runs no stack" {
   make_mixed_fixture
   run bash "$RUN" --dir "$PY" --files c.py --out json
-  assert_substring "$output" '"stack":"bats+python"'
-  assert_substring "$output" '"tests_total":4,'
-  assert_substring "$output" '"selection":"full","selected":[],"reason":"no tests mapped to changed files"'
+  assert_substring "$output" '"tests_total":0,'
+  assert_substring "$output" '"selection":"none","selected":[],"reason":"no tests mapped to changed files: c.py'
 }

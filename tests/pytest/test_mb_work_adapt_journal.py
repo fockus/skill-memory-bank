@@ -193,7 +193,12 @@ def test_esc_summary_lists_escalations_and_stub_backlog_ids(tmp_path: pathlib.Pa
 def test_work_md_esc_calls_carry_the_required_flags() -> None:
     import re
 
-    text = (pathlib.Path(ADAPT).parents[1] / "commands" / "work.md").read_text(encoding="utf-8")
+    root = pathlib.Path(ADAPT).parents[1]
+    # Stage 7: the 5c1 fork body moved verbatim to the loop reference.
+    text = "\n".join(
+        (root / p).read_text(encoding="utf-8")
+        for p in ("commands/work.md", "references/work-loop-reference.md")
+    )
     calls = re.findall(r"`(esc-(?:resolve|open|clean|summary)\b[^`]*)`", text)
     assert calls
     for call in calls:

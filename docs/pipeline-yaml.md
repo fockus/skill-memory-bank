@@ -20,6 +20,18 @@ exists, otherwise falls back to the bundled default. The default is always prese
 self-validates, so a project never starts with a broken config. See `commands/work.md` for the
 full named-pipeline ladder (steps 1-4).
 
+## Publish gate — `publish_gate` in `.mb-config`
+
+One per-project switch lives next to `pipeline=` in `<mb_path>/.mb-config` rather than in
+`pipeline.yaml` (AGR-142): `publish_gate=block|warn|block-without-ci`, default `block`. It decides
+what a `git push` / `gh pr create` does when the published tree has no passing full-suite record
+(`mb-evidence.py test --full`): `block` refuses it, `warn` reports it and lets it through,
+`block-without-ci` blocks only when the repository has no CI file. With no saved value the agent's
+first push or PR is refused once with a question for the user; a plain `git push` through the
+`pre-push` hook applies `block`. Set it with
+`MB_PATH=<bank> bash scripts/mb-config.sh set publish_gate <mode>` (an invalid value is rejected; one
+found in the file falls back to `block` with a warning).
+
 ## roles — mapping a role to an agent
 
 ```yaml
@@ -27,20 +39,14 @@ roles:
   developer: { agent: mb-developer }
   backend:   { agent: mb-backend,   fallback: mb-developer }
   frontend:  { agent: mb-frontend,  fallback: mb-developer }
-  reviewer:
-    agent: mb-reviewer
-    override_if_skill_present:
-      skill: superpowers
-      agent: superpowers:requesting-code-review
+  reviewer:  { agent: mb-reviewer }
   judge:     { agent: mb-judge }
   verifier:  { agent: plan-verifier }
 ```
 
 Every dev-role (`backend`, `frontend`, `ios`, `android`, `devops`, `qa`, `analyst`, `architect`,
 `researcher`) can declare a `fallback` agent used when the primary specialist isn't a good fit for
-a stage. `reviewer` supports `override_if_skill_present`: if a named host skill (e.g. `superpowers`)
-is installed, its own review agent takes over the reviewer role transparently — the rest of the
-pipeline contract is unaffected.
+a stage. To review with another agent, set `roles.reviewer.agent`.
 
 ## workflow — selecting and naming presets
 
@@ -205,19 +211,20 @@ review_rubric:
     - "No placeholders (TODO/...)"
   security:
     - "Input validation at boundaries"
-    - "No secrets in code"
+    - "Private text stays private on every output channel, not only the first one checked"
   scalability:
     - "No N+1 queries introduced"
-    - "Async where IO-bound"
   tests:
-    - "Contract-first: Protocol/ABC defined before impl"
+    - "Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type"
     - "Integration tests > unit tests (Testing Trophy)"
 ```
 
 The five top-level keys (`logic`, `code_rules`, `security`, `scalability`, `tests`) are required
 and match the reviewer's own category set — `mb-pipeline-validate.sh` errors if any of the five is
 missing or not a non-empty list of strings. The bullet list under each key is freely extensible
-per project.
+per project. Generic checks every reviewer walks anyway are left out; the reviewer payload carries
+`references/review-checklist.md` (defect classes earlier reviews missed), extended per project in
+`<bank>/review-checklist.md`.
 
 ## cost tiers and model profiles
 
@@ -356,7 +363,7 @@ Part of verify (AGR-098), not a step of its own, so it works in every preset.
 qa:
   enabled: auto                  # auto | true | false (see above)
   cadence: plan                  # stage = every item · plan = last item · run = last item of the run
-  position: before_review        # before_review (after verify PASS) | after_review (after the review/judge gate)
+  position: after_review         # after_review (default, AGR-139: after the review/judge gate) | before_review (after verify PASS)
   selector: "all"                # scenario selection, as in /mb qa run
   prepare: ""                    # shell command that refreshes the stand before every QA run
   gate: {critical: 0, major: 0}  # max open bugs of the run per severity; unnamed levels are unlimited

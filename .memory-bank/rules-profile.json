@@ -3,7 +3,12 @@
   "scope": "project",
   "role": "backend",
   "stack": "python",
-  "architecture": "clean",
+  "architecture": [
+    "modular-monolith",
+    "clean",
+    "fsd",
+    "ddd"
+  ],
   "delivery": "tdd",
   "strictness": "warn",
   "key_rules": {

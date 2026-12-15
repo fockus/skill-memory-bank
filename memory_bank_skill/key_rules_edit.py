@@ -27,11 +27,12 @@ from pathlib import Path
 from memory_bank_skill._io import atomic_write
 from memory_bank_skill.key_rules import (
     SelectionError,
+    drop_locked_disables,
     load_catalog,
     resolve_effective,
     validate_key_rules,
 )
-from memory_bank_skill.quality import DEFAULT_ARCHITECTURE, PRINCIPLE_IDS, validate_settings
+from memory_bank_skill.quality import PRINCIPLE_IDS, validate_settings
 from memory_bank_skill.rules_profile import _DEFAULTS, SCHEMA_VERSION
 
 
@@ -91,7 +92,7 @@ class Selection:
 
     def __init__(self, catalog: dict, data: dict, base: dict | None) -> None:
         self.catalog, self.base = catalog, base
-        self.layer = _layer(data)
+        self.layer = _layer(drop_locked_disables(data, catalog))
         self.quality = json.loads(json.dumps(data.get("quality") or {}))
         self.discipline: str | None = data.get("discipline")
         self.architecture: str | list | None = data.get("architecture")
@@ -159,7 +160,7 @@ class Selection:
             self.quality["coverage"] = {**(self.quality.get("coverage") or {}), "enabled": True,
                                         **dict(zip(("overall", "core", "infra"), map(int, parts), strict=True))}
         elif key == "principle" and len(values) == 2 and values[0] in PRINCIPLE_IDS and values[1] in ("on", "off"):
-            self._switch(values[0], values[1] == "on")
+            _put(self.quality, ("principles", values[0]), values[1])
         elif key == "discipline" and len(values) == 1:
             self.discipline = value
         else:
@@ -189,14 +190,20 @@ def save(path: str, scope: str, sel: Selection) -> None:
             and sel.architecture is None):
         return  # nothing selected and no profile yet — the defaults need no file
     if not data:
-        data = {"schema_version": SCHEMA_VERSION, "scope": scope, **_DEFAULTS,
-                "architecture": list(DEFAULT_ARCHITECTURE)}
+        # No architecture: a project-class row renders only once the profile sets it.
+        data = {"schema_version": SCHEMA_VERSION, "scope": scope,
+                **{k: v for k, v in _DEFAULTS.items() if k != "architecture"}}
     data["key_rules"] = sel.layer
     data.pop("quality", None)
     if sel.quality:
         data["quality"] = sel.quality
     if sel.discipline:
         data["discipline"] = sel.discipline
+    if sel.architecture is not None and "architecture" not in data:
+        # The slot `mb-profile.sh init` uses, so a later save keeps the key order.
+        items = list(data.items())
+        at = next((i + 1 for i, (k, _) in enumerate(items) if k == "stack"), len(items))
+        data = dict([*items[:at], ("architecture", sel.architecture), *items[at:]])
     if sel.architecture is not None:
         data["architecture"] = sel.architecture
     errors = validate_key_rules(sel.layer, sel.catalog) + validate_settings(data)

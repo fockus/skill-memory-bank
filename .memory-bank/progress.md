@@ -5476,3 +5476,40 @@ All 15 failing tests now pass. Evidence: after the fixes, test_global_prompt_gua
 <!-- mb-plan:2026-11-25_feature_bounded-rag-refresh.md -->
 ## bounded-rag-refresh — 1/1
 - ✅ Stage 1 — Bounded incremental refresh for an enrolled worktree
+
+## 2026-12-05
+
+### Auto-capture 2026-12-05 (git-377d6d19)
+- Session ended without an explicit /mb done (git post-commit fallback)
+- Commit SHA: 377d6d19
+- Details will be restored during the next /mb start
+
+## 2026-12-06
+
+### Auto-capture 2026-12-06 (git-42ed91f9)
+- Session ended without an explicit /mb done (git post-commit fallback)
+- Commit SHA: 42ed91f9
+- Details will be restored during the next /mb start
+
+## 2026-12-06
+
+### Auto-capture 2026-12-06 (git-3a7eb1af)
+- Session ended without an explicit /mb done (git post-commit fallback)
+- Commit SHA: 3a7eb1af
+- Details will be restored during the next /mb start
+
+## 2026-12-12 — Personal Memory Bank automation
+
+Added user-level opt-in for managed instruction refresh and root Stop checkpoints. Local Git checkpoints preserve unrelated staging, defer staged bank changes and avoid post-commit capture loops. Rotation archives generated history without deleting it. Repeated notices are suppressed until recovery or a different obstruction. No automatic push or task acceptance.
+
+Verification covered 80 focused pytest cases, 26 subtests and 23 Bats cases, ShellCheck, Ruff and mypy. A local consumer checkout reached zero pending bank changes with unchanged source status, staged diff and pipeline contents. Repeating Stop produced no extra commit. No release or installer changes.
+
+## [checklist archive] 2026-12-13 — 2026-10-05_feature_pi-native-integration.md
+
+<!-- mb-plan:2026-10-05_feature_pi-native-integration.md -->
+## Pi native Memory Bank integration — Implementation Plan — 4/5
+- ✅ Stage 1 — Native commands and governed pi-subagents bridge
+- ✅ Stage 2 — Project-isolated capture, restore and compaction
+- ✅ Stage 3 — Native GraphRAG, vector cache and graph lifecycle
+- ✅ Stage 4 — Native guard hooks and synchronization
+- ⬜ Stage 5 — Safe installation and real Pi acceptance

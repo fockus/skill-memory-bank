@@ -17,7 +17,7 @@ cost the same. Write the report and bug entries in English.
 - **Observe, then judge.** Compare each expected result with the text you actually read (page snapshot, stdout,
   response body). Never infer a result you did not see; a screenshot proves, the snapshot decides.
 - **The scenario is the contract.** Run its steps as written. Do not change scenarios, skip steps, or test a
-  different path because it is easier.
+  different path because it is easier. The one exception is an `[irreversible]` step already done (Procedure 2).
 - **A failure is the finding.** Do not work around it, do not fix the product, do not retry another way.
 - **Do no harm on a live stand.** No payments, real messages, deletion of data you did not create, or other
   irreversible action unless the scenario asks for it and README `## Data rules` allows it; otherwise the step is
@@ -57,6 +57,12 @@ Take a fresh snapshot after every browser action before you compare; wait for th
      line, go to cleanup. The target itself unreachable → this scenario `BLOCKED` and every later scenario on the
      same target `SKIP` "stand down"; do not keep hammering a dead stand.
    - Run the steps in order. After every action, observe and compare with the expected result of that step.
+   - **Irreversible steps run once per work item.** A step whose line starts with `[irreversible]` (a payment, a sent
+     message) that passes is appended as `<scenario> step <N>` to `<run_dir>/irreversible-done.txt`. A `run_id`
+     ending in `-qa<n>` with n ≥ 1 is a fix-cycle re-run: read `irreversible-done.txt` of the earlier runs of the
+     same item (`<bank>/qa/runs/<run_id without -qa<n>>-qa<m>/`, m < n). A step listed there is not run again: it
+     counts as passed, it is reported as `already done (<earlier run id>)` in the Results `Evidence` cell, and the
+     scenario continues with the next step.
    - A step whose result differs: repeat that one step once, identically. Same result → `FAIL`. It now passes →
      still `FAIL`, the bug title gets `flaky`. The scenario ends at that step.
    - On `FAIL` save evidence in `run_dir`: `<scenario>-step<N>.png` (browser) or `<scenario>-step<N>.txt` (cli/api:

@@ -27,12 +27,15 @@ from mb_goal_evidence import plan_closed  # noqa: E402
 from mb_pipeline_minimal_yaml import minimal_pipeline_load, parse_nested_block  # noqa: E402
 
 DISPATCH = {"work", "team", "qa", "pivot", "wait", "final_qa"}
+# The human stop reasons of scripts/mb-drive-stop.sh (its closed vocabulary, without `human:`).
+HUMAN_STOP_RE = re.compile(r"(max-cycle|stall|undecidable|qa-red|check-broke)"
+                           r"|(check-broke|acceptance-red|flow-red|qa-blocked|owned-elsewhere):[A-Za-z0-9._,:-]+")
 HOST_NOTICE = "[drive] this host runs one dispatch at a time — items run serially through /mb work"
 
 
 def item_record() -> dict:
     return {"stalls": 0, "pivoted": False, "qa_blocked": 0, "deferred": False, "qa_retried": False,
-            "qa_reason": "", "work_runs": [], "fix": False}
+            "qa_reason": "", "work_runs": [], "fix": False, "stop_human": ""}
 
 
 def die(msg: str, code: int = 1) -> NoReturn:
@@ -173,6 +176,8 @@ def account(rec: dict, outcome: str, kind: str, closed: bool) -> None:
     """Per-item stall and QA accounting of a returned work/team/qa run (design C3.4 step 3)."""
     if closed:
         rec["stalls"] = 0
+    elif outcome.startswith("stop_human:"):
+        rec["stop_human"] = outcome.split(":", 1)[1]  # a hard stop of /mb work: stop the run, not a stall
     elif outcome == "owned-elsewhere":
         return
     elif outcome.startswith("qa-blocked:"):
@@ -198,6 +203,10 @@ def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
         if not sep:
             die(f"--item-outcome takes <plan>=<outcome>, not '{pair}'", 2)
         outcomes[plan] = outcome
+    for outcome in [a.outcome, *outcomes.values()]:
+        why = outcome.removeprefix("stop_human:")
+        if why != outcome and not HUMAN_STOP_RE.fullmatch(why):
+            die(f"stop_human reason '{why}' is not in the stop vocabulary of mb-drive-stop.sh", 2)
     if a.tokens is None:
         print("[drive] returned without --tokens — the drive budget cannot count this step", file=sys.stderr)
     else:

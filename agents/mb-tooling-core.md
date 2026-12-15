@@ -21,7 +21,7 @@ through the skill bundle root, from the project directory. Bind it in the SAME s
 SKILL_DIR="${MB_SKILLS_ROOT:-${SKILL_DIR:-$HOME/.claude/skills/memory-bank}}"
 ```
 
-Make the lookup before answering or choosing files to edit. For an implementation question in a non-English language, keep the original in `query` and write one short English description of the same behavior in `searchQuery`. Copy identifiers, flags, paths and error strings literally; do not invent likely filenames. Set `sourceOnly: true` for implementation, not for test discovery. CLI equivalent:
+`code_context` is available; prefer it when the project index is ready (`python3 "$SKILL_DIR/scripts/mb-rag.py" status` prints `ready`), else start with the graph commands below and `Grep`/`Read`. For an implementation question in a non-English language, keep the original in `query` and write one short English description of the same behavior in `searchQuery`. Copy identifiers, flags, paths and error strings literally; do not invent likely filenames. Set `sourceOnly: true` for implementation, not for test discovery. CLI equivalent:
 
 ```bash
 python3 "$SKILL_DIR/scripts/mb-code-context.py" --query 'Где обновляется ключ доступа?' --search-query 'Where is the access token refreshed?' --source-only --json

@@ -27,7 +27,9 @@ setup() {
   printf '# Tasks\n\n<!-- mb-task:1 -->\n## Task 1: a\n\n**Eval:** none — waiver: docs\n\n**DoD:**\n- [ ] one\n<!-- /mb-task:1 -->\n' > "$MB/specs/demo/tasks.md"
   _wrapper w1
   W="$REPO_ROOT/commands/work.md"
-  MB_DISCUSS_CLAUSES+=("sb-qa-on|mb_rule|1|plan.s .qa: on. declaration counts as .--qa. for both|qa: on|s/counts as/ignores/|REQ-018")
+  # Stage 7 moved steps 1 (composition flags), 5c2, 5d and 5e into the loop reference.
+  WL="$REPO_ROOT/references/work-loop-reference.md"
+  MB_DISCUSS_CLAUSES+=("sb-qa-on|wk_section|Step 1 — composition flags|plan.s .qa: on. declaration counts as .--qa. for both|qa: on|s/counts as/ignores/|REQ-018")
   MB_DISCUSS_CLAUSES+=("sb-select|wk_section|5c2\. QA .*|@<topic>.*QA from the declaration.*cadence .stage. or .plan.|@<topic>|s/QA from the declaration/QA from nothing/|REQ-018")
   MB_DISCUSS_CLAUSES+=("sb-mbcase|wk_section|5c2\. QA .*|regression test for a blocking bug carries .mb:case reg-|mb:case reg-|s/regression test for/test for/|REQ-009")
   MB_DISCUSS_CLAUSES+=("sb-verifier-lines|wk_section|5c\. Verify step .*|Spec: .*Plan wrapper: .*QA cases: .*QA report: |Plan wrapper:|s/QA report: /QA log: /|REQ-013")
@@ -96,14 +98,14 @@ _norm() { sed "s#$(cd "$TMP" && pwd -P)#@TMP@#g; s#$TMP#@TMP@#g"; }
 }
 
 @test "source_bundle: work.md clause — qa on in the plan counts as --qa" {
-  run assert_clause "$W" sb-qa-on; [ "$status" -eq 0 ]
-  run assert_clause_load_bearing "$W" sb-qa-on; [ "$status" -eq 0 ]
+  run assert_clause "$WL" sb-qa-on; [ "$status" -eq 0 ]
+  run assert_clause_load_bearing "$WL" sb-qa-on; [ "$status" -eq 0 ]
 }
 
 @test "source_bundle: work.md clauses — QA selection and the mb:case rule" {
   for id in sb-select sb-mbcase; do
-    run assert_clause "$W" "$id"; [ "$status" -eq 0 ]
-    run assert_clause_load_bearing "$W" "$id"; [ "$status" -eq 0 ] || { echo "$output"; false; }
+    run assert_clause "$WL" "$id"; [ "$status" -eq 0 ]
+    run assert_clause_load_bearing "$WL" "$id"; [ "$status" -eq 0 ] || { echo "$output"; false; }
   done
 }
 
@@ -116,7 +118,7 @@ _norm() { sed "s#$(cd "$TMP" && pwd -P)#@TMP@#g; s#$TMP#@TMP@#g"; }
 
 @test "source_bundle: work.md clauses — review --source and judge Sources bytes" {
   for id in sb-source-5d sb-judge; do
-    run assert_clause "$W" "$id"; [ "$status" -eq 0 ]
-    run assert_clause_load_bearing "$W" "$id"; [ "$status" -eq 0 ] || { echo "$output"; false; }
+    run assert_clause "$WL" "$id"; [ "$status" -eq 0 ]
+    run assert_clause_load_bearing "$WL" "$id"; [ "$status" -eq 0 ] || { echo "$output"; false; }
   done
 }

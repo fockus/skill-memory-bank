@@ -80,8 +80,23 @@ is_runnable_test() {
   return 1
 }
 
-# find(1) over DIR for test files named like $1 (glob), vendored dirs pruned.
+# git_files [pathspec…] — files git sees under DIR (tracked + untracked, ignored ones skipped),
+# existing on disk, fixtures and the bank left out. Exit 1 outside a work tree. Git's view
+# keeps out nested worktrees (`.claude/worktrees/…`), whose tests check another checkout.
+git_files() {
+  git -C "$DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+  local f
+  git -C "$DIR" ls-files --cached --others --exclude-standard -- "$@" 2>/dev/null |
+    while IFS= read -r f; do
+      case "/$f" in */fixtures/* | */.memory-bank/*) continue ;; esac
+      [ -f "$DIR/$f" ] && printf '%s\n' "$f"
+    done
+  return 0
+}
+
+# Test files under DIR named like $1 (glob), vendored dirs pruned.
 find_named_tests() {
+  git_files ":(glob)**/$1" && return 0
   local f
   find "$DIR" \( -name .git -o -name .venv -o -name venv -o -name node_modules \
     -o -name .memory-bank -o -name fixtures \) -prune -o -type f -name "$1" -print 2>/dev/null |
@@ -123,16 +138,36 @@ except ValueError: pass' 2>/dev/null |
   return 0
 }
 
+# package_tests <path> — the runnable tests of the nearest directory above <path> that has any
+# (the repository root excluded: that would be the whole suite).
+package_tests() {
+  local dir="$1" found
+  while dir="$(dirname "$dir")" && [[ "$dir" != "." && "$dir" != "/" ]]; do
+    found="$({ git_files "$dir" || find "$DIR/$dir" \( -name fixtures -o -name node_modules -o -name .venv \) -prune -o -type f -print 2>/dev/null; } |
+      { grep -E '(^|/)(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.bats|[^/]*_test\.go)$' || true; } |
+      sort | while IFS= read -r f; do
+        f="${f#"$DIR"/}"
+        case "$f" in *.go) dirname "$f" ;; *) printf '%s\n' "$f" ;; esac
+      done | sort -u)"
+    if [[ -n "$found" ]]; then printf '%s\n' "$found"; return 0; fi
+  done
+  return 0
+}
+
 # select_tests <stacks> — fill SEL_BATS / SEL_PY / SEL_GO from the changed
 # files, keeping only stacks listed in <stacks> (output of detect_test_stacks).
-# SELECTION=targeted when any array is non-empty; otherwise SELECTION=full and
-# SELECT_REASON says why (the caller then runs the full suite).
+# A targeted request never turns into a full run (AGR-134): a changed file that
+# maps to no test, or shared test infrastructure, selects the tests of its
+# package (package_tests) and the reason names it. SELECTION=targeted when any
+# array is non-empty; otherwise SELECTION=none, nothing runs, and SELECT_REASON
+# says why — the full suite runs before a push or PR.
 select_tests() {
-  local stacks="$1" changed f candidates graph="$DIR/.memory-bank/codebase/graph.json" fresh=0
-  SELECTION="full"
+  local stacks="$1" changed f mapped candidates="" widened="" unmapped="" graph="$DIR/.memory-bank/codebase/graph.json" fresh=0
+  local pending="the full suite runs before a push or PR"
+  SELECTION="none"
   SEL_BATS=(); SEL_PY=(); SEL_GO=()
   if ! changed="$(list_changed_files)"; then
-    SELECT_REASON="invalid ref: $CHANGED_SINCE"
+    SELECT_REASON="invalid ref: $CHANGED_SINCE — no tests selected; $pending"
     return 0
   fi
   changed="$(printf '%s\n' "$changed" | sed '/^$/d' | sort -u)"
@@ -140,17 +175,20 @@ select_tests() {
     SELECT_REASON="no changed files"
     return 0
   fi
-  while IFS= read -r f; do
-    if is_test_infra "$f"; then
-      SELECT_REASON="shared test infrastructure changed: $f"
-      return 0
-    fi
-  done <<< "$changed"
   if [[ -f "$graph" ]] && python3 "$_TEST_SELECT_DIR/mb-graph-query.py" status --graph "$graph" \
       --src-root "$DIR" --json 2>/dev/null | grep -q '"stale": false'; then
     fresh=1
   fi
-  candidates="$(while IFS= read -r f; do map_changed_file "$f" "$fresh"; done <<< "$changed" | sort -u)"
+  while IFS= read -r f; do
+    mapped=""
+    is_test_infra "$f" || mapped="$(map_changed_file "$f" "$fresh")"
+    if [[ -z "$mapped" ]]; then
+      mapped="$(package_tests "$f")"
+      if [[ -n "$mapped" ]]; then widened="${widened:+$widened, }$f"; else unmapped="${unmapped:+$unmapped, }$f"; fi
+    fi
+    candidates="$candidates"$'\n'"$mapped"
+  done <<< "$changed"
+  candidates="$(printf '%s\n' "$candidates" | sed '/^$/d' | sort -u)"
   while IFS= read -r f; do
     case "$f" in
       "") ;;
@@ -160,8 +198,32 @@ select_tests() {
     esac
   done <<< "$candidates"
   if (( ${#SEL_BATS[@]} + ${#SEL_PY[@]} + ${#SEL_GO[@]} == 0 )); then
-    SELECT_REASON="no tests mapped to changed files"
+    SELECT_REASON="no tests mapped to changed files: ${unmapped:-$widened} — nothing ran; $pending"
     return 0
   fi
   SELECTION="targeted"
+  [[ -z "$widened" ]] || SELECT_REASON="ran the package tests of: $widened"
+  [[ -z "$unmapped" ]] || SELECT_REASON="${SELECT_REASON:+$SELECT_REASON; }no tests mapped to: $unmapped"
+  refuse_wide_selection "$stacks"
+}
+
+# suite_size <stacks> — how many test files (go: packages) the full run of <stacks> executes.
+suite_size() {
+  local n=0
+  [[ "$1" != *bats* ]] || n=$((n + $(find_bats_files | grep -c . || true)))
+  [[ "$1" != *python* ]] || n=$((n + $({ find_named_tests 'test_*.py'; find_named_tests '*_test.py'; } | sort -u | grep -c . || true)))
+  [[ "$1" != *go* ]] || n=$((n + $(find_named_tests '*_test.go' | xargs -n1 dirname 2>/dev/null | sort -u | grep -c . || true)))
+  printf '%s\n' "$n"
+}
+
+# A targeted selection over half of the suite is the full suite in practice, and that
+# runs once before a release (AGR-134/142, AGR-145): nothing runs unless ALLOW_FULL=1.
+refuse_wide_selection() {
+  local picked=$(( ${#SEL_BATS[@]} + ${#SEL_PY[@]} + ${#SEL_GO[@]} )) total
+  [[ "${ALLOW_FULL:-0}" != "1" ]] || return 0
+  total="$(suite_size "$1")"
+  (( picked * 2 > total )) || return 0
+  SELECTION="none"
+  SEL_BATS=(); SEL_PY=(); SEL_GO=()
+  SELECT_REASON="selected $picked of $total test files — effectively the full suite, which runs before a release (AGR-134/142); nothing ran. Run it anyway with --allow-full${SELECT_REASON:+ ($SELECT_REASON)}"
 }

@@ -24,6 +24,14 @@ teardown() { rm -rf "$TMP"; }
   echo "$output" | grep -q 'portable locks'
 }
 
+@test "recall skips notes/archive/ (archived notes are not current memory)" {
+  mkdir -p "$MB/notes/archive"
+  printf '# old locking note\nzzarchivedterm used flock\n' > "$MB/notes/archive/2026-01-01_old.md"
+  run bash -c "CLAUDE_PROJECT_DIR='$PROJ' MB_SEMANTIC=off bash '$HOOK' zzarchivedterm"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -qi 'no matches'
+}
+
 @test "recall no match → message, exit 0" {
   run bash -c "CLAUDE_PROJECT_DIR='$PROJ' bash '$HOOK' zzznotpresent"
   [ "$status" -eq 0 ]

@@ -17,7 +17,9 @@
 #        "file": "...",
 #        "line": int,
 #        "message": "...",
-#        "fix": "..."}    # optional
+#        "fix": "...",        # optional
+#        "evidence": "...",   # required for blocker/major (see Proof)
+#        "dispute": "..."}    # optional, the implementer's reason
 #     ]
 #   }
 #
@@ -25,9 +27,17 @@
 # or a medium issue) gets counts.medium in the output; a report without it is
 # normalized exactly as before, with no medium key.
 #
+# Proof (AGR-124): a blocker or major issue carries `evidence` — either
+# `run: <command> -> <observed output>` or `code: <file>:<line> <quoted line>`.
+# Without it the report is rejected (exit 1) and goes back to the reviewer,
+# in strict and --external mode alike; minor/medium need none. `evidence` and
+# an implementer's `dispute` (a reason given instead of a fix) are carried to
+# the output for the lead or judge who decides the dispute.
+#
 # Cross-checks:
 #   - verdict == CHANGES_REQUESTED requires len(issues) > 0
 #   - verdict == APPROVED requires len(issues) == 0 and all counts == 0
+#   - output counts are always recomputed from the validated issues
 #
 # Lenient mode (--lenient): if JSON parse fails, attempt Markdown fallback —
 # regex `verdict:` and `counts:` lines, with empty issues list.
@@ -77,7 +87,7 @@ while [ "$#" -gt 0 ]; do
     --lenient) LENIENT=1; shift ;;
     --external) EXTERNAL=1; shift ;;
     --require-tests-blocker) REQUIRE_TESTS_BLOCKER=1; shift ;;
-    -h|--help) sed -n '2,68p' "$0" >&2; exit 0 ;;
+    -h|--help) sed -n '2,79p' "$0" >&2; exit 0 ;;
     *) echo "[review-parse] unknown arg '$1'" >&2; exit 2 ;;
   esac
 done
@@ -104,6 +114,10 @@ AUTO_TESTS_BLOCKER_MESSAGE = (
     "auto-generated tests blocker restored; touched-file tests failing and "
     "the reviewer omitted the mandatory finding"
 )
+AUTO_TESTS_EVIDENCE = "run: touched-file tests (mb-test-runner evidence) -> failing"
+# The proof a blocker or major carries (AGR-124): a run that shows the defect or
+# a quoted code line on the traced path — the grammar of mb_evidence_review.py.
+PROOF = re.compile(r"^(run|code):\s*\S")
 
 
 SEVERITIES = ("blocker", "major", "medium", "minor")
@@ -138,6 +152,28 @@ def parse_markdown(s: str) -> dict | None:
     return {"verdict": verdict, "counts": counts, "issues": []}
 
 
+def carry_proof(idx: int, raw: dict, item: dict) -> None:
+    """Copy `evidence` and an implementer's `dispute` onto the item; a blocker
+    or major without proof goes back to the reviewer (exit 1), never to the
+    implementer. A failing touched-file test is its own run."""
+    evidence = str(raw.get("evidence") or "").strip()
+    if evidence:
+        item["evidence"] = evidence
+    dispute = str(raw.get("dispute") or "").strip()
+    if dispute:
+        item["dispute"] = dispute
+    if item["severity"] not in ("blocker", "major") or PROOF.match(evidence):
+        return
+    if require_tests_blocker and item["severity"] == "blocker" and item["category"] == "tests":
+        item["evidence"] = AUTO_TESTS_EVIDENCE
+        return
+    fail(
+        f"issues[{idx}].evidence: a {item['severity']} needs proof — "
+        "`run: <command> -> <observed output>` or `code: <file>:<line> <quoted line>`; "
+        "the finding goes back to the reviewer"
+    )
+
+
 def has_tests_blocker(issues: list) -> bool:
     """True if `issues` already carries a category=="tests"/severity=="blocker"
     entry (REQ-103 "cannot drop" — a demoted severity or moved category does
@@ -155,6 +191,7 @@ def build_auto_tests_blocker() -> dict:
         "file": "",
         "line": 0,
         "message": AUTO_TESTS_BLOCKER_MESSAGE,
+        "evidence": AUTO_TESTS_EVIDENCE,
     }
 
 
@@ -231,6 +268,7 @@ if external:
         fix = raw.get("fix") or raw.get("recommendation")
         if fix:
             item["fix"] = fix
+        carry_proof(idx, raw, item)
         normalized_issues.append(item)
 
     normalized_counts = zero_counts(uses_medium(None, normalized_issues))
@@ -281,6 +319,7 @@ else:
         }
         if raw.get("fix"):
             item["fix"] = raw["fix"]
+        carry_proof(idx, raw, item)
         normalized_issues.append(item)
 
     # Fix-cycle 1 MAJOR #2: same restore-not-reject rule as the --external
@@ -295,21 +334,12 @@ else:
         if nonzero:
             fail(f"APPROVED verdict requires zero counts (got {nonzero})")
 
-    if require_tests_blocker:
-        # Fix-cycle 1 BLOCKER #1 (codex NO_GO): strict mode must not trust
-        # self-reported counts under the flag either. A reviewer can emit a
-        # genuine category=="tests"/severity=="blocker" issue -- which makes
-        # has_tests_blocker() below TRUE, so the safety net correctly stays
-        # silent -- while self-reporting counts.blocker=0.
-        # mb-work-severity-gate.sh reads ONLY counts, never issues, so with
-        # blocker_max=0 that self-reported lie would let a real red-test
-        # blocker pass the gate. Recomputing from the now-validated issues
-        # (same technique --external already always applies) closes the whole
-        # count-lie class. Only runs under the opt-in flag -- self-reported
-        # counts stay authoritative without it, so REQ-105 byte-identity holds.
-        normalized_counts = zero_counts(with_medium)
-        for item in normalized_issues:
-            normalized_counts[item["severity"]] += 1
+    # Self-reported counts are only a consistency check for APPROVED above;
+    # the gate reads counts, so they are always recomputed from the validated
+    # issues — a reviewer cannot hide a listed blocker behind counts.blocker=0.
+    normalized_counts = zero_counts(with_medium)
+    for item in normalized_issues:
+        normalized_counts[item["severity"]] += 1
 
 # REQ-103 safety net (design.md §5 "Reviewer obligation") -- shared by both
 # --external and strict-mode callers, applied once normalization/validation

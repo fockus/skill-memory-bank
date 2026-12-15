@@ -25,10 +25,13 @@ def _project(tmp: Path) -> Path:
     return proj
 
 
-def _drive(proj: Path, box: str, phase: str = "execution") -> None:
+SESSION = "sess-1"  # the session id of tests/fixtures/pi_native_graph_host.mjs
+
+
+def _drive(proj: Path, box: str, phase: str = "execution", session: str | None = SESSION) -> None:
     bank = proj / ".memory-bank"
     (bank / "goal.md").write_text(GOAL.format(box=box))
-    run = {"run_id": "R1", "bank": str(bank), "goal": str(bank / "goal.md"), "phase": phase}
+    run = {"run_id": "R1", "bank": str(bank), "goal": str(bank / "goal.md"), "phase": phase, "session": session}
     (bank / ".drive" / "R1.json").write_text(json.dumps(run))
 
 
@@ -36,13 +39,13 @@ def _drive(proj: Path, box: str, phase: str = "execution") -> None:
 def world(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MB_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MB_") and k != "CLAUDE_CODE_SESSION_ID"}
     env.update({"HOME": str(home), "MB_UPDATE_CHECK": "off", "MB_GRAPH_CATCHUP": "off"})
     return {"home": home, "env": env, "proj": _project(tmp_path)}
 
 
-def _work_run(proj: Path, run_id="W1", phase="in-progress") -> Path:
-    run = {"run_id": run_id, "source": "plans/p.md", "item_no": 2, "phase": phase,
+def _work_run(proj: Path, run_id="W1", phase="in-progress", session=None) -> Path:
+    run = {"run_id": run_id, "source": "plans/p.md", "item_no": 2, "phase": phase, "session": session,
            "steps": ["implement", "verify"], "updated": datetime.now(UTC).isoformat()}
     path = proj / ".memory-bank" / ".work-state" / f"{run_id}.json"
     path.write_text(json.dumps(run))
@@ -98,10 +101,10 @@ def _run_node(world, steps):
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
-def _late_run(world, phase):
+def _late_run(world, phase, session=SESSION):
     """Publish the run after session_start returns, before Pi settles."""
     path = world["proj"] / ".memory-bank" / ".work-state" / "W1.json"
-    run = {"run_id": "W1", "source": "plans/p.md", "item_no": 2, "phase": phase,
+    run = {"run_id": "W1", "source": "plans/p.md", "item_no": 2, "phase": phase, "session": session,
            "steps": ["implement", "verify"], "updated": datetime.now(UTC).isoformat()}
     cwd = str(world["proj"])
     results = _run_node(world, [{"emit": "session_start", "cwd": cwd, "event": {}},
@@ -114,6 +117,24 @@ def _late_run(world, phase):
 def test_work_run_created_during_session_resumes(world):
     (out,) = _late_run(world, "in-progress")
     assert out["continue"] is True and "W1" in out["entries"][-1]["content"]
+
+
+@pytest.mark.parametrize("session", [None, "sess-other"])
+def test_work_run_created_during_session_by_another_session_does_not_resume(world, session):
+    assert _late_run(world, "in-progress", session=session) == []
+
+
+def test_preexisting_work_run_of_this_session_resumes(world):
+    _work_run(world["proj"], session=SESSION)
+    _, outs = settle(world)
+    assert outs[0][0]["continue"] is True
+
+
+@pytest.mark.parametrize("session", [None, "sess-other"])
+def test_drive_run_of_no_or_another_session_does_not_resume(world, session):
+    _drive(world["proj"], " ", session=session)
+    _, outs = settle(world)
+    assert outs[0] == []
 
 
 def test_preexisting_foreign_work_run_does_not_resume(world):
@@ -158,3 +179,22 @@ def test_error_and_aborted_responses_are_left_alone(world, outcome):
     _drive(world["proj"], " ")
     _, outs = settle(world, outcome=outcome)
     assert outs[0] == []
+
+
+def test_work_run_started_from_this_session_records_it_and_resumes(world):
+    bank = world["proj"] / ".memory-bank"
+    (bank / "plans").mkdir()
+    plan = bank / "plans" / "p.md"
+    plan.write_text("<!-- mb-stage:1 -->\n## Stage 1: A\n**DoD:**\n- [ ] a\n")
+    init = subprocess.run(
+        ["bash", str(ROOT / "scripts/mb-work-state.sh"), "init", "plan", "1", "--run-id", "W9",
+         "--source-path", str(plan), "--max-cycles", "1", "--mb", str(bank)],
+        cwd=world["proj"], env={**world["env"], "MB_SESSION_ID": SESSION, "MB_WORK_PARALLEL": "1"}, text=True, capture_output=True,
+        check=False,
+    )
+    assert init.returncode == 0, init.stderr
+    assert json.loads((bank / ".work-state" / "W9.json").read_text())["session"] == SESSION
+
+    _, outs = settle(world)
+
+    assert "W9" in outs[0][0]["entries"][-1]["content"]

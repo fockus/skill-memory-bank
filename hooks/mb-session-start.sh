@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# mb-session-start.sh — SessionStart hook. Inject _recent.md as `# Recent Sessions`.
-# Read-only: runs even while MB_SESSION_CAPTURE=off. macOS-safe: drains stdin first
-# (common.sh-style `INPUT=$(cat)` would block on `claude --resume` without EOF on macOS).
+# mb-session-start.sh — SessionStart hook. Inject _recent.md as `# Recent Sessions`
+# (one line per session: opening request → outcome; after a compaction the whole
+# window, since that context was just lost) and a live orchestrator console.
+# Read-only: runs even while MB_SESSION_CAPTURE=off. macOS-safe: stdin is read with a
+# 1 s bound and then detached (`INPUT=$(cat)` would block on `claude --resume` without
+# EOF on macOS).
 set -u
+INPUT=""
+[ -t 0 ] || IFS= read -r -t 1 -d '' INPUT 2>/dev/null || true
 exec < /dev/null
+SOURCE=""
+case "$INPUT" in *'"source"'*'"compact"'*) SOURCE="compact" ;; esac
 
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)" || { printf '{}\n'; exit 0; }
 # shellcheck source=lib/session-common.sh
@@ -100,10 +107,69 @@ fi
 
 RECENT="$MB/session/_recent.md"
 [ -f "$RECENT" ] || _emit ""
-content="$(cat "$RECENT")"
-[ -n "$content" ] || _emit ""
 
-# A5: hard-cap the injected _recent.md so a bloated file can't silently inflate every
+# _recent_lines — one line per session from _recent.md, newest first:
+# "- <date time (branch)>: <opening> → <outcome>", at most MB_RECENT_SESSIONS (3).
+# Opening = the user's first request (or the first "What changed" bullet); outcome =
+# the last assistant reply (or the first "Decisions" bullet) — what the next chat needs.
+# Each part is cut at 120 bytes, keeping UTF-8 whole (LC_ALL=C awk). A session that
+# opens with a subagent brief ("You are …", a side-session "Background …") is skipped:
+# it is someone else's task, not this project's history.
+_recent_lines() {
+  LC_ALL=C awk -v max="${MB_RECENT_SESSIONS:-3}" -v cap=120 '
+    function cut(t) {
+      gsub(/[[:space:]]+/, " ", t)
+      if (length(t) <= cap) return t
+      t = substr(t, 1, cap - 1)
+      sub(/([\300-\337]|[\340-\357][\200-\277]?|[\360-\367][\200-\277]?[\200-\277]?)$/, "", t)
+      return t "…"
+    }
+    function flush(   g) {
+      if (!have || brief || n >= max || (head == "" && open == "")) { have = 0; return }
+      have = 0
+      g = (open != "") ? cut(open) : "(no summary)"
+      if (outcome != "" && outcome != open) g = g " → " cut(outcome)
+      print "- " (head != "" ? head ": " : "") g
+      n++
+    }
+    BEGIN { have = 1 }
+    /^## / {
+      flush(); have = 1; brief = 0; open = ""; outcome = ""; sec = ""
+      head = substr($0, 4); sub(/[[:space:]]+—[[:space:]]+[^[:space:]]+[[:space:]]*$/, "", head)
+      next
+    }
+    /^### / { sec = tolower(substr($0, 5)); next }
+    /^[[:space:]]*$/ || /^#/ || /^Extractive conversation memory/ { next }
+    {
+      t = $0
+      if (sub(/^Assistant:[[:space:]]*/, "", t)) { outcome = t; next }
+      if (sec ~ /^decision/) {
+        if (outcome == "") { sub(/^[-*][[:space:]]+/, "", t); outcome = t }
+        next
+      }
+      if (open != "") next
+      if (sub(/^User:[[:space:]]*"?/, "", t)) {
+        if (t ~ /^(You are |Background \(from the session)/) brief = 1
+      } else {
+        sub(/^[-*][[:space:]]+/, "", t); sub(/^[0-9][0-9]:[0-9][0-9]:[[:space:]]*/, "", t)
+      }
+      open = t
+    }
+    END { flush() }
+  ' "$RECENT"
+}
+[ -s "$RECENT" ] || _emit ""
+if [ "$SOURCE" = "compact" ]; then
+  # Same conversation after a compaction: its context was just lost — restore the
+  # whole recent window (capped below), not the one-line index.
+  content="$(cat "$RECENT")"
+else
+  content="$(_recent_lines)"
+  # Only subagent sessions so far: keep the quick ref and a live console anyway.
+  [ -n "$content" ] || content="(none besides subagent runs)"
+fi
+
+# A5: hard-cap the injected block so a bloated file can't silently inflate every
 # session start's context. head -c is byte-based (bash-3.2 safe). Opt-out: large MB_RECENT_MAX_BYTES.
 rmax="${MB_RECENT_MAX_BYTES:-4000}"
 if [ "$(printf '%s' "$content" | wc -c)" -gt "$rmax" ]; then
@@ -126,12 +192,11 @@ if [ "${MB_SESSION_CHEATSHEET:-on}" = "off" ]; then
 else
   cheat="$(cat <<'EOF'
 # How to use project memory (quick ref)
-- Code structure ("who calls/imports X", "how does X relate to Y") → `/mb graph` queries (`mb-graph.sh`); Grep stays fine for regex and raw text.
-- Past chats & decisions ("what did we decide about X", "was this done before") → `/mb recall <query>` — model-free BM25 over agreements/progress/notes/sessions, ~50 ms, so run it before asking the user about past decisions; `/mb recall --expand <id>` opens a hit in full.
-- Project state (status / plans / decisions / lessons) → Memory Bank core files via `/mb context`.
-- The `# Relevant Memory` (per-prompt) and `# Recent Sessions` (below) blocks are auto-injected past-session context — use them.
+- Past decisions and chats: `/mb recall <query>` (BM25, ~50 ms; `--expand <id>` opens a hit) before asking the user; project state: `/mb context`.
 EOF
 )"
+  # shellcheck disable=SC2016 # literal backticks for markdown, no expansion wanted
+  code_line='- Code structure: `/mb graph` (`mb-graph.sh who-calls|impact|tests <Name>`); Grep for regex and raw text.'
   # I-133: graph-freshness line — only for projects that HAVE a graph, so
   # everyone else pays nothing. Stale graphs are announced, not hidden.
   _GRAPH="$MB/codebase/graph.json"
@@ -142,9 +207,10 @@ EOF
       _mgs="$(cd "$(dirname "$_gq")" && pwd)/mb-graph.sh"   # resolved path: runs on any host
       gline="$(python3 "$_gq" status --graph "$_GRAPH" --src-root "$CWD" 2>/dev/null | head -1)"
       # shellcheck disable=SC2016 # literal backticks for markdown, no expansion wanted
-      [ -n "$gline" ] && cheat="$(printf '%s\n- %s — query it: `bash %s who-calls|impact|tests <Name>`; refresh: `/mb graph --apply`.' "$cheat" "$gline" "$_mgs")"
+      [ -n "$gline" ] && code_line="$(printf -- '- %s — `bash %s who-calls|impact|tests <Name>`; refresh: `/mb graph --apply`.' "$gline" "$_mgs")"
     fi
   fi
+  cheat="$(printf '%s\n%s' "$cheat" "$code_line")"
   ctx="$(printf '%s\n\n%s' "$cheat" "$recent_block")"
 fi
 
@@ -159,10 +225,47 @@ if [ "${MB_FRESHNESS_BANNER:-on}" != "off" ]; then
   fi
 fi
 
-# Orchestrator console (working state of a background-agent orchestrator): injected first on
-# every start incl. after compaction; capped like _recent.md.
+# Orchestrator console (working state of a background-agent orchestrator): injected first
+# while it is live — its plan is open and a track runs or a question is open — incl. after
+# compaction; capped like _recent.md. A console left behind by a closed plan stays out.
+_mb_plans_lib="$HOOK_DIR/../scripts/_lib_plans.sh"
+[ -f "$_mb_plans_lib" ] || _mb_plans_lib="${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/scripts/_lib_plans.sh"
+# shellcheck source=../scripts/_lib_plans.sh
+[ -f "$_mb_plans_lib" ] && . "$_mb_plans_lib"
+
+# _console_live FILE DIR — 0 while live. The plan is the first plans/<name>.md the console
+# names (none named → only activity counts); it is closed when moved to plans/done/, gone,
+# or its frontmatter says done. Activity: a Running/Tracks/Open-questions section holds an
+# item that is not a placeholder ("(none)") or a finished auto track line ("[done …]").
+_console_live() {
+  local plan
+  plan="$(grep -oE 'plans/(done/)?[A-Za-z0-9._-]+[.]md' "$1" 2>/dev/null | head -1)"
+  if [ -n "$plan" ]; then
+    case "$plan" in plans/done/*) return 1 ;; esac
+    [ -f "$2/$plan" ] || return 1
+    if command -v mb_plan_closed >/dev/null 2>&1 && mb_plan_closed "$2/$plan" >/dev/null; then
+      return 1
+    fi
+  fi
+  awk '
+    /^## / { h = tolower($0); sec = (h ~ /running|track|question/); rows = 0; next }
+    !sec { next }
+    /^\|/ {
+      if ($0 ~ /^\|[[:space:]:|-]+$/) next
+      if (++rows == 1) next
+      live = 1; exit
+    }
+    /^[[:space:]]*[-*][[:space:]]+/ {
+      t = tolower($0); sub(/^[[:space:]]*[-*][[:space:]]+/, "", t)
+      if (t ~ /^\(?(none|nothing)([^a-z]|$)/ || t ~ /^[^[]*\[(done|closed|merged|cancelled|finished)[] ]/) next
+      live = 1; exit
+    }
+    END { exit live ? 0 : 1 }
+  ' "$1"
+}
+
 MB_U="$(sc_user_dir "$MB" 2>/dev/null || printf %s "$MB")"
-if [ -s "$MB_U/orchestrator-console.md" ]; then
+if [ -s "$MB_U/orchestrator-console.md" ] && _console_live "$MB_U/orchestrator-console.md" "$MB_U"; then
   oc="$(head -c "${MB_CONSOLE_MAX_BYTES:-4000}" "$MB_U/orchestrator-console.md")"
   [ "$(wc -c < "$MB_U/orchestrator-console.md")" -gt "${MB_CONSOLE_MAX_BYTES:-4000}" ] && oc="$oc
 …[console truncated]…"

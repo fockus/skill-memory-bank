@@ -4,9 +4,11 @@
 # Usage: mb-compact.sh [--dry-run|--apply] [mb_path]
 #
 # Archival requires (age > threshold) AND (done-signal):
-#   Plans: file in `plans/done/` (primary) OR mentioned in `checklist.md` as ✅
-#          OR in `progress.md`/`status.md` as "completed|done|closed|shipped".
-#          Active plans (not done) are NOT touched even if >180d → warning.
+#   Plans: file in `plans/done/` OR its own frontmatter says `status: done`.
+#          A "done" word next to the plan name in checklist/progress/status is
+#          not evidence. Active plans are NOT touched even if >180d → warning.
+#          Archiving moves the file to `plans/archive/` (full text kept) and
+#          adds a one-line entry to backlog.md.
 #   Notes: frontmatter `importance: low` + >90d + no references in core files.
 #
 # `--dry-run` (default): reasoning only, 0 changes. `--apply`: perform changes + touch `.last-compact`.
@@ -77,33 +79,10 @@ note_frontmatter_ok() {
   return 0
 }
 
-# Done-signal for a plan. Echoes reason to stdout. 0 if done, 1 if active.
+# Done-signal for a plan (shared definition: mb_plan_closed in _lib_plans.sh).
+# Echoes reason to stdout. 0 if done, 1 if active.
 plan_done_signal() {
-  local plan="$1" rel abs_plan basename
-  abs_plan=$(cd "$(dirname "$plan")" 2>/dev/null && pwd)/$(basename "$plan")
-  rel="${abs_plan#"$MB_PATH"/}"
-  basename=$(basename "$plan")
-
-  if [[ "$rel" == plans/done/* ]]; then
-    echo "in_done_dir"; return 0
-  fi
-  if [ -f "$MB_U/checklist.md" ] \
-     && grep -E '(✅|\[x\])' "$MB_U/checklist.md" 2>/dev/null | grep -qF "$basename"; then
-    echo "checklist_done"; return 0
-  fi
-  local f
-  for f in "$MB_U/progress.md" "$MB_U/status.md"; do
-    [ -f "$f" ] || continue
-    if grep -E 'completed|done|closed|shipped' "$f" 2>/dev/null \
-       | grep -qF "$basename"; then
-      echo "progress_done"; return 0
-    fi
-  done
-  if [ -f "$MB_U/checklist.md" ] \
-     && grep -E '(⬜|\[ \])' "$MB_U/checklist.md" 2>/dev/null | grep -qF "$basename"; then
-    echo "checklist_todo"; return 1
-  fi
-  return 1
+  mb_plan_closed "$1"
 }
 
 # References to a note in active files.
@@ -160,7 +139,7 @@ collect_plan_candidates() {
       [[ "$rel" == plans/done/* ]] && continue
       if [ "$age" -gt "$PLAN_AGE_DAYS" ]; then
         reason=$(plan_done_signal "$f" || true)
-        if [ "$reason" = "checklist_done" ] || [ "$reason" = "progress_done" ]; then
+        if [ "$reason" = "frontmatter_done" ]; then
           printf '%s\t%s\t%s\n' "$rel" "$reason" "$age"
         fi
       fi
@@ -171,14 +150,12 @@ collect_plan_candidates() {
 collect_active_plan_warnings() {
   [ -d "$MB_U/plans" ] || return 0
   while IFS= read -r -d '' f; do
-    local age rel signal
+    local age rel
     age=$(mtime_days "$f")
     rel="${f#"$MB_PATH"/}"
     [[ "$rel" == plans/done/* ]] && continue
     [ "$age" -gt "$ACTIVE_WARN_DAYS" ] || continue
-    signal=$(plan_done_signal "$f" || true)
-    if [ "$signal" != "checklist_done" ] && [ "$signal" != "progress_done" ] \
-       && [ "$signal" != "in_done_dir" ]; then
+    if ! plan_done_signal "$f" >/dev/null; then
       printf '%s\t%s\n' "$rel" "$age"
     fi
   done < <(find "$MB_U/plans" -maxdepth 1 -type f -name '*.md' -print0 2>/dev/null)
@@ -231,18 +208,23 @@ apply_session_archive() {
 }
 
 apply_plan_archive() {
-  local rel="$1" reason="$2" f="$MB_PATH/$1"
+  local rel="$1" reason="$2" f="$MB_PATH/$1" archive_dir="$MB_U/plans/archive"
   [ -f "$f" ] || return 0
-  local summary date_str backlog="$MB_PATH/backlog.md" entry
+  local summary date_str backlog="$MB_PATH/backlog.md" entry dest
+  dest="$archive_dir/$(basename "$rel")"
+  if [ -e "$dest" ]; then
+    echo "[warn] archive target exists, skip: $dest" >&2; return 0
+  fi
   summary=$(plan_oneline_summary "$f")
   date_str=$(date +%Y-%m-%d)
+  mkdir -p "$archive_dir"
+  mv "$f" "$dest"
   if ! grep -q '^## Archived plans' "$backlog" 2>/dev/null; then
     printf '\n## Archived plans\n\n' >> "$backlog"
   fi
-  entry="- ${date_str}: ${summary} (was: ${rel})"
+  entry="- ${date_str}: ${summary} (was: ${rel}, now: plans/archive/$(basename "$rel"))"
   grep -qF "was: ${rel}" "$backlog" 2>/dev/null || echo "$entry" >> "$backlog"
-  rm -f "$f"
-  echo "[apply] archived plan: $rel (reason=$reason)"
+  echo "[apply] archived plan: $rel → plans/archive/ (reason=$reason)"
 }
 
 apply_note_archive() {
@@ -254,15 +236,16 @@ apply_note_archive() {
   if [ -e "$dest" ]; then
     echo "[warn] archive target exists, skip: $dest" >&2; return 0
   fi
-  local frontmatter compressed
-  frontmatter=$(awk 'BEGIN{n=0} /^---$/{n++; print; if(n>=2) exit; next} n==1 {print}' "$f")
-  compressed=$(note_compress_body "$f")
-  {
-    echo "$frontmatter"
-    echo ""
-    echo "<!-- archived on $(date +%Y-%m-%d) — compressed summary below -->"
-    echo "$compressed"
-  } > "$dest"
+  # The full note moves to the archive; after its frontmatter goes a marker
+  # carrying the compressed summary, so nothing of the original is lost.
+  local stamp
+  stamp="<!-- archived on $(date +%Y-%m-%d) — summary:
+$(note_compress_body "$f")
+-->"
+  STAMP="$stamp" awk '
+    { print }
+    /^---$/ { n++; if (n == 2) print ENVIRON["STAMP"] }
+  ' "$f" > "$dest"
   rm -f "$f"
   echo "[apply] archived note: $rel → notes/archive/"
 }
@@ -285,6 +268,7 @@ echo "plans_candidates=$plan_count"
 echo "notes_candidates=$note_count"
 echo "sessions_candidates=$session_count"
 echo "candidates=$((plan_count + note_count + session_count))"
+echo "active_plan=$(mb_active_plan "$MB_U" || true)"
 
 if [ "$plan_count" -gt 0 ]; then
   echo ""

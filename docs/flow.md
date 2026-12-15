@@ -87,7 +87,7 @@ Three rules override the table:
 | trivial | none | no new tests | one command | none |
 | small | none | one test per stated behavior | targeted tests and lint of the changed files | off |
 | standard | `/mb plan` with a SMART DoD | TDD on the new logic | targeted while working; full suite in `/mb verify` | on when `qa/README.md` exists |
-| large | `/mb discuss` → `/mb sdd` | TDD, one test per spec scenario | per the spec; full suite before commit | on when `qa/README.md` exists |
+| large | `/mb discuss` → `/mb sdd` | TDD, one test per spec scenario | per the spec; full suite once before the first push or PR | on when `qa/README.md` exists |
 | extra | a plan or a spec | TDD, contract tests, coverage on | full suite and every gate | on when `qa/README.md` exists |
 
 ## Two worked routes

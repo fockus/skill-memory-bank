@@ -9,14 +9,17 @@
 #   mb-qa-bug.sh [--mb <bank>] gate --run <id> [--gate '{"critical":0,"major":0}']
 #
 # `list --json` prints the normalized review shape mb-work-severity-gate.sh reads:
-# {"verdict","counts":{blocker,major,medium,minor},"issues":[{severity,category:"qa",file,line,message,fix}]};
+# {"verdict","counts":{blocker,major,medium,minor},"issues":[{severity,category:"qa",file,line,message,fix,evidence}]};
+# evidence is the QA run that observed the bug (a blocker/major without it fails mb-work-review-parse.sh);
 # critical→blocker, low→minor; file/line come from "- Scenario: <file>, step <N>" (else qa/bugs.md, 0);
 # message is "<id> <title>".
 # --run keeps bugs whose body has "- Run: <id>" or "- Seen again: <id>".
 # `add` prints the id. An open bug with the same title is not duplicated: its id is printed and, with
 # --run, "- Seen again: <run>" is appended to it. The same title after fixed/wontfix is a new bug.
 # `gate` applies qa.gate (critical|major|medium|low → max open bugs) to the open bugs of one run through
-# mb-work-severity-gate.sh; a level the gate does not name is unbounded. Exit 0 pass · 1 fail · 2 input error.
+# mb-work-severity-gate.sh; a level the gate does not name is unbounded. A pass also needs
+# qa/runs/<id>/report.md with at least one PASS/FAIL Results row and no BLOCKED/SKIP row.
+# Exit 0 pass · 1 fail · 2 input error or no QA evidence.
 # Exit: 0 ok · 1 unknown id or lock timeout · 2 usage.
 set -euo pipefail
 
@@ -208,7 +211,8 @@ for b in bugs:
     scen = next((x[len("- Scenario: "):] for x in b["body"] if x.startswith("- Scenario: ")), "")
     m = re.match(r"(.*), step (\d+)$", scen)
     issues.append({"severity": SEVERITY[b["sev"]], "category": "qa", "file": m[1] if m else scen or "qa/bugs.md",
-                   "line": int(m[2]) if m else 0, "message": f"{b['id']} {b['title']}", "fix": ""})
+                   "line": int(m[2]) if m else 0, "message": f"{b['id']} {b['title']}", "fix": "",
+                   "evidence": f"run: QA {scen or 'run'} -> {b['id']} observed"})
 order = list(SEVERITY.values())
 issues.sort(key=lambda i: (order.index(i["severity"]), i["message"].split(" ", 1)[0]))
 counts = {sev: sum(i["severity"] == sev for i in issues) for sev in order}
@@ -241,8 +245,32 @@ PY
     ) || exit 2
     counts=$(bash "$0" ${mb:+--mb "$mb"} list --json --open --run "$run_id" |
       python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["counts"]))')
-    exec bash "$(dirname "$0")/mb-work-severity-gate.sh" ${mb:+--mb "$mb"} --counts-stdin --ignore-approval \
-      --gate "$mapped" <<<"$counts"
+    bash "$(dirname "$0")/mb-work-severity-gate.sh" ${mb:+--mb "$mb"} --counts-stdin --ignore-approval \
+      --gate "$mapped" <<<"$counts" || exit $?
+    # A pass also needs evidence that the run happened: report.md with an executed
+    # (PASS/FAIL) Results row and no BLOCKED/SKIP row.
+    REPORT="$(dirname "$FILE")/runs/$run_id/report.md" python3 - <<'PY' || exit 2
+import os, sys
+
+path = os.environ["REPORT"]
+try:
+    lines = open(path, encoding="utf-8").read().splitlines()
+except OSError:
+    sys.exit(f"[qa-gate] no QA evidence: {path} is missing — the run never reported")
+statuses, in_results = [], False
+for line in lines:
+    if line.startswith("## "):
+        in_results = line.strip() == "## Results"
+        continue
+    cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else []
+    if in_results and len(cells) >= 2 and cells[1] != "Status" and not set(cells[1]) <= set("-: "):
+        statuses.append(cells[1].upper())
+unrun = sorted({st for st in statuses if st in ("BLOCKED", "SKIP")})
+if unrun:
+    sys.exit(f"[qa-gate] no QA evidence: {path} has {'/'.join(unrun)} scenarios")
+if not any(st in ("PASS", "FAIL") for st in statuses):
+    sys.exit(f"[qa-gate] no QA evidence: {path} has no executed scenario")
+PY
     ;;
   *) usage ;;
 esac

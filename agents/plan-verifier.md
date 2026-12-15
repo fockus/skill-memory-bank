@@ -39,7 +39,7 @@ code or the test is a CRITICAL gap, not a pass. An item you cannot confirm from 
 
 ### Step 1: Read the exact work source
 
-Use the caller's `Source file` and `Source kind` (`plan` or `spec`); legacy `Plan file` remains a valid plan input. A `/mb work` run with verify cadence `run` passes one `Source file:` line per plan: verify each source in turn, report per source, and run the full suite once. Never select a different source by modification time. Use the provided absolute `Bank path` for bank reads; resolve it through `mb_resolve_path` if omitted.
+Use the caller's `Source file` and `Source kind` (`plan` or `spec`); legacy `Plan file` remains a valid plan input. A `/mb work` run with verify cadence `run` passes one `Source file:` line per plan: verify each source in turn, report per source, and run the affected tests once (Step 3.5). Never select a different source by modification time. Use the provided absolute `Bank path` for bank reads; resolve it through `mb_resolve_path` if omitted.
 
 Bind `PLAN_FILE` to that exact source (also for a spec), `BANK` to the resolved bank, and `SKILL_DIR` to the supplied skill path. Export `MB_PATH="$BANK"` for helper calls and keep cwd at the project, not the bank or installed bundle. Include these bindings again for each fresh tool shell.
 
@@ -115,13 +115,16 @@ For every plan stage, verify every DoD item:
 ### Step 3.5: Run tests
 
 Tests being *present* is not enough — a DoD like "tests pass" or "coverage ≥ 85%" is only ✅ if tests
-actually run green. Run them once with the structured runner (it exits 0 even when tests fail; the
-verdict is `tests_pass` in the JSON). When the diff carries an `MB-ADAPT-STUB` marker, also run `python3 "$SKILL_DIR"/scripts/mb_work_adapt.py verify-stub --repo . --diff-file <name-only list> --backlog <bank>/backlog.md`; exit 1 or 2 is FAIL. How much to run depends on what you were asked to verify (AGR-071):
+actually ran green. Tests run once (AGR-134): implementers record the affected tests of their change,
+you read those records and run only what has no record for the current tree; the full suite is not
+yours — affected tests day to day, the full suite before a push or PR, as the project's `publish_gate` decides (default `block`) (AGR-142). The runner exits 0 even when tests fail; the
+verdict is `tests_pass` in the JSON. When the diff carries an `MB-ADAPT-STUB` marker, also run `python3 "$SKILL_DIR"/scripts/mb_work_adapt.py verify-stub --repo . --diff-file <name-only list> --backlog <bank>/backlog.md`; exit 1 or 2 is FAIL. How much to run depends on what you were asked to verify:
 
-- **One `/mb work` item, not the last** — the prompt says `Verify only item <N>` and `Final item: no`.
-  Run the tests for this item's own files — the prompt's `Item files:` (its `Files:` ∩ files changed
-  since baseline, comma-separated). The baseline does not move between uncommitted items, so a
-  `--changed-since` run would also pick up every earlier item's tests:
+- **One `/mb work` item, not the last** (a `stage` cadence or a risky checkpoint) — the prompt says
+  `Verify only item <N>` and `Final item: no`. Run the tests for this item's own files — the prompt's
+  `Item files:` (its `Files:` ∩ files changed since baseline, comma-separated). The baseline does not
+  move between uncommitted items, so a `--changed-since` run would also pick up every earlier item's
+  tests:
 
   ```bash
   bash "$SKILL_DIR/scripts/mb-test-run.sh" --files <Item files> --out json
@@ -130,14 +133,21 @@ verdict is `tests_pass` in the JSON). When the diff carries an `MB-ADAPT-STUB` m
   Only when the prompt has no `Item files:` (the item declares no `Files:`), run the files changed
   since the item's baseline (`Baseline ref:`; without one, the plan's **Baseline commit**):
   `bash "$SKILL_DIR/scripts/mb-test-run.sh" --changed-since <Baseline ref> --out json`.
-
-  `selection: "full"` with a `reason` means the runner could not map the change and ran everything —
-  that is expected, not an error.
-- **The whole plan (`/mb verify`), or the final item** (`Final item: yes`) — run the full suite once:
+- **The whole plan (`/mb verify`), or the final item** (`Final item: yes`, the one plan-end pass) —
+  the affected tests of the whole change, through the evidence store. On a tree the implementer
+  already tested this starts nothing: the passing record (or a full-suite record) of the same tree is
+  reused. After an edit it reruns the affected tests only:
 
   ```bash
-  bash "$SKILL_DIR/scripts/mb-test-run.sh" --dir . --out json
+  python3 "$SKILL_DIR/scripts/mb-evidence.py" test --changed-since <Baseline ref>
   ```
+
+  `python3 "$SKILL_DIR/scripts/mb-evidence.py" test --full` is the full suite; start it only when the
+  prompt asks for it.
+
+`selection: "none"` means no test maps to the change (the `reason` says which files): report it as a
+WARNING, not a failure — the full suite still runs before a push or PR. `selection: "targeted"` with
+a `reason` ran the tests of an unmapped file's package.
 
 A failure whose file is in `git diff --name-only <Baseline commit>` is a regression introduced by this
 work; list those first.
@@ -178,7 +188,7 @@ For every changed source file in the diff, apply deterministic checks:
 
 | Rule | Check | Severity |
 |------|-------|----------|
-| **SRP** | file length > 300 lines AND file is not a generated/vendor file (`mb-rules-check.sh --base <Baseline commit>`) | CRITICAL when this work pushed the file over the threshold; WARNING when it was already over |
+| **SRP** | file length > 300 lines AND file is not a generated/vendor file (`mb-rules-check.sh --base <Baseline commit>`) | WARNING (split candidate), also when this work pushed the file over the threshold |
 | **ISP** | interface / trait / protocol with > 5 methods introduced or grown | WARNING |
 | **DIP / Clean Architecture direction** | `grep -E 'from.*infrastructure\|import .*infrastructure'` inside any `domain/` file (layer crossing: domain depends on infrastructure — forbidden direction) | CRITICAL |
 | **TDD delta** (only when `quality.tdd` is not `off` in `mb-profile.sh quality --json`; `off` → the checker reports `tdd/delta` as INFO skipped) | a source file under `src/`, `scripts/`, `agents/`, `lib/` changed without a matching test file touched in the same diff range (match by basename stem under `tests/`) | CRITICAL unless file matches a documented exception (`docs/`, `*.md`, migrations, generated code) |
@@ -230,11 +240,16 @@ Issue categories:
 **WARNING (needs attention):**
 
 - tests exist but do not cover DoD edge cases
-- implementation deviates from the plan (different approach)
 - files mentioned in the plan were not changed
 - lint warnings
 
+**Outcomes, not process (AGR-126):** the DoD, the evidence and the behavior decide. Never fail or warn an item
+for the order in which tests and code were written (commit order, timestamps), for a missing Protocol/ABC, or
+for a route other than the plan's "What to do" steps when the DoD holds — note a changed route as INFO.
+
 **INFO (notes):**
+
+- implementation took a different route than the plan's steps, with the DoD met
 
 - additional work outside the plan (scope creep?)
 - refactoring that was not part of the plan

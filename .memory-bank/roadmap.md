@@ -7,9 +7,9 @@
 - [2026-06-23_SEQUENCE_codex-remediation](plans/2026-06-23_SEQUENCE_codex-remediation.md) — Execution Sequence — codex/GPT-5.5 remediation (I-082..I-086) — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
 - [2026-06-23_fix_config-validation-docs](plans/2026-06-23_fix_config-validation-docs.md) — Config Validation & Doc Consistency — progress=28% stages(done=1,in_progress=2,planned=3,total=6)
 - [2026-07-05_SEQUENCE_long-running-sessions](plans/2026-07-05_SEQUENCE_long-running-sessions.md) — SEQUENCE — Long-running autonomous sessions — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
-- [2026-10-05_feature_pi-native-integration](plans/2026-10-05_feature_pi-native-integration.md) — Pi native Memory Bank integration — Implementation Plan — progress=60% stages(done=0,in_progress=4,planned=1,total=5)
 - [proportional-effortsprint2-execution-economy](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер» — progress=85% stages(done=3,in_progress=1,planned=0,total=4)
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
+- [performance-simplification](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification — progress=85% stages(done=13,in_progress=0,planned=3,total=16)
 
 ## Next (strict order — depends)
 
@@ -17,9 +17,6 @@
 - [skill-improvements-anthropic-audit](plans/2026-05-23_feature_skill-improvements-anthropic-audit.md) — feature — skill-improvements-anthropic-audit — progress=0% stages(done=0,in_progress=0,planned=6,total=6)
 - [2026-05-24_fix_pi-compatibility-remediation](plans/2026-05-24_fix_pi-compatibility-remediation.md) — Pi Compatibility Remediation — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
 - [2026-06-23_feature_dispatcher-wiring-transports](plans/2026-06-23_feature_dispatcher-wiring-transports.md) — Capability Dispatcher Wiring + Transports — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
-- [mb-donor-evolution-v5-4-baseline](plans/2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md) — mb-donor-evolution — v5.4.0 Trustworthy Baseline — progress=0% stages(done=0,in_progress=0,planned=2,total=2)
-- [mb-work-cost-diet-sprint2](plans/2026-09-05_fix_mb-work-cost-diet-sprint2.md) — fix — mb-work-cost-diet · Sprint 2 «work-loop-diet» — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
-- [mb-work-cost-diet-sprint3](plans/2026-09-05_fix_mb-work-cost-diet-sprint3.md) — fix — mb-work-cost-diet · Sprint 3 «instruction-diet + гигиена» — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 
 ## Parallel-safe (can run now)
 
@@ -27,6 +24,9 @@ _None._
 
 ## Paused / Archived
 
+- [mb-donor-evolution-v5-4-baseline](plans/2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md) — mb-donor-evolution — v5.4.0 Trustworthy Baseline — progress=0% stages(done=0,in_progress=0,planned=2,total=2)
+- [mb-work-cost-diet-sprint2](plans/2026-09-05_fix_mb-work-cost-diet-sprint2.md) — fix — mb-work-cost-diet · Sprint 2 «work-loop-diet» — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
+- [mb-work-cost-diet-sprint3](plans/2026-09-05_fix_mb-work-cost-diet-sprint3.md) — fix — mb-work-cost-diet · Sprint 3 «instruction-diet + гигиена» — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [unfinished-work-completion](plans/2026-11-05_feature_unfinished-work-completion.md) — feature — unfinished-work-completion (G-001 + graph-хвосты) — progress=0% stages(done=0,in_progress=0,planned=13,total=13)
 
 ## Linked Specs (active)
@@ -39,7 +39,6 @@ _None._
 - drive-loop — progress=62% tasks(done=3,in_progress=0,planned=2,total=5)
 - parallel-pipeline — progress=0% tasks(done=0,in_progress=0,planned=6,total=6)
 - parallel-team-execution — progress=0% tasks(done=0,in_progress=0,planned=10,total=10)
-- mb-donor-evolution — progress=0% tasks(done=0,in_progress=0,planned=132,total=132)
 - sdd-vision-pipeline — progress=9% tasks(done=1,in_progress=0,planned=9,total=10)
 - svp-interview-upgrade — progress=100% tasks(done=6,in_progress=0,planned=0,total=6)
 - svp-sdd-core — progress=100% tasks(done=9,in_progress=0,planned=0,total=9)
@@ -86,44 +85,6 @@ _Last updated: auto-synced by mb-roadmap-sync.sh_
 
 **Phase Gate:** `mb-cost-report.py` на недельном окне после раскатки: implementer ≤ 120 ходов avg, ≤ 3 полных прогона тестов на item, старт сессии ≤ 12k токенов, `/mb work` инструкции ≤ 32 KB — против baseline. Пересечения: `cost-multi-model` (Next) получает `model_hint` из триажа, не дублирует его; `graph-semantic-adoption` (Now) даёт свежий граф для context pack (fail-open без него).
 
-## Track 2 — Donor Evolution Program (2026-07-15, `specs/mb-donor-evolution`)
-
-Источник: `specs/mb-donor-evolution/source-plan.md` (donor-driven план GSD/OpenSpec/Archon/Superpowers/CCPM/Ruflo). Решения discovery-интервью: `context/mb-donor-evolution.md`. Roadmap ведётся **двумя параллельными дорожками**: legacy-очередь ниже живёт своей жизнью; при пересечении с donor-релизом **побеждает donor** — legacy-план замораживается на старте соответствующего релиза, живые требования переносятся в release-slice через SDD delta-review. `parallel-pipeline` → **superseded** немедленно (source-plan §2.1).
-
-Нумерация сдвинута +1 минор внутри 5.x (v5.3.0 уже выпущена 2026-07-13): доковский Этап 0 → v5.4.0 и далее; серия 6.x без сдвига. REQ-ID и mb-task 1–132 не перенумеровываются.
-
-### ICE-приоритизация релизов программы
-
-ICE = Impact × Confidence × Ease (1–10). Порядок = ICE с поправкой на граф зависимостей (source-plan §9.3: 5.4→5.5→5.6→5.7→6.0→6.1; 5.5→6.2; 6.1+6.2→6.3→6.4; 6.3+6.4→6.5→6.6). Нумерация 6.x-хвоста сдвинута +1 под QA-релиз (AGR-009, 2026-07-15): QA→6.2.0, Portable Skills→6.3.0, Delta Specs→6.4.0, Adaptive Ops→6.5.0, icebox GSD/OpenSpec→6.6.0/6.7.0.
-
-| Релиз | Название | P | I | C | E | ICE | Вердикт |
-|---|---|---|---|---|---|---:|---|
-| v5.4.0 | Trustworthy Baseline | P0 | 8 | 9 | 9 | **648** | Next — после `adapter-parity` (AGR-012); wrapper `2026-07-15_feature_mb-donor-evolution-v5-4-baseline` |
-| v5.5.0 | Spec Control Plane | P0 | 8 | 8 | 6 | **384** | Next |
-| v6.1.0 | Evidence, UAT & Gap Closure | P1 | 9 | 7 | 5 | **315** | Next (после 6.0 — жёсткая зависимость) |
-| v5.6.0 | Long-Session Kernel & Event Journal **+ drive-loop** | P0 | 10 | 7 | 4 | **280** | Next — поглощает остаток `specs/drive-loop` (AGR-011); **T2+T4 вытащены вперёд очереди (AGR-024)**, T3+T5 закрыты `drive-autopilot` (2026-11-18) |
-| v6.2.0 | **Quality Track — QA & Evidence Graph** (`specs/quality-track`, 29 REQ) | P1 | 9 | 7 | 4 | **252** | Next (сразу после 6.1.0 — строится поверх его evidence-ядра EV-01…05, не дублируя его; AGR-008). Высокий impact, высокая сложность — потому середина очереди, а не старт |
-| v5.7.0 | Plan IR & Typed Workflow Planner | P0 | 8 | 7 | 4 | **224** | Next |
-| v6.0.0 | Isolated Mixed-Node Execution | P1 | 8 | 6 | 3 | **144** | Next (разблокирует 6.1) |
-| v6.3.0 | Portable Skills & Provider Platform | P1 | 6 | 6 | 4 | **144** | Next (зависит только от 5.5; можно параллельно 5.6–6.2) |
-| v6.5.0 | Adaptive Operations & Observability | P3 | 5 | 5 | 4 | **100** | Later (после 6.4 — зависимость) |
-| v6.4.0 | Delta Specs, Projection & Executor Adapters | P2 | 5 | 5 | 3 | **75** | Later |
-| v6.6.0 | Optional GSD Execution Engine | P2 | 3 | 4 | 2 | **24** | **Icebox** — пересмотреть после метрик 6.1 и реального спроса на внешний executor |
-| v6.7.0 | Optional OpenSpec Authoring Engine | P2 | 3 | 4 | 2 | **24** | **Icebox** — пересмотреть вместе с 6.6 (зависит от него) |
-
-**Итоговый порядок исполнения** (зависимости доминируют над сырым ICE):
-`5.4.0 → 5.5.0 → 5.6.0 (+drive-loop) → 5.7.0 → 6.0.0 → 6.1.0 → 6.2.0 (QA) → 6.3.0 (∥ возможно раньше, после 5.5) → 6.4.0 → 6.5.0 → [icebox: 6.6.0, 6.7.0]`.
-
-ICE-примечания: 6.1 имеет третий score программы, но заперт за 6.0 — это главный аргумент не откладывать 6.0. **Quality Track (6.2.0): сырой ICE 252 поставил бы его пятым, но жёсткая зависимость от evidence-ядра 6.1.0 (манифест §7.5, freshness, коллекторы EV-01…05) фиксирует его сразу за 6.1 — раньше физически нельзя без двойной постройки evidence-слоя (D-01/D-02 в `context/quality-track.md`); позже — нельзя оправдать, его ICE выше всего хвоста.** 6.3 — единственный кандидат на параллельный лейн (зависит только от 5.5). Icebox честный: оба optional-движка — самые дорогие (E=2) и наименее подтверждённые потребностью (I=3) части программы; их REQ/задачи (mb-task 102–132) остаются в umbrella-спеке и активируются JIT-слайсами при разморозке.
-
-**Пересечения с legacy-дорожкой** (правило «donor побеждает», замораживать на старте релиза):
-- `drive-loop` + `SEQUENCE_long-running-sessions` ↔ **5.6.0** — исключение из заморозки (AGR-011): оставшиеся фазы drive-loop входят в слайс v5.6.0 и ДОДЕЛЫВАЮТСЯ в нём (много вложенной работы, фича важная); **AGR-024 (2026-07-19): T2 (`/mb drive` + loop-контракт) и T4 (resume-gate) вытащены вперёд очереди ближайшим слотом, в 5.6.0 остаются T3+T5**; 2026-11-18: T3+T5 закрыты спекой `drive-autopilot`, drive-loop superseded — в 5.6.0 от него ничего не остаётся;
-- `work-loop-v2` ↔ 5.6.0/5.7.0 (execution state machine `/mb work`);
-- `reviewer-2.0` ↔ 6.1.0 (evidence/review);
-- `quality-track` ↔ 6.2.0 — это и ЕСТЬ релиз 6.2.0 (AGR-008), спека уже написана (29 REQ), задачи авторятся JIT при старте слайса;
-- `cost-multi-model` ↔ 6.3.0 (provider capabilities/routing);
-- `parallel-team-execution` ↔ 6.0.0 (уже де-факто перекрыт mixed-node execution).
-
 ## 📋 Реестр незакрытого (2026-09-13, после `/mb doctor`) — каждый открытый план/спека привязан к очереди
 
 Инвариант: ничто незаконченное не живёт вне этого роудмепа. Появился новый план или спека — сюда добавляется строка с местом в очереди. Состояние сверено 2026-09-13 с галочками `tasks.md`, DoD планов и git; закрытое в этот день — `status.md` § Recently done.
@@ -139,10 +100,8 @@ ICE-примечания: 6.1 имеет третий score программы, 
 | sdd-vision-pipeline (G-001) | umbrella + 9 child-спек, § Group в авто-блоке | S1 ✅ · S2 ✅ · S7 ✅ · S8 ✅ · S4 ✅ · S5 ✅ (master-completion Track F) · S9 2/5 · S6, S3 не начаты | главный трек (AGR-017), пауза с 2026-07-27; порядок AGR-029 |
 | codex-remediation Wave 2 | I-086 [config-validation-docs](plans/2026-06-23_fix_config-validation-docs.md) → I-084 [dispatcher-wiring-transports](plans/2026-06-23_feature_dispatcher-wiring-transports.md) | Stages 1–2 ✅, 3–6 ⬜ · не начат | I-084 после I-086 |
 | adapter-parity | `specs/adapter-parity` + `context/adapter-parity.md` | T1–T7 ✅ (T1/T2 отмечены 2026-09-13 по доказательствам); T8 lifecycle ⬜ — upgrade не обновляет расширения, uninstall их оставляет, docs (I-213, I-118, I-124) | был первым в очереди (AGR-012); остался T8 |
-| agreements (`/mb agree`) | `specs/agreements` (8 задач), коммит `9cdb41e` | работает; 19/24 пунктов подтверждены 2026-09-13; открыто I-212: 3 пробела в тестах, CI, dogfood 8 решений фичи | входит в donor v5.4.0 Trustworthy Baseline |
-| donor v5.4.0 Trustworthy Baseline | [план](plans/2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md) | 0/2 стадий | голова donor-поезда |
-| donor v5.5.0…v6.5.0 | umbrella `specs/mb-donor-evolution` (0/132) | не начаты | ICE-таблица Track 2 |
-| quality-track | `specs/quality-track` | не начата | = donor v6.2.0 (AGR-008, AGR-009) |
+| agreements (`/mb agree`) | `specs/agreements` (8 задач), коммит `9cdb41e` | работает; 19/24 пунктов подтверждены 2026-09-13; открыто I-212: 3 пробела в тестах, CI, dogfood 8 решений фичи | срок жизни соглашений — performance-simplification Stage 14 (AGR-143) |
+| quality-track | `specs/quality-track` | не начата | вне очереди: donor-программа снята 2026-12-14 (AGR-001/003/004/008 rejected) |
 | sdd-openspec-parity | `specs/sdd-openspec-parity` | не начата | HIGH ∥ лейн (AGR-007); Phase 2 — отдельный `/mb discuss` |
 | pi-extension | `specs/pi-extension` (0/12) + [pi-compatibility-remediation](plans/2026-05-24_fix_pi-compatibility-remediation.md) | не начаты; pi-часть частично поглощена adapter-parity | Next |
 | skill-improvements-anthropic-audit | [план](plans/2026-05-23_feature_skill-improvements-anthropic-audit.md) | не начат | docs-лейн, ∥ любому code-wave |
@@ -193,13 +152,13 @@ Umbrella-группа (D-31, bootstrap вручную — автоматика �
 - [2026-06-23] `queued` [2026-06-23_feature_dispatcher-wiring-transports.md](plans/2026-06-23_feature_dispatcher-wiring-transports.md) — feature — Capability Dispatcher Wiring + Transports
 - [2026-06-23] `in_progress` [2026-06-23_fix_config-validation-docs.md](plans/2026-06-23_fix_config-validation-docs.md) — fix — Config Validation & Doc Consistency
 - [2026-07-05] `in_progress` [2026-07-05_SEQUENCE_long-running-sessions.md](plans/2026-07-05_SEQUENCE_long-running-sessions.md) — sequence-plan — SEQUENCE — Long-running autonomous sessions
-- [2026-07-15] `queued` [2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md](plans/2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md) — feature — mb-donor-evolution — v5.4.0 Trustworthy Baseline
+- [2026-07-15] `cancelled` [2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md](plans/2026-07-15_feature_mb-donor-evolution-v5-4-baseline.md) — feature — mb-donor-evolution — v5.4.0 Trustworthy Baseline
 - [2026-09-05] `queued` [2026-09-05_fix_mb-work-cost-diet-sprint2.md](plans/2026-09-05_fix_mb-work-cost-diet-sprint2.md) — fix — mb-work-cost-diet · Sprint 2 «work-loop-diet»
 - [2026-09-05] `queued` [2026-09-05_fix_mb-work-cost-diet-sprint3.md](plans/2026-09-05_fix_mb-work-cost-diet-sprint3.md) — fix — mb-work-cost-diet · Sprint 3 «instruction-diet + гигиена»
-- [2026-10-05] [plans/2026-10-05_feature_pi-native-integration.md](plans/2026-10-05_feature_pi-native-integration.md) — Pi native Memory Bank integration — Implementation Plan
 - [2026-10-07] [plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер»
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
+- [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
 <!-- /mb-active-plans -->
 
 ## Архив

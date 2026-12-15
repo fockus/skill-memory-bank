@@ -232,6 +232,7 @@ def test_done_gates_explicit_directory_detects_violation_from_other_cwd(
     gates = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
     placeholder = next(g for g in gates if g.get("gate") == "placeholders")
     tests = next(g for g in gates if g.get("gate") == "tests")
-    assert tests["pass"] is True, result.stdout
+    # No tests in the target: the tests gate fails closed as not_run.
+    assert tests["pass"] is False and tests["detail"].startswith("not_run"), result.stdout
     assert placeholder["pass"] is False, result.stdout
     assert result.returncode == 2

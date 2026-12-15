@@ -53,6 +53,26 @@
           "command": "~/.claude/hooks/mb-graph-nudge.sh # [memory-bank-skill]"
         }
       ]
+    },
+    {
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "~/.claude/skills/memory-bank/hooks/mb-phase-context.sh # [memory-bank-skill]",
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "matcher": "Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "~/.claude/skills/memory-bank/hooks/mb-publish-gate.sh # [memory-bank-skill]",
+          "timeout": 30
+        }
+      ]
     }
   ],
   "PostToolUse": [
@@ -144,6 +164,15 @@
           "command": "~/.claude/hooks/mb-semantic-recall.sh # [memory-bank-skill]"
         }
       ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "~/.claude/skills/memory-bank/hooks/mb-phase-context.sh # [memory-bank-skill]",
+          "timeout": 10
+        }
+      ]
     }
   ],
   "SessionStart": [
@@ -153,6 +182,16 @@
         {
           "type": "command",
           "command": "~/.claude/hooks/mb-graph-nudge.sh --reset # [memory-bank-skill]"
+        }
+      ]
+    },
+    {
+      "matcher": "compact",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "~/.claude/skills/memory-bank/hooks/mb-phase-context.sh --reset # [memory-bank-skill]",
+          "timeout": 10
         }
       ]
     },

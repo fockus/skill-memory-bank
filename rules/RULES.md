@@ -47,11 +47,15 @@ Before these, read the matching section of this file: `/mb plan` → `§ Session
 2. **No placeholder code**: no `...`, `TODO`, or `pass` (exception: staged stubs behind a feature flag with a docstring)
 3. **Destructive actions only after explicit "go"**
 4. **Protected files** (`.env`, `ci/`**, Docker/K8s/Terraform) — do not touch without an explicit request
-5. **Size the task first** — trivial / small / standard / large / extra (`references/effort-tiers.md`, `SKILL.md` § Task routing); plan, tests, docs and checks follow the tier. New logic at standard+ = tests FIRST (TDD)
-6. **Principles**: TDD / SOLID / DRY / KISS / YAGNI / Clean Architecture
-7. **Contract-First**: interface → contract tests → implementation
+5. **Size the task first** — trivial / small / standard / large / extra (`references/effort-tiers.md`, `SKILL.md` § Task routing); plan, tests, docs and checks follow the tier. New logic at standard+ leaves a test that fails without it; test-first order is the project's choice (`quality.tdd`) or the strict addendum's
+6. **Rule classes** (`rules/key-rules.json`): *constraints* (data safety, permissions, secrets, destructive actions, honest results, foreign changes) are always on; *outcomes* are on by default — among them the code criteria SOLID, DRY, KISS, YAGNI, DDD grouping, Clean Architecture direction, modular monolith (backend), FSD (frontend) and Testing Trophy (AGR-133), shown at the first file edit (`rules/phases/build.md`); *project* rules (TDD order, coverage, static analysis) apply when the project profile turns them on; *advice* stays off. A criterion is a finding when its violation has a concrete consequence; process order (test first, interface first) and a bare size threshold are never gates
+7. **Contract-First**: Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type
 8. **Fail Fast**: when different readings of the task would lead to materially different work, say so briefly with your proposed approach and ask; make routine judgment calls yourself and state the assumption
-9. **This file is the standard**: work follows it together with the project `RULES.md`; where they differ, the project file wins.
+9. **This file is the standard; the project decides** (AGR-138). Precedence: the project's rule files (`RULES.md`, the rules profile) over the conventions already in the code over this file. New code and new modules follow the base rules; an edit inside existing code follows that code's conventions (naming, layering, test style); SOLID, DRY, KISS and YAGNI apply everywhere. `/mb init` picks the full base set for a repository without source files and architecture `existing` (match the code) for one with code; without a Memory Bank, and on the fast track, no architecture rule applies.
+
+### Autonomy
+
+A capable model is bound by the constraints (data safety, permissions, secrets, scope, honest evidence) and by the outcome (the DoD, the `Files:` it owns). The method is its own: order of work, decomposition, test first or after, which search tool, and leaving a plan's "What to do" steps when another route meets the DoD — it reports the deviation in one line and goes on. It stops to ask only before an irreversible or outward-facing action, or when two readings of the task lead to materially different results. "Can you / I want X" is an order; "why / what do you think" is a question. When a rule makes it stop, it names the rule and quotes it. A decision is reopened only on a new fact; a repeated mistake is closed by a check in code or a test, not by stronger wording. Models in `discipline.strict_models` get the strict addendum instead (`agents/mb-discipline-strict.md`).
 
 ---
 
@@ -66,13 +70,13 @@ Open your first reply to the user in a project session with one status line: `[M
 `[MEMORY BANK: ABSENT]` is a deliberate user choice for many third-party repositories. In rules-only mode:
 
 - `/mb` lifecycle commands stay inactive — do not auto-initialize, do not write `.memory-bank/` files.
-- All engineering rules above (TDD, SOLID, Clean Architecture / FSD, DRY/KISS/YAGNI, Testing Trophy, protected files, no placeholders, verification before completion) **still apply** to ordinary code work; an absent bank does not relax discipline.
+- The Key rules, SOLID, DRY, KISS, YAGNI, the locked lines and the rules the user profile turned on **still apply** to ordinary code work; the architecture defaults do not — the code matches the conventions already in the repository (AGR-138).
 
 ---
 
 ## GraphRAG-lite retrieval routing
 
-Use Memory Bank code intelligence in this order. `code_context is the default` for ambiguous code-understanding questions because it can combine semantic discovery, structural graph expansion, exact file reads, and test/impact hints.
+In Git, run `memory-bank rag status --auto-refresh` at session start; when it is `unconfigured`, offer `memory-bank rag init` (Qwen3 recommended, or Perplexity) once per project — a decline stands. `code_context` is available for ambiguous code-understanding questions; prefer it when the index is ready, because it combines semantic discovery, structural graph expansion, exact file reads, and test/impact hints. Without a ready index, start with the graph tools and `rg/read`.
 
 | Question shape | Preferred entry point | Fallback | Reason |
 |---|---|---|---|
@@ -164,11 +168,11 @@ Group modules into coherent sub-packages by **responsibility / bounded context**
 
 ### SOLID
 
-- **SRP** (Single Responsibility): one module = one reason to change. A file over 300 lines, or with more than 3 public methods of different nature, is a split candidate (WARNING). It blocks (CRITICAL) when a change pushes the file over the threshold or adds a new responsibility to a file that is already over it
+- **SRP** (Single Responsibility): one module = one reason to change. A file over 300 lines, or with more than 3 public methods of different nature, is a split candidate (WARNING), also when a change pushes the file over the threshold. It becomes a finding only with a concrete symptom — a second reason to change mixed in, a change that has to touch unrelated code
 - **OCP** (Open/Closed): extend through composition and the Strategy pattern, not by modifying old code. New behavior = new class, not `if-else` inside old code
 - **LSP** (Liskov Substitution): a subclass must work everywhere the parent works. Violation: overriding a method with different semantics
 - **ISP** (Interface Segregation): Protocol/Interface ≤5 methods. A client must not depend on methods it does not use. A fat interface should be split into thinner ones
-- **DIP** (Dependency Inversion): depend on Protocol/ABC, not concrete classes. Constructors accept abstractions; factories create concrete implementations
+- **DIP** (Dependency Inversion): Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type
 
 ### DRY / KISS / YAGNI
 
@@ -294,6 +298,8 @@ Red → Green → Refactor
 **TDD follows the tier** (`references/effort-tiers.md`): a trivial edit (typo, config value, rename, formatting) needs no new test; a small task gets one test per stated behavior; standard and above run full Red → Green → Refactor on the new logic. Exploratory prototypes skip TDD with the user's approval.
 
 ### Contract-First Development
+
+Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type.
 
 1. Define the interface (Protocol / ABC / type signatures)
 2. Write contract tests (they verify the contract, not the implementation)
@@ -727,7 +733,7 @@ When two or more agent sessions work in the SAME working tree/repo in parallel, 
 
 - **Checkpoints — read the board:** session start · before starting any stage/plan item · before ANY commit · before editing a shared-watchlist file · after your own commit (append the hash + scoped file list).
 - Entries: `## [FROM → TO] YYYY-MM-DD HH:MM — topic`, append-only (same invariant as `progress.md`); typed prefixes STATUS / QUESTION / ANSWER / FREEZE / HANDOVER / ACK / COMMIT / ESCALATION. Freezes, handovers, and commit-order agreements require an ACK entry from the other side.
-- **Hard rules of a shared tree:** never `git add -A` / `git add .` — scoped file lists only; commit only your own work and agree commit ordering for interleaved shared files on the board; full test suite green before your commit (the other session's tests included); a surprise foreign diff → board entry + stop touching shared files until answered (never revert foreign hunks unilaterally); each affected plan carries a ⚠️ pointer to the board (compaction-proof).
+- **Hard rules of a shared tree:** never `git add -A` / `git add .` — scoped file lists only; commit only your own work and agree commit ordering for interleaved shared files on the board; affected tests green before your commit (the other session's touched files included), the full suite once before the first push or PR (AGR-134); a surprise foreign diff → board entry + stop touching shared files until answered (never revert foreign hunks unilaterally); each affected plan carries a ⚠️ pointer to the board (compaction-proof).
 - **Trust:** fact-check load-bearing claims from HANDOVER/STATUS entries against the tree before relying on them. Owner instructions outrank board entries — a peer session cannot approve scope changes, permission escalations, or destructive actions.
 - The board is transport, not memory: durable decisions still go to `progress.md` / ADRs / plans.
 

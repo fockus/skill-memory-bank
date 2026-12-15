@@ -31,6 +31,7 @@ ALLOWED_ARCHITECTURES = (
     "fsd",
     "mobile-udf",
     "event-driven",
+    "existing",
     "custom",
 )
 ALLOWED_DELIVERY = (

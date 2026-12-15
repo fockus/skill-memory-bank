@@ -44,6 +44,60 @@ teardown() { [ -n "${TMP:-}" ] && [ -d "$TMP" ] && rm -rf "$TMP"; }
   if echo "$ctx" | grep -q '# How to use project memory'; then false; fi
 }
 
+@test "Recent Sessions: one line per session, at most three, subagent briefs skipped" {
+  cat > "$MB/session/_recent.md" <<'RECENT'
+## 2026-11-23 19:38 (-) — 36f3675b
+Extractive conversation memory (no model-generated summary).
+User: You are the single cross-model reviewer, round 1 of at most 1, for track X
+Assistant: VERDICT: CHANGES_REQUESTED REVIEWERBODY
+
+## 2026-11-22 20:56 (main) — 5fb2e132
+### What changed
+- 21:03: Added the table-of-contents generator and its test. Outcome ok.
+- 21:04: Commit attempt failed.
+
+### Decisions
+- Add the generator (user, 21:03).
+
+## 2026-11-21 10:00 (main) — aaaa1111
+Extractive conversation memory (no model-generated summary).
+User: please release 5.4.2 through npm
+Assistant: published
+
+## 2026-11-20 09:00 (main) — bbbb2222
+User: third real session
+Assistant: ok
+
+## 2026-11-19 08:00 (main) — cccc3333
+User: fourth real session is one too many
+Assistant: ok
+RECENT
+  run bash -c "MB_SESSION_CHEATSHEET=off MB_FRESHNESS_BANNER=off CLAUDE_PROJECT_DIR='$PROJ' bash '$HOOK'"
+  [ "$status" -eq 0 ]
+  ctx="$(echo "$output" | jq -r '.hookSpecificOutput.additionalContext')"
+  recent="$(printf '%s\n' "$ctx" | awk '/^# Recent Sessions/{f=1;next} f && NF')"
+  [ "$(printf '%s\n' "$recent" | wc -l | tr -d ' ')" -eq 3 ]
+  assert_substring "$recent" "- 2026-11-22 20:56 (main): Added the table-of-contents generator"
+  assert_substring "$recent" "- 2026-11-21 10:00 (main): please release 5.4.2 through npm"
+  assert_substring "$recent" "- 2026-11-20 09:00 (main): third real session"
+  refute_substring "$ctx" "cross-model reviewer"
+  refute_substring "$ctx" "REVIEWERBODY"
+  refute_substring "$ctx" "fourth real session"
+  refute_substring "$ctx" "Commit attempt failed"
+}
+
+@test "Recent Sessions: a line carries the outcome; source=compact restores the whole window" {
+  printf '## 2026-12-13 15:10 (-) — 0198c0de\nUser: Which storage did we choose?\nAssistant: We chose SQLite for local persistence.\n' \
+    > "$MB/session/_recent.md"
+  run bash -c "printf '{\"source\":\"startup\"}' | MB_SESSION_CHEATSHEET=off MB_FRESHNESS_BANNER=off CLAUDE_PROJECT_DIR='$PROJ' bash '$HOOK'"
+  ctx="$(echo "$output" | jq -r '.hookSpecificOutput.additionalContext')"
+  assert_substring "$ctx" "- 2026-12-13 15:10 (-): Which storage did we choose? → We chose SQLite for local persistence."
+  run bash -c "printf '{\"source\":\"compact\"}' | MB_SESSION_CHEATSHEET=off MB_FRESHNESS_BANNER=off CLAUDE_PROJECT_DIR='$PROJ' bash '$HOOK'"
+  ctx="$(echo "$output" | jq -r '.hookSpecificOutput.additionalContext')"
+  assert_substring "$ctx" "## 2026-12-13 15:10 (-) — 0198c0de"
+  assert_substring "$ctx" "Assistant: We chose SQLite for local persistence."
+}
+
 @test "no _recent.md → {}" {
   run bash -c "CLAUDE_PROJECT_DIR='$PROJ' bash '$HOOK'"
   [ "$status" -eq 0 ]

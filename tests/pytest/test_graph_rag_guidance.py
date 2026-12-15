@@ -35,7 +35,7 @@ def test_guidance_declares_code_context_default_for_ambiguous_code_questions() -
     combined = "\n".join(_read(path) for path in GUIDANCE_FILES)
 
     assert "GraphRAG-lite retrieval routing" in combined
-    assert "code_context is the default" in combined
+    assert "prefer it when the index is ready" in combined
     assert "where is the logic for X" in combined
     assert "find similar implementation" in combined
 

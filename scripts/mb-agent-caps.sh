@@ -126,7 +126,8 @@ resolve_pipeline_path() {
   script_dir=$(cd "$(dirname "$0")" && pwd)
   skill_root=$(cd "$script_dir/.." && pwd)
   default_pipeline="$skill_root/references/pipeline.default.yaml"
-  project_pipeline="$mb_path/pipeline.yaml"
+  # The resolved pipeline (named pipelines, .mb-config), as every other consumer reads it.
+  project_pipeline=$(bash "$script_dir/mb-pipeline.sh" path "$mb_path" 2>/dev/null || true)
   if [ -f "$project_pipeline" ]; then
     printf '%s\n' "$project_pipeline"
   elif [ -f "$default_pipeline" ]; then

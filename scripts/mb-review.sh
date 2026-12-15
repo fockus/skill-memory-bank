@@ -51,10 +51,14 @@
 #                       pipeline.yaml:test_cache_ttl_sec, default 600 — see
 #                       scripts/mb-review-cache.sh).
 #
-# Payload — 5 markdown sections in this fixed order (design.md §7):
+# Payload — markdown sections in this fixed order (design.md §7):
 #   ## Plan context
-#   ## Diff
+#   ## Diff                                     -- round K>1: changes since round K-1
+#   ## Earlier findings (round K-1)             -- only in round K>1
+#   ## Code the earlier findings touch          -- only in round K>1
 #   ## Calibration examples (reference patterns — not part of current diff)
+#   ## Review checklist                         -- references/review-checklist.md
+#                                                  + <bank>/review-checklist.md
 #   ## Prior evidence (from mb-test-runner)
 #   ## Auto-generated findings (MUST INCLUDE)   -- only when tests_pass==false
 #   ## Quality DoD                              -- only with --quality-dod
@@ -85,12 +89,24 @@
 #                       its requirements.md. Missing path -> exit 2. Without
 #                       --source the payload is byte-identical to before.
 #
+# Rounds (real path with --plan and --item, in a git work tree; AGR-124):
+#   scripts/mb_review_rounds.py keys the review record by the diff digest (the
+#   Stage 7 evidence record). Round 1 sees the whole diff; once a round is
+#   recorded (`mb_review_rounds.py record`), the next payload carries only the
+#   changes since it plus the earlier findings and the code they touch. An
+#   unchanged diff under unchanged requirements (plan context, Quality DoD,
+#   sources) is not reviewed again: exit 3 with the recorded normalized report
+#   on stdout, ready for mb-work-severity-gate.sh. No diff is refused or split
+#   by size (AGR-125).
+#
 # The calibration-examples section is rendered by the layered loader in
 # scripts/mb-review-examples.sh (design.md §4) via render_examples_section().
 #
 # Exit codes:
 #   0  success (payload printed to stdout)
+#   1  a CRITICAL rules-check violation refused the payload
 #   2  usage error (unknown flag, or no --emit-payload/--help given)
+#   3  reused: the diff and requirements were reviewed already (report on stdout)
 
 set -euo pipefail
 
@@ -103,6 +119,8 @@ WORK_DIFF_SH="$SCRIPT_DIR/mb-work-diff.sh"
 WORK_RESOLVE_SH="$SCRIPT_DIR/mb-work-resolve.sh"
 PIPELINE_SH="$SCRIPT_DIR/mb-pipeline.sh"
 EXAMPLES_SH="${MB_REVIEW_EXAMPLES_SH:-$SCRIPT_DIR/mb-review-examples.sh}"
+ROUNDS_PY="$SCRIPT_DIR/mb_review_rounds.py"
+CHECKLIST_MD="$SCRIPT_DIR/../references/review-checklist.md"
 
 usage_short() {
   echo "Usage: mb-review.sh --emit-payload [--input <case-dir>] [--mb <path>] [--plan <path>] [--item <N>] [--run-id <id>] [--source <path>]... [--refresh-tests] [--ttl <seconds>]" >&2
@@ -216,6 +234,19 @@ render_examples_section() {
   fi
 }
 
+# "## Review checklist": the defect classes earlier reviews missed — the skill's
+# list, then the project's own lines from <bank>/review-checklist.md.
+render_checklist_section() {
+  echo "## Review checklist"
+  echo
+  echo "Defect classes earlier reviews missed. Ask each of this diff; report one only with proof."
+  echo
+  local f
+  for f in "$CHECKLIST_MD" "$BANK/review-checklist.md"; do
+    [ -f "$f" ] && grep '^- ' "$f" || true
+  done
+}
+
 # Refuses the payload when the item's rules-check evidence carries a CRITICAL
 # violation, and returns the JSON to embed otherwise. Keyed on severity, not on
 # the checker's exit code: `mb-rules-check.sh` exits non-zero only when the
@@ -321,6 +352,9 @@ if tests_pass is False:
         "category": "tests",
         "auto_generated": True,
         "message": "{} failing tests on touched files (see failures[])".format(
+            counts.get("failed", 0)
+        ),
+        "evidence": "run: touched-file tests (mb-test-runner) -> {} failed".format(
             counts.get("failed", 0)
         ),
         "details": failures[:5],
@@ -515,7 +549,7 @@ while [ "$#" -gt 0 ]; do
     --refresh-tests) REFRESH_TESTS=1; shift ;;
     --ttl) require_value "$@"; TTL_ARG="$2"; shift 2 ;;
     --ttl=*) TTL_ARG="${1#--ttl=}"; shift ;;
-    -h|--help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,109p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "[review] unknown argument '$1'" >&2; usage_short; exit 2 ;;
   esac
 done
@@ -586,6 +620,48 @@ for src in ${SOURCES[@]+"${SOURCES[@]}"}; do
   if [ ! -f "$src" ]; then echo "[review] source not found: $src" >&2; exit 2; fi
 done
 
+# ---- rounds: reuse an unchanged review, narrow a later round to the delta ----
+#
+# Requirements = plan context + Quality DoD + sources: a change to any of them is
+# a new question, so the record is reused only when they are byte-identical.
+# Fail-open: when the rounds helper cannot run, the payload is round 1 (whole diff).
+ROUND_SECTIONS=""
+if [ -z "$INPUT_DIR" ] && [ -n "$PLAN_ARG" ] && [ -n "$ITEM_ARG" ]; then
+  REQ_FILE=$(mktemp "${TMPDIR:-/tmp}/mb-review-req.XXXXXX")
+  PATHS_FILE=$(mktemp "${TMPDIR:-/tmp}/mb-review-paths.XXXXXX")
+  trap 'rm -f "$REQ_FILE" "$PATHS_FILE"' EXIT
+  {
+    printf '%s\n' "$PLAN_CONTEXT"
+    [ -n "$QUALITY_DOD_ARG" ] && cat "$QUALITY_DOD_ARG"
+    for src in ${SOURCES[@]+"${SOURCES[@]}"}; do
+      if [ -d "$src" ]; then cat "$src/requirements.md"; else cat "$src"; fi
+    done
+  } > "$REQ_FILE"
+  printf '%s\n' "$TOUCHED_FILES" > "$PATHS_FILE"
+  ROUND_JSON=$(python3 "$ROUNDS_PY" prepare --dir "$PWD" --mb "$BANK" --plan "$PLAN_ARG" \
+    --item "$ITEM_ARG" --requirements-file "$REQ_FILE" --paths-file "$PATHS_FILE" 2>/dev/null) \
+    || ROUND_JSON='{"status":"off"}'
+  round_field() {
+    printf '%s' "$ROUND_JSON" | python3 -c 'import json, sys
+v = json.load(sys.stdin).get(sys.argv[1], "")
+sys.stdout.write(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))' "$1"
+  }
+  case "$(round_field status)" in
+    reuse)
+      echo "[review] unchanged diff and requirements: reused the recorded review (round $(round_field round)) — no reviewer dispatch" >&2
+      round_field report
+      echo
+      exit 3 ;;
+    review)
+      ROUND_NO=$(round_field round)
+      if [ "$ROUND_NO" != "1" ]; then
+        DIFF_TEXT="(round $ROUND_NO — only the changes since round $((ROUND_NO - 1)))
+$(round_field diff)"
+        ROUND_SECTIONS=$(round_field earlier)
+      fi ;;
+  esac
+fi
+
 # ---- assemble + print (stdout only — no reviewer dispatch, no network) ------
 
 {
@@ -593,7 +669,13 @@ done
   echo
   render_diff_section "$DIFF_TEXT"
   echo
+  if [ -n "$ROUND_SECTIONS" ]; then
+    printf '%s\n' "$ROUND_SECTIONS"
+    echo
+  fi
   render_examples_section
+  echo
+  render_checklist_section
   echo
   render_prior_and_findings "$PRIOR_REASON" "$PRIOR_JSON"
   if [ -n "$RULES_CHECK_JSON" ]; then

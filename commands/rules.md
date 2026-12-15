@@ -39,7 +39,7 @@ bash "${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/scripts/mb-rules.sh" <
 
 | `set` key | Values | Example |
 |---|---|---|
-| `set architecture` | `<name>[,<name>…][,custom:<text>]` — `clean`, `hexagonal`, `modular-monolith`, `microservices`, `ddd`, `fsd`, `mobile-udf`, `event-driven` | `set architecture modular-monolith` |
+| `set architecture` | `<name>[,<name>…][,custom:<text>]` — `clean`, `hexagonal`, `modular-monolith`, `microservices`, `ddd`, `fsd`, `mobile-udf`, `event-driven`, `existing` (match the code; `/mb init` picks it for a repository with code) | `set architecture modular-monolith` |
 | `set tdd` | `on` · `off` · `small+` (TDD from the small effort tier up; default) | `set tdd off` |
 | `set trophy` | `on` · `off` (Testing Trophy) | `set trophy on` |
 | `set coverage` | `off` (default) · `<overall>/<core>/<infra>` percentages | `set coverage 80/95/70` |

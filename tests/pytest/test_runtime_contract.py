@@ -107,14 +107,14 @@ def test_rules_only_mode_documented_in_rules() -> None:
 
 @pytest.mark.parametrize(
     "rule_token",
-    ["TDD", "SOLID", "Clean Architecture", "DRY", "KISS", "YAGNI"],
+    ["Evidence before", "Protected files", "Scoped `git add`", "Fail Fast"],
 )
 def test_codex_global_agents_md_includes_critical_rules_after_install(
     tmp_path: Path,
     rule_token: str,
 ) -> None:
     """Run install.sh in a sandboxed HOME and assert the generated
-    ~/.codex/AGENTS.md contains the always-on engineering rules.
+    ~/.codex/AGENTS.md contains the always-on constraints and outcome rules.
 
     Mirrors test_pi_install_embeds_guard_into_global_agents_prompt.
     """

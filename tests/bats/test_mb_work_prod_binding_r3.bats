@@ -81,10 +81,12 @@ _cmd_file() {
 # the documented sequence.
 
 _wmd() { printf '%s' "$REPO_ROOT/commands/work.md"; }
+# Stage 7: the 5d-5g bodies moved verbatim to the loop reference.
+_wref() { printf '%s' "$REPO_ROOT/references/work-loop-reference.md"; }
 
 @test "prod_binding: documented judge-less review gate rejects red and accepts green" {
   local gate_cmd report="$TMP/review.json"
-  gate_cmd="$(python3 - "$(_wmd)" <<'PY'
+  gate_cmd="$(python3 - "$(_wref)" <<'PY'
 import pathlib, re, sys
 text = pathlib.Path(sys.argv[1]).read_text()
 command = re.search(r'run `(bash [^`]*mb-work-severity-gate\.sh[^`]*)`', text).group(1)
@@ -104,7 +106,7 @@ PY
   local rid cycle_cmd
   rid="$(bash "$WS" new-run-id)"
   bash "$WS" init spec 1 --run-id "$rid" --source-topic "$TOPIC" --mb "$BANK" >/dev/null
-  cycle_cmd="$(python3 - "$(_wmd)" <<'PY'
+  cycle_cmd="$(python3 - "$(_wref)" <<'PY'
 import pathlib, re, sys
 text = pathlib.Path(sys.argv[1]).read_text()
 command = re.search(r'Call `(bash [^`]*mb-work-state\.sh cycle[^`]*)`', text).group(1)
@@ -135,13 +137,13 @@ PY
 @test "prod_binding: work.md threads --run-id through done" {
   # Contract half: the documented block must carry it, else the loop above is
   # unreachable through the documented sequence.
-  local md; md="$(_wmd)"
+  local md; md="$(_wref)"
   grep -Eq 'mb-work-state\.sh done \$\{RUN_ID:\+--run-id' "$md" \
     || { echo "work.md 'done' block does not thread --run-id"; false; }
 }
 
 @test "prod_binding: work.md threads --run-id through the checkbox flip" {
-  grep -Eq 'mb-work-checkbox\.sh flip <source_path> <item_no> \$\{RUN_ID:\+--run-id' "$(_wmd)" \
+  grep -Eq 'mb-work-checkbox\.sh flip <source_path> <item_no> \$\{RUN_ID:\+--run-id' "$(_wref)" \
     || { echo "work.md 'flip' block does not thread --run-id"; false; }
 }
 

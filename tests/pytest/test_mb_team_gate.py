@@ -91,12 +91,12 @@ def test_failing_rules_gate_returns_the_track_to_fixing_and_commits_nothing(tmp_
     assert _git(tree, "diff", "--cached", "--name-only") == ""
 
 
-def test_file_pushed_over_the_srp_threshold_refuses_the_commit(tmp_path):
+def test_file_pushed_over_the_srp_threshold_does_not_refuse_the_commit(tmp_path):
+    # Size is a split candidate (WARNING), not a blocker.
     bank, tree = _finished_track(tmp_path, None, "line\n" * 320)
     r = _commit(bank, tree)
-    assert r.returncode == 1
-    assert "solid/srp" in r.stderr and "a/mod.txt" in r.stderr
-    assert _team(bank)["tracks"][0]["status"] == "fixing"
+    assert r.returncode == 0, r.stderr
+    assert _team(bank)["tracks"][0]["status"] == "done"
 
 
 def test_passing_gate_commits(tmp_path):

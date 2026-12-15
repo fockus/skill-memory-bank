@@ -14,6 +14,8 @@
 #   2. Resolve the preset: --workflow ▸ --tier (effort_tiers map) ▸
 #      hosts.<host>.preset ▸ workflow.default ▸ "execution" (aliases applied; workflows absent →
 #      legacy stage_pipeline). `--tier trivial` exits 2: no /mb work needed.
+#      With --tier, JSON `track` is "fast" for small (no /mb work: the main session
+#      works, mb-evidence.py records one test run and one review) and "full" above.
 #   3. Compose stages: preset steps, then pipeline.yaml `<stage>.enabled: true`
 #      adds a composable stage, then launch flags add/remove (flags win), then
 #      re-sort into canonical order. `--stages <csv>` overrides everything.
@@ -99,7 +101,7 @@ while [ "$#" -gt 0 ]; do
     --loop) OUTPUT="loop"; shift ;;
     --max-cycles) OUTPUT="max-cycles"; shift ;;
     --approval-required) OUTPUT="approval-required"; shift ;;
-    -h|--help) sed -n '2,42p' "$0" >&2; exit 0 ;;
+    -h|--help) sed -n '2,43p' "$0" >&2; exit 0 ;;
     *) echo "[workflow] unknown arg '$1'" >&2; exit 2 ;;
   esac
 done
@@ -398,6 +400,8 @@ import mb_work_adapt  # noqa: E402
 resolved["adapt"] = mb_work_adapt.load_config(path, bool(os.environ.get("NO_ADAPT")))
 if review_lenses is not None:
     resolved["review_lenses"] = review_lenses
+if tier:  # AGR-124: the tier picks the track; small = fast track (references/effort-tiers.md)
+    resolved["track"] = "fast" if tier == "small" else "full"
 qa = {**(default_cfg.get("qa") or {})}
 for layer in (cfg.get("qa"), host_cfg.get("qa")):
     qa.update(layer if isinstance(layer, dict) else {})

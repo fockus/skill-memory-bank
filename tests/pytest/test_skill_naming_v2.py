@@ -86,8 +86,9 @@ EXCLUDED_PATHS = (
 OLD_NAMES = re.compile(r"\b(STATUS|BACKLOG|RESEARCH)\.md\b")
 # plan.md (file-ref) — but NOT `commands/plan.md` or `references/mb/plan.md`
 # (the /plan and /mb plan command definitions, which we keep; renaming would
-# break the user-facing commands).
-OLD_PLAN = re.compile(r"(?<![A-Za-z0-9_\-])(?<!commands/)(?<!/mb/)plan\.md\b")
+# break the user-facing commands), nor `rules/phases/plan.md` (the plan-phase
+# rules hooks/mb-phase-context.sh delivers; a phase name, not the v1 bank file).
+OLD_PLAN = re.compile(r"(?<![A-Za-z0-9_\-])(?<!commands/)(?<!/mb/)(?<!phases/)plan\.md\b")
 
 
 def _is_excluded(path: Path) -> bool:

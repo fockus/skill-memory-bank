@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -24,6 +25,9 @@ from mb_team_review_core import (
     to_close,
     write_atomic,
 )
+
+# The proof a blocker or major carries — the grammar of mb-work-review-parse.sh (AGR-124).
+PROOF = re.compile(r"^(run|code):\s*\S")
 
 
 def _earlier_routed(ctx: Ctx, n: int) -> list[dict]:
@@ -82,6 +86,9 @@ def _validate_findings(data) -> list[str]:
             errors.append(f"findings[{n}].severity: required, one of {list(SEVERITIES)}")
         if not isinstance(f.get("line"), int) or isinstance(f.get("line"), bool) or f["line"] < 0:
             errors.append(f"findings[{n}].line: required int >= 0")
+        if f.get("severity") in ("blocker", "major") and not PROOF.match(str(f.get("evidence") or "")):
+            errors.append(f"findings[{n}].evidence: a {f['severity']} needs `run: <command> -> <output>` "
+                          "or `code: <file>:<line> <quoted line>`")
     return errors
 
 
@@ -118,7 +125,8 @@ def cmd_ingest(ctx: Ctx, args) -> int:
     if errors:
         raise ReviewError("; ".join(errors))
     issues = [{"id": f["id"], "severity": f["severity"], "category": f["lens"], "file": f["file"],
-               "line": f["line"], "message": f["scenario"], "fix": f.get("fix", ""), "source": f"external:{name}"}
+               "line": f["line"], "message": f["scenario"], "fix": f.get("fix", ""), "source": f"external:{name}",
+               **({"evidence": f["evidence"]} if f.get("evidence") else {})}
               for f in findings]
     aspect = {"reviewer": f"external:{name}", "cycle": n, "issues": issues, "previous_issues": closure,
               "verdict": "CHANGES_REQUESTED" if issues else "APPROVED",

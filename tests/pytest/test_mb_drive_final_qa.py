@@ -36,6 +36,15 @@ def bug(bank: Path, sev: str, title: str, run: str, scenario: str | None) -> str
     return res.stdout.strip()
 
 
+def report(bank: Path, run: str, *statuses: str) -> None:
+    """`qa/runs/<run>/report.md` with one Results row per status (the runner's format)."""
+    rows = "".join(f"| case{i} | {st} | — | — | — |\n" for i, st in enumerate(statuses, 1))
+    (bank / "qa" / "runs" / run).mkdir(parents=True, exist_ok=True)
+    (bank / "qa" / "runs" / run / "report.md").write_text(
+        f"# QA {run}\n\n## Results\n| Scenario | Status | Step | Bug | Evidence |\n|---|---|---|---|---|\n"
+        f"{rows}\n## Bugs\n- none\n\n## Not verified\n- none\n\n## Cleanup\n- complete\n")
+
+
 def run_state(bank: Path, rid: str) -> dict:
     return json.loads((bank / ".drive" / f"{rid}.json").read_text())
 
@@ -86,8 +95,25 @@ def test_bugs_on_two_topics_give_two_plans_and_a_caseless_bug_a_qa_off_plan(bank
 def test_medium_bug_alone_passes_the_final_qa(bank: Path) -> None:
     rid = at_final_qa(bank)
     bug(bank, "medium", "Typo on pay page", f"{rid}-final0", "qa/test_cases/checkout/pay.md")
+    report(bank, f"{rid}-final0", "PASS", "FAIL")
     ret(bank, rid, "final_qa")
     assert run_state(bank, rid)["final_qa"] == "pass" and fix_plans(bank) == []
+
+
+def test_never_run_final_qa_is_not_a_pass(bank: Path) -> None:
+    rid = at_final_qa(bank)
+    ret(bank, rid, "final_qa")
+    st = run_state(bank, rid)
+    assert st["final_qa"] != "pass" and fix_plans(bank) == []
+    ret(bank, rid, "final_qa")
+    assert run_state(bank, rid)["final_qa"] == "blocked:no-qa-evidence"
+
+
+def test_final_qa_with_a_blocked_scenario_is_not_a_pass(bank: Path) -> None:
+    rid = at_final_qa(bank)
+    report(bank, f"{rid}-final0", "PASS", "BLOCKED")
+    ret(bank, rid, "final_qa")
+    assert run_state(bank, rid)["final_qa"] != "pass"
 
 
 def test_closed_fix_plan_brings_final_qa_back_and_the_bound_stops_qa_red(bank: Path) -> None:

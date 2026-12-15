@@ -107,7 +107,7 @@ sync_project() { run bash "$SCRIPT" sync --scope=project --project="$PROJECT"; [
   sync_project
   [ "$(sed -n 2p "$WS")" = 'trigger: always_on' ]
   refute_grep -qF 'Old body.' "$WS"
-  assert_grep -qF 'TDD: new logic' "$WS"
+  assert_grep -qF 'Evidence before' "$WS"
   assert_grep -qF 'Русский — ответы' "$WS"
   assert_grep -qF 'Русский — ответы' "$PROJECT/AGENTS.md"
   snapshot "$WS" "$TMPROOT/ws1"
@@ -200,4 +200,48 @@ setup_hosts() {
   install_hosts
   run bash -c "grep -l USER_EDIT_MARKER '$PROJECT/.cursor/rules/'*.pre-mb-backup.*"
   [ "$status" -eq 0 ]
+}
+
+@test "personal automation refreshes stale blocks and respects explicit off" {
+  mkdir -p "$HOME/.config/memory-bank"
+  printf 'on\n' > "$HOME/.config/memory-bank/automation"
+  cd "$PROJECT"
+  run env MB_AUTO_REFRESH=off CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOK"
+  [[ "$output" == *"sync --scope=project"* ]]
+  run env CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOK"
+  [ "$status" -eq 0 ]
+  refute_substring "$output" 'sync --scope=project'
+  assert_grep -qF 'mb-stamp: ' "$PROJECT/AGENTS.md"
+  assert_grep -qF 'Own text.' "$PROJECT/CLAUDE.md"
+}
+
+# _block FILE NAME — the managed block between <!-- NAME:start --> and <!-- NAME:end -->.
+_block() { awk -v s="<!-- $2:start -->" -v e="<!-- $2:end -->" '$0 == s { on = 1 } on { print } $0 == e { on = 0 }' "$1"; }
+
+@test "managed blocks: after agree + rules sync (twice) CLAUDE.md and AGENTS.md carry identical blocks; the .mdc no copy" {
+  local mdc="$PROJECT/.cursor/rules/memory-bank.mdc" name f
+  mkdir -p "$PROJECT/.cursor/rules"
+  printf -- '---\nalwaysApply: true\n---\n# Memory Bank — Project Rules\n\nOld body.\n' > "$mdc"
+  export MB_AGREEMENTS_PROJECT_ROOT="$PROJECT"
+  run bash "$REPO_ROOT/scripts/mb-agree.sh" add "Ship only reviewed code" --standing "$PROJECT/.memory-bank"
+  [ "$status" -eq 0 ]
+  for _ in 1 2; do
+    run bash "$REPO_ROOT/scripts/mb-agree.sh" sync "$PROJECT/.memory-bank"
+    [ "$status" -eq 0 ]
+    sync_project
+    for name in mb-agreements mb-key-rules; do
+      _block "$PROJECT/CLAUDE.md" "$name" > "$TMPROOT/claude.$name"
+      _block "$PROJECT/AGENTS.md" "$name" > "$TMPROOT/agents.$name"
+      [ -s "$TMPROOT/claude.$name" ]
+      cmp "$TMPROOT/claude.$name" "$TMPROOT/agents.$name"
+      # Cursor reads AGENTS.md: its rule file must not hold a third, divergent copy.
+      [ -z "$(_block "$mdc" "$name")" ]
+    done
+  done
+  assert_grep -qF 'Ship only reviewed code' "$TMPROOT/agents.mb-agreements"
+  refute_grep -qF 'Old body.' "$mdc"
+  for f in CLAUDE.md AGENTS.md; do snapshot "$PROJECT/$f" "$TMPROOT/$f.1"; done
+  run bash "$REPO_ROOT/scripts/mb-agree.sh" sync "$PROJECT/.memory-bank"
+  sync_project
+  for f in CLAUDE.md AGENTS.md; do assert_unchanged "$PROJECT/$f" "$TMPROOT/$f.1"; done
 }

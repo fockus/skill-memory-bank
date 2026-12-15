@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
-# mb-core-cap-guard.sh — Stop hook enforcing the core-file line caps (AGR-043).
+# mb-core-cap-guard.sh — Stop hook reporting the core-file line caps (AGR-043).
 #
 # `status.md` = the current state, `checklist.md` = the plans in flight. Both
-# carry a hard line cap; everything else belongs in `progress.md`. A cap that
-# is only a sentence in a file header is a convention nobody runs, so this hook
-# makes it a gate: on every Stop it runs `scripts/mb-core-cap.sh fix`
-# (rotation + v2 compaction, both append-only and verified) and, when the bank
-# is STILL over cap, blocks the stop ONCE per session with the repair command.
+# carry a line cap; everything else belongs in `progress.md`. On every Stop
+# this hook runs `scripts/mb-core-cap.sh fix` (rotation + v2 compaction, both
+# append-only and verified) and, when the bank is STILL over cap, reports it
+# ONCE per session with the repair command. It never blocks the stop: an
+# over-cap file is housekeeping, not a reason to keep the session running.
 #
 # CC Stop-hook contract:
 #   - JSON object on STDIN (`session_id`, `cwd`, `stop_hook_active`).
-#   - BLOCK: print {"decision":"block","reason":"<text>"} on stdout, exit 0.
+#   - REPORT: print {"systemMessage":"<text>"} on stdout, exit 0.
 #   - ALLOW: exit 0 with no output.
-#   - LOOP-GUARD: `stop_hook_active: true` means the host re-entered after a
-#     block — always allow, or the session wedges in a stop loop.
+#   - `stop_hook_active: true` → allow silently.
 #
-# One block per session: the marker `<bank>/.core-cap.nudged.<session_id>` is
-# written with the block, and its presence allows every later Stop of that
-# session. The nudge is a signal to the orchestrator, never a wall.
+# One report per session: the marker `<bank>/.core-cap.nudged.<session_id>` is
+# written with the report, and its presence silences every later Stop of that
+# session.
 #
 # ON BY DEFAULT — a deliberate departure from the "opt-in" default of the other
 # MB layers, decided by the owner (AGR-043): a cap enforced only when someone
@@ -37,15 +36,15 @@ esac
 
 allow() { exit 0; }
 
-block() {
+report() {
   local reason="$1"
   if command -v jq >/dev/null 2>&1; then
-    jq -cn --arg r "$reason" '{decision:"block", reason:$r}'
+    jq -cn --arg r "$reason" '{systemMessage:$r}'
   else
     local esc="$reason"
     esc="${esc//\\/\\\\}"
     esc="${esc//\"/\\\"}"
-    printf '{"decision":"block","reason":"%s"}\n' "$esc"
+    printf '{"systemMessage":"%s"}\n' "$esc"
   fi
   exit 0
 }
@@ -123,8 +122,8 @@ if [ -z "$BANK" ]; then
 fi
 [ -n "$BANK" ] && [ -d "$BANK" ] || allow
 
-# One block per session. The marker short-circuits before the (mutating) fix
-# run, so a session that was already told is neither blocked nor re-repaired.
+# One report per session. The marker short-circuits before the (mutating) fix
+# run, so a session that was already told is neither re-told nor re-repaired.
 SAFE_SID="$(printf '%s' "${SESSION_ID:-nosession}" | tr -c 'A-Za-z0-9._-' '_')"
 MARKER="$BANK/.core-cap.nudged.$SAFE_SID"
 [ -e "$MARKER" ] && allow
@@ -154,4 +153,4 @@ if [ "$FIX_RC" -eq 3 ]; then
 fi
 
 : > "$MARKER" 2>/dev/null || true
-block "$REASON"
+report "$REASON"

@@ -25,7 +25,11 @@ def test_hooks_md_mentions_sprint_context_guard() -> None:
 
 
 def test_work_command_propagates_mb_work_mode() -> None:
-    text = (REPO_ROOT / "commands" / "work.md").read_text(encoding="utf-8")
+    # The flag table (with --slim/--full → MB_WORK_MODE) lives in the loop reference.
+    text = (REPO_ROOT / "references" / "work-loop-reference.md").read_text(encoding="utf-8")
+    assert "references/work-loop-reference.md" in (REPO_ROOT / "commands" / "work.md").read_text(
+        encoding="utf-8"
+    )
     assert "MB_WORK_MODE" in text
     assert "slim" in text
 

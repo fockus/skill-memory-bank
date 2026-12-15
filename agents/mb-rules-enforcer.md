@@ -66,7 +66,7 @@ bash ~/.claude/skills/memory-bank/scripts/mb-rules-check.sh \
 
 The script emits JSON with the closed rule-ID vocabulary:
 
-- `solid/srp` — SRP, file > 300 lines: WARNING; CRITICAL when `--base` shows this change pushed the file over the threshold
+- `solid/srp` — SRP, file > 300 lines: WARNING (split candidate); with `--base` the rationale names the crossing
 - `clean_arch/direction` — domain/ importing from infrastructure/ (CRITICAL)
 - `tdd/delta` — source changed without matching test in the diff (CRITICAL unless exempt)
 

@@ -28,9 +28,9 @@
 #   2. unparseable stdin / not a JSON object                            -> allow
 #   3. stop_hook_active (re-entry after a block)                        -> allow
 #   4. no bank                                                          -> allow
-#   5. candidates = run files in phase `execution`; those whose `session`
-#      is the input's session_id, else those without a session (all runs
-#      when the input has no session_id); none                          -> allow
+#   5. candidates = run files in phase `execution` whose `session` is the
+#      input's session_id (a run without a session belongs to no session);
+#      all runs when the input has no session_id; none                  -> allow
 #   6. several candidates -> allow with one stderr warning listing them
 #   7. one candidate whose goal ticks report "ok":false                 -> BLOCK
 #   8. otherwise (goal met, no criteria, unreadable)                    -> allow
@@ -99,9 +99,9 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob("*.json")):
         continue
     if isinstance(st, dict) and st.get("phase") == "execution" and st.get("run_id") and st.get("goal"):
         runs.append(st)
-own = [st for st in runs if session and st.get("session") == session]
-# Without a session id from the host every execution run qualifies (REQ-045).
-for st in own or ([st for st in runs if not st.get("session")] if session else runs):
+# Ownership fails closed: with a session id only the runs of that session qualify;
+# without one from the host every execution run does (REQ-045).
+for st in ([st for st in runs if st.get("session") == session] if session else runs):
     print(st["run_id"], st["goal"], sep="\t")
 ' "$BANK/.drive" "$SESSION" 2>/dev/null)" || allow
 

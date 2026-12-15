@@ -279,6 +279,8 @@ state = {
     "steps": [],
     "phase": "in-progress",
     "baseline_ref": os.environ.get("BASELINE_REF", ""),
+    # Only this session resumes the run (adapters/pi_native_settle.mjs); same source as mb_drive_state.py.
+    "session": os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("MB_SESSION_ID") or None,
     "updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
 }
 # The declaration surface bound at init (r3 review [1]).

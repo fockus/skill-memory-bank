@@ -58,7 +58,8 @@ def test_reviewer_resolve_script_exists_and_executable() -> None:
 
 
 def test_commands_work_md_references_resolver() -> None:
-    text = (REPO_ROOT / "commands" / "work.md").read_text(encoding="utf-8")
+    # Stage 7: the review step body (5d) moved verbatim to the loop reference.
+    text = (REPO_ROOT / "references" / "work-loop-reference.md").read_text(encoding="utf-8")
     assert "mb-reviewer-resolve.sh" in text
 
 

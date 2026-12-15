@@ -45,7 +45,7 @@ _seen() {
   return 1
 }
 
-# _sync_file FILE TARGET HOST PROJECT BANK MODE — upsert the block at the top of FILE
+# _sync_file FILE TARGET HOST PROJECT BANK MODE [RULES_REF PHASES] — upsert the block at the top of FILE
 # (symlinks resolved; each real file once).
 _sync_file() {
   local file="$1" real section state
@@ -57,7 +57,7 @@ _sync_file() {
   real="$(_realpath "$file")"
   _seen "$real" && return 0
   section="$(mktemp)"
-  if ! render_block "$2" "$3" "$4" "$5" "$6" > "$section"; then
+  if ! render_block "$2" "$3" "$4" "$5" "$6" "${7:-}" "${8:-inline}" > "$section"; then
     rm -f "$section"
     _die "render failed for $file"
   fi

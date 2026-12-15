@@ -3,7 +3,7 @@
 # and, optionally, the task's git range (proportional-effort Sprint 2, Stage 4).
 #
 # Usage:
-#   mb-effort-report.sh [--json] [--repo <dir>] [--since <ref> [--until <ref>]] <session.jsonl>…
+#   mb-effort-report.sh [--json] [--split-idle MIN] [--repo <dir>] [--since <ref> [--until <ref>]] <transcript.jsonl>…
 #
 # Per session and in total:
 #   tokens   input / output / cache-write / cache-read, summed over assistant
@@ -23,6 +23,12 @@
 #            dispatches = Task/Agent tool calls.
 #   test_runs  Bash calls that invoke a test runner; full_suite_runs = those
 #            without a file / `::` / -k / --files / --changed-since target.
+# Per task (`tasks`; Claude Code, Pi and Codex transcripts; --split-idle MIN starts a
+#   new task at a user prompt after ≥ MIN idle minutes): wall / agent / user-wait
+#   seconds, time per phase (research, discussion, planning, spec, implementation,
+#   tests, verification, review, memory, other), user turns, dispatches, test runs,
+#   repeated checks and reads on unchanged code, hand-off time and the gate share.
+#   Time model: memory_bank_skill/effort_phases.py.
 # Git range (--since, --until defaults to HEAD; --repo defaults to cwd):
 #   test files added, test cases added (`def test_`, `@test`, `func Test`,
 #   `it(`/`test(`, `#[test]` in added lines), docs added/changed (`*.md` outside
@@ -37,7 +43,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 
@@ -52,27 +58,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(sys.argv[1]).resolve().parent))
 from memory_bank_skill.cost_report import iter_records  # noqa: E402
+from memory_bank_skill.effort_shell import (  # noqa: E402
+    SEGMENT_SPLIT_RE, TARGETED_RE, TEST_FILE_RE, TEST_RUNNER_RE,
+)
+from memory_bank_skill.effort_phases import build_tasks, gate_share, render_tasks, total_of  # noqa: E402
 
-# A runner counts only at command position of a shell segment (after env assignments
-# and wrappers like `timeout 60`, `uv run`, `python -m`, `bash`, a path prefix), so
-# `pgrep pytest` or a heredoc line that mentions a runner is not a run.
-SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|\n]|\$\(")
-TEST_RUNNER_RE = re.compile(
-    r"^[\s(]*(?:\w+=\S*\s+)*"
-    r"(?:(?:timeout\s+\d+\w?|uv\s+run(?:\s+-q)?|poetry\s+run|npx|pnpm\s+exec|bash|sh"
-    r"|\S*python[\d.]*\s+-m)\s+)*(?:\S*/)?"
-    r"(pytest|bats|go\s+test|cargo\s+test|vitest|jest|mb-test-run\.sh|make\s+test"
-    r"|(?:npm|pnpm|yarn)(?:\s+run)?\s+test|ya\s+make\s+-t)(?=\s|$)"
-)
-# ponytail: one Bash call = one run; `pytest a.py && bats tests/` is one (full) run.
-TARGETED_RE = re.compile(
-    r"::|\s-k\s|\s-run\s|--filter|--files|--changed-since"
-    r"|\S+\.(py|bats|go|ts|tsx|js|jsx|rs|swift|kt)\b"
-)
-TEST_FILE_RE = re.compile(
-    r"(^|/)(test_[^/]*\.py|[^/]*_test\.(py|go)|[^/]*\.bats|[^/]*\.(test|spec)\.[^/]+"
-    r"|[^/]*Tests?\.(swift|kt|java))$"
-)
 TEST_CASE_RE = re.compile(
     r"^\s*((async\s+)?def\s+test_\w*\s*\(|@test\s|func\s+Test\w*\(|(it|test)\s*\(|#\[test\])",
     re.M,
@@ -240,6 +230,7 @@ def render(report):
     lines = [fmt.format(*cols)]
     for row in [*report["sessions"], {"session": "TOTAL", **report["total"]}]:
         lines.append(fmt.format(row["session"][:14], *(row[k] for k in keys)))
+    lines.append(render_tasks(report["tasks"]))
     git = report["git"]
     if git:
         lines += [
@@ -258,6 +249,7 @@ def main(argv):
     parser.add_argument("--repo", default=".")
     parser.add_argument("--since")
     parser.add_argument("--until")
+    parser.add_argument("--split-idle", type=float, default=0, metavar="MIN")
     parser.add_argument("sessions", nargs="+", type=Path)
     args = parser.parse_args(argv)
     if args.until and not args.since:
@@ -268,7 +260,9 @@ def main(argv):
     sessions = [session_report(p) for p in args.sessions]
     total = {k: round(sum(s[k] for s in sessions), 2) for k in SESSION_KEYS}
     git = git_report(args.repo, args.since, args.until or "HEAD") if args.since else None
-    report = {"sessions": sessions, "total": total, "git": git}
+    tasks = [t for p in args.sessions for t in build_tasks(p, args.split_idle)]
+    tasks_total = {**total_of(tasks), "gate_share": gate_share(total_of(tasks))}
+    report = {"sessions": sessions, "total": total, "git": git, "tasks": tasks, "tasks_total": tasks_total}
     print(json.dumps(report, indent=2) if args.json else render(report))
     return 0
 

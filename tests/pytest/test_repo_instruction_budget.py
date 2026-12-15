@@ -32,3 +32,14 @@ def test_claude_md_stays_within_line_and_byte_budget() -> None:
     claude = REPO_ROOT / "CLAUDE.md"
     assert len(claude.read_text(encoding="utf-8").splitlines()) <= CLAUDE_MD_MAX_LINES
     assert claude.stat().st_size <= CLAUDE_MD_MAX_BYTES
+
+
+# The core is composed into every dev-role subagent prompt; the build rules it used to repeat
+# reach subagents through the build-phase hook or the inline Key rules block instead.
+ENGINEERING_CORE_MAX_BYTES = 6 * 1024
+
+
+def test_engineering_core_stays_within_its_byte_budget() -> None:
+    core = REPO_ROOT / "agents" / "mb-engineering-core.md"
+    assert core.stat().st_size <= ENGINEERING_CORE_MAX_BYTES
+    assert "rules/phases/build.md" in core.read_text(encoding="utf-8")

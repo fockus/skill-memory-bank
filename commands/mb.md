@@ -36,9 +36,9 @@ For the snippets below, parse the remaining user arguments into the named Bash a
 
 #### GraphRAG-lite retrieval routing
 
-`code_context is the default` for ambiguous code-understanding questions such as "where is the logic for X?" and "find similar implementation". Exact structural questions use graph tools directly: "who calls/imports/defines X?" → `graph_neighbors`, "reverse deps" or impact analysis → `graph_impact`, and "what tests cover this file/symbol?" → `graph_tests`. User explicitly asks "semantic search" → `search_code`, served by `bash "$SKILL_DIR"/scripts/mb-graph.sh search "<query>"` (one token → BM25, a phrase → local embeddings); respect explicit tool intent.
+With a ready project index (`memory-bank rag status` → `ready`), prefer `code_context` for ambiguous code-understanding questions such as "where is the logic for X?" and "find similar implementation". Exact structural questions use graph tools directly: "who calls/imports/defines X?" → `graph_neighbors`, "reverse deps" or impact analysis → `graph_impact`, and "what tests cover this file/symbol?" → `graph_tests`. User explicitly asks "semantic search" → `search_code`, served by `bash "$SKILL_DIR"/scripts/mb-graph.sh search "<query>"` (one token → BM25, a phrase → local embeddings); respect explicit tool intent.
 
-For implementation, call `code_context` with the original question, your English `searchQuery` (preserve code identifiers), and `sourceOnly: true`. Open a result before answering. For missing graph or stale graph, explain the limitation and suggest `/mb graph --apply`; for missing semantic provider or unavailable native extension, use `scripts/mb-code-context.py`, `bash "$SKILL_DIR"/scripts/mb-graph.sh who-calls|impact|tests <Symbol>`, `rg`, and `read` as CLI fallback instead of blocking.
+With no index yet, offer `memory-bank rag init` once per project and use the graph tools and `rg`. For an implementation lookup through `code_context`, pass the original question, your English `searchQuery` (preserve code identifiers), and `sourceOnly: true`; open a result before answering. For missing graph or stale graph, explain the limitation and suggest `/mb graph --apply`; for missing semantic provider or unavailable native extension, use `scripts/mb-code-context.py`, `bash "$SKILL_DIR"/scripts/mb-graph.sh who-calls|impact|tests <Symbol>`, `rg`, and `read` as CLI fallback instead of blocking.
 
 
 | Subcommand | Action | Reference |
@@ -58,7 +58,7 @@ For implementation, call `code_context` with the original question, your English
 | `tasks` | Show unfinished tasks | `references/mb/context.md` |
 | `index` | Registry of all entries | `references/mb/index.md` |
 | `done` | End session (`actualize + note + progress`; rotates `status.md` via `mb-status-rotate.sh --apply`) | `references/mb/aliases.md` |
-| `plan <type> <topic>` | Create a plan | `references/mb/plan.md` |
+| `plan [type] <topic>` | Create a plan | `references/mb/plan.md` |
 | `brief <topic>` | Formalize a raw request plus attached documents into a one-page brief under `briefs/<topic>/` — first stage of... (see `commands/brief.md`) | `references/mb/brief.md` |
 | `discuss <topic>` | 5-phase requirements-elicitation interview → EARS-validated `context/<topic>.md` (Phase 1 Purpose & Users / Phase 2... | `references/mb/discuss.md` |
 | `askme <topic>`, `ask_me <topic>` | **Alias for `discuss`** — same interview, easier to remember | `references/mb/discuss.md` |

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 import numpy as np
+from searcher import DEFAULT_MODEL, model_cache_dir
 
-DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+__all__ = ["DEFAULT_MODEL", "Embedder"]
 _BATCH = 64  # fixed batches bound onnxruntime arena growth on big reindexes (I-132)
 
 
@@ -23,11 +21,9 @@ class Embedder:
         if self._model is None:
             from fastembed import TextEmbedding  # lazy: only when really embedding
 
-            # Stable cache dir — $TMPDIR is purged by macOS, forcing re-downloads.
-            cache = os.environ.get("FASTEMBED_CACHE_PATH") or str(
-                Path("~/.cache/fastembed").expanduser()
+            self._model = TextEmbedding(
+                model_name=self.model_name, cache_dir=str(model_cache_dir())
             )
-            self._model = TextEmbedding(model_name=self.model_name, cache_dir=cache)
         self._backend = lambda texts: list(self._model.embed(texts))
 
     def embed(self, texts: list[str]) -> np.ndarray:

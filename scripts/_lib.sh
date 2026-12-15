@@ -1252,3 +1252,7 @@ mb_next_backlog_id() {
 # Guarded: callers that ship _lib.sh alone (test bundles) never use them.
 # shellcheck source=_lib_users.sh
 [ ! -f "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh" ] || . "$(dirname "${BASH_SOURCE[0]}")/_lib_users.sh"
+
+# Plan state helpers: mb_plan_status, mb_plan_closed, mb_active_plan(_candidates).
+# shellcheck source=_lib_plans.sh
+[ ! -f "$(dirname "${BASH_SOURCE[0]}")/_lib_plans.sh" ] || . "$(dirname "${BASH_SOURCE[0]}")/_lib_plans.sh"

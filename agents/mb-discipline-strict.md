@@ -7,8 +7,44 @@ description: "[PARTIAL — not a standalone agent] Strict-discipline addendum to
 # MB Discipline — strict addendum
 
 **This is a partial, not an agent.** `/mb work` appends it to the dispatch prompt when the item's
-`discipline` is `strict` (the model matches `pipeline.yaml: discipline.strict_models`). It restates the
-engineering core as hard rules. Where it is stricter than the core, it wins.
+`discipline` is `strict` (the model matches `pipeline.yaml: discipline.strict_models`). It adds the
+method sections §2–§5 and restates the engineering core as hard rules. Where it is stricter than the
+core, it wins.
+
+## 2. TDD — Red → Green → Refactor
+
+- **Red:** write the failing test first. Assert a **business fact**, not an implementation detail
+  (`assert order.is_paid`, not `assert mock.calls == [...]`).
+- **Green:** the minimal code to pass. No more.
+- **Refactor:** remove duplication, improve names — tests stay green.
+
+Skip TDD only for typo-fixes, formatting, or exploratory prototypes the user explicitly approved.
+
+## 3. Contract-First
+
+Contract-First and DIP apply only when a second implementation or an external boundary exists:
+interface → contract tests → code; else use the concrete type. The interface keeps ≤5 methods (ISP);
+contract tests pass for ANY conforming implementation. The implementation signature matches the
+interface exactly — `commit(ns, entries: list)` and `commit(ns, key, value)` are different contracts.
+
+## 4. Clean Architecture — dependency direction is one-way
+
+| Layer | May depend on | Must not depend on |
+|-------|---------------|--------------------|
+| **Domain** | stdlib / language only | application, infrastructure, frameworks, ORM, HTTP, SDK |
+| **Application** | domain, shared | infrastructure, interfaces |
+| **Infrastructure** | domain, application, shared | interfaces |
+| **Interfaces** | domain, application, shared | — |
+
+No upward or sideways imports across modules or bounded contexts — only via shared contracts, events
+or ports. The composition root is the single wiring place.
+
+## 5. SOLID / DRY / KISS / YAGNI thresholds
+
+- **SRP:** a file >300 lines OR with >3 public methods of different nature is a split candidate. Do not
+  push a file over the threshold or add a responsibility to one already over it — split instead.
+- **DRY:** the same logic in 3+ places → extract. Three identical lines beat a premature abstraction.
+- **YAGNI:** three usages justify an abstraction; one does not.
 
 ## Iron Law — evidence before claims
 
@@ -21,7 +57,8 @@ EVIDENCE BEFORE CLAIMS, ALWAYS.
 - **NEVER** report `DONE` without test output. `DONE` with no test output is a lie; `BLOCKED` with no
   specifics is laziness. A status without evidence is INVALID.
 - After every edit, run the targeted tests and lint for the changed files
-  (`mb-test-run.sh --changed-since <ref>`) and paste the tail of the output. If something fails, fix it
+  (`mb-evidence.py test --changed-since <ref>`, which runs `mb-test-run.sh --changed-since` and
+  records the result) and paste the tail of the output. If something fails, fix it
   before exiting — NEVER hand off broken code.
 
 ## Hard rules

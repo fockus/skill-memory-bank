@@ -33,8 +33,8 @@ def test_resolve_quality_no_profiles_returns_defaults() -> None:
         "coverage": {"enabled": False, "overall": 85, "core": 95, "infra": 70},
         "principles": {"solid": "on", "dry": "on", "kiss": "on", "yagni": "on"},
     }
-    # Same three lines the catalog rendered by default before AGR-076 (defaults never shrink silently).
-    assert resolved["architecture"] == {"names": ["clean", "fsd", "ddd"], "custom": None}
+    # AGR-133: modular monolith (backend) with Clean Architecture inside a module, FSD (frontend), DDD.
+    assert resolved["architecture"] == {"names": ["modular-monolith", "clean", "fsd", "ddd"], "custom": None}
     assert resolved["discipline"] == "auto"
     assert set(resolved["sources"].values()) == {"default"}
 
@@ -113,7 +113,7 @@ def test_key_rules_principle_off_absent_from_resolved_block() -> None:
     user = key_rules.profile_layer({"quality": {"principles": {"kiss": "off", "yagni": "off"}}})
     project = key_rules.profile_layer({"quality": {"principles": {"yagni": "on"}}})
     ids = _ids(key_rules.resolve_key_rules(user, project, CATALOG))
-    assert "kiss" not in ids and "yagni" in ids and "solid" in ids
+    assert "kiss" not in ids and "yagni" in ids and "solid" in ids  # solid: default-on (AGR-133)
 
 
 def test_key_rules_locked_rule_still_refused() -> None:
@@ -194,9 +194,9 @@ def test_render_project_rules_lists_settings_and_preset_rules() -> None:
     assert "KISS: off" in block and "TDD: small+" in block and "Coverage: off" in block
 
 
-def test_first_save_keeps_default_architecture_list(tmp_path: Path) -> None:
-    # A new profile created by a non-architecture change must not shrink the default
-    # architecture (clean, fsd, ddd) to the legacy single-name default.
+def test_first_save_writes_no_architecture(tmp_path: Path) -> None:
+    # A new profile created by a non-architecture change sets no architecture: the
+    # project-class architecture lines render only once a profile names one.
     from memory_bank_skill import key_rules_edit
 
     path = tmp_path / "rules-profile.json"
@@ -205,5 +205,5 @@ def test_first_save_keeps_default_architecture_list(tmp_path: Path) -> None:
     key_rules_edit.save(str(path), "user", sel)
 
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["architecture"] == quality.DEFAULT_ARCHITECTURE
+    assert "architecture" not in saved
     assert saved["quality"] == {"tdd": "off"}

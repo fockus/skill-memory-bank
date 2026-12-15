@@ -61,6 +61,9 @@ const registerCapabilityCeiling = input.noCeilingApi ? undefined : options => {
 const resolveLaunch = (await jiti.import(preflightFile)).resolveSubagentLaunchContract;
 const events = { on(name, fn) { bus.on(name, fn); return () => bus.off(name, fn); }, emit(name, value) { bus.emit(name, value); } };
 let serial = 0;
+// A negative verdict applies to every cycle, or only to `negative.cycle` (keys are step-item-cycle).
+const gateVerdict = (key, step) => input.negative?.step === step && (input.negative.cycle === undefined || Number(key.split('-')[2]) === input.negative.cycle)
+  ? input.negative.verdict : ({verify:'PASS',review:'APPROVED',judge:'GO'}[step]);
 async function childOutput(key, step, verdict, workResult) {
   if (key === 'verify-source' && input.mutateVerifySource) {
     await appendFile(input.mutateVerifySource, '\nChanged during verification.\n');
@@ -92,8 +95,9 @@ if (!input.offline) events.on('subagents:rpc:v1:request', async (req) => {
         launches.push({key,...opts,runtimeAgent:opts.agent,agent:origin||opts.agent,backend:'nico',ceiling:ceilingAtSpawn});
         if (input.cancel) { setTimeout(()=>commands.get('mb')?.handler('work --cancel',ctx),10); await new Promise(resolve => setTimeout(resolve, 100)); }
         const step = key.split('-')[0];
-        const verdict = input.negative?.step === step ? input.negative.verdict : ({verify:'PASS',review:'APPROVED',judge:'GO'}[step]);
-        const result = step === 'review' ? {verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Observable acceptance mismatch',fix:'Correct the fixture outcome'}]:[]} : (step === 'judge' ? {decision:input.backlog?'GO_WITH_BACKLOG':verdict,blocking_issues:verdict==='NO_GO'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet observable acceptance',fix:'Correct required behavior'}]:[],backlog_items:input.backlog?[{title:'Native follow-up',rationale:'Measured nonblocking concern',severity:'minor',source:'judge'}]:[],acceptance_summary:{dod_met:!input.judgeUnmet,verification_passed:true,review_blockers_remaining:0}} : {verdict: verdict || 'IMPLEMENTED',changed_files:input.protected?['.env.secret']:[],tokens:input.tokens||0});
+        const verdict = gateVerdict(key, step);
+        const result = step === 'review' ? {verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Observable acceptance mismatch',fix:'Correct the fixture outcome',evidence:'code: fixture.mjs:1 const outcome = fixture.result'}]:[]} : (step === 'judge' ? {decision:input.backlog?'GO_WITH_BACKLOG':verdict,blocking_issues:verdict==='NO_GO'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet observable acceptance',fix:'Correct required behavior'}]:[],backlog_items:input.backlog?[{title:'Native follow-up',rationale:'Measured nonblocking concern',severity:'minor',source:'judge'}]:[],acceptance_summary:{dod_met:!input.judgeUnmet,verification_passed:true,review_blockers_remaining:0}} : {verdict: verdict || 'IMPLEMENTED',changed_files:input.protected?['.env.secret']:[],tokens:input.tokens||0});
+        if (input.escalate && ['implement','fix'].includes(step)) result.complexity_escalation = {reason:'needs a new subsystem',estimate:'L',proposed_subitems:[]};
         const output = await childOutput(key, step, verdict, result);
         await mkdir(join(opts.output, '..'), {recursive:true}); await writeFile(opts.output, output);
         return {ok: !cancelled, output, outputReference:opts.output};
@@ -141,8 +145,8 @@ if (!input.offline) for (const method of ['ping','spawn','stop','consume']) even
     }
     if (input.spawnReply === 'conflicting') return reply({id:'unowned-child'});
     if (input.spawnReply === 'lost') return;
-    const verdict=input.negative?.step===step?input.negative.verdict:({verify:'PASS',review:'APPROVED',judge:'GO'}[step]);
-    const value=step==='review'?{verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet gate',fix:'Correct behavior'}]:[]}:
+    const verdict=gateVerdict(key, step);
+    const value=step==='review'?{verdict,counts:{blocker:0,major:verdict==='CHANGES_REQUESTED'?1:0,minor:0},issues:verdict==='CHANGES_REQUESTED'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet gate',fix:'Correct behavior',evidence:'code: fixture.mjs:1 const outcome = fixture.result'}]:[]}:
       step==='judge'?{decision:verdict,blocking_issues:verdict==='NO_GO'?[{severity:'major',category:'logic',file:'fixture.mjs',line:1,message:'Unmet gate',fix:'Correct behavior'}]:[],backlog_items:[],acceptance_summary:{dod_met:!input.judgeUnmet,verification_passed:true,review_blockers_remaining:0}}:
         {verdict:verdict||'IMPLEMENTED',changed_files:input.protected?['.env.secret']:[],tokens:input.tokens||0};
     const model=req.options.model.split('/');

@@ -9,7 +9,8 @@
 #      triple, then specs/<topic>/tasks.md; never falls back to a native topic
 #      (collision / conflict / unsafe path exit 1; id also matching a plan exit 2)
 #   4. Freeform (≥3 words) → exit 3 (driver delegates to LLM-driven match)
-#   5. Empty → a plan link inside <bank>/roadmap.md mb-active-plans block, picked by
+#   5. Empty → the active-plan candidates of scripts/_lib_plans.sh (frontmatter
+#      in_progress plans, then the roadmap mb-active-plans links), picked by
 #      scripts/mb_work_active.py: paused/cancelled/done/blocked plans and plans with an
 #      open depends_on are skipped; the only eligible one, else the only in_progress one
 #
@@ -68,25 +69,6 @@ claim_note() {
   return 0
 }
 
-list_active_plan_links_portable() {
-  local bank
-  local rm
-  bank="$1"
-  rm="$bank/roadmap.md"
-  [ -f "$rm" ] || return 1
-  python3 - "$rm" <<'PY'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r"<!--\s*mb-active-plans\s*-->(.*?)<!--\s*/mb-active-plans\s*-->", text, re.S)
-if not m:
-    sys.exit(0)
-for line in m.group(1).splitlines():
-    mo = re.search(r"\(([^)]+)\)", line)
-    if mo:
-        print(mo.group(1))
-PY
-}
-
 TARGET=""
 MB_ARG=""
 SKIP_CLAIMED=0
@@ -136,8 +118,8 @@ MB_U="$(mb_user_dir "$BANK")"
 
 # ── Form 5: empty target ────────────────────────────────────────────
 if [ -z "$TARGET" ]; then
-  # Roadmap links are relative to the roadmap's dir (users/<nick>/ in a multi-user bank).
-  links=$(list_active_plan_links_portable "$MB_U" | awk -v p="${MB_U#"$BANK"}" 'NF { sub(/^\//, "", p); print (p == "" ? "" : p "/") $0 }' || true)
+  # Candidates are relative to the roadmap's dir (users/<nick>/ in a multi-user bank).
+  links=$(mb_active_plan_candidates "$MB_U" | awk -v p="${MB_U#"$BANK"}" 'NF { sub(/^\//, "", p); print (p == "" ? "" : p "/") $0 }' || true)
   count=0
   if [ -n "$links" ]; then
     count=$(printf '%s\n' "$links" | grep -c .)

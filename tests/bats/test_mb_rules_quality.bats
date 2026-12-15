@@ -22,6 +22,9 @@ setup() {
   mkdir -p "$HOME/.claude" "$HOME/.codex" "$BANK"
   unset MB_PATH MB_AGENT || true
   printf '# Project\n' > "$PROJECT/CLAUDE.md"
+  # Architecture lines are build-phase rules: CLAUDE.md gets them from hooks/mb-phase-context.sh,
+  # AGENTS.md (hookless hosts) carries them inline (performance-simplification Stage 9).
+  printf '# Project agents\n' > "$PROJECT/AGENTS.md"
   printf '# Global\n' > "$HOME/.claude/CLAUDE.md"
   printf '# Codex\n' > "$HOME/.codex/AGENTS.md"
   printf '# Our rules\n\nNo ORM in this repo.\n' > "$PROJECT/RULES.md"
@@ -39,25 +42,32 @@ sync_project() { run bash "$SCRIPT" sync --scope=project; }
   project_profile '{"schema_version":1,"scope":"project","architecture":"modular-monolith"}'
   sync_project
   [ "$status" -eq 0 ]
+  assert_grep -qF 'Modular monolith:' "$PROJECT/AGENTS.md"
+  refute_grep -qF 'Clean Architecture' "$PROJECT/AGENTS.md"
+  # No phase hook registered in this sandbox: CLAUDE.md carries the build rules inline (AGR-137).
   assert_grep -qF 'Modular monolith:' "$PROJECT/CLAUDE.md"
-  refute_grep -qF 'Clean Architecture' "$PROJECT/CLAUDE.md"
   assert_grep -qF "$PR_START" "$PROJECT/RULES.md"
   assert_grep -qF 'no-cross-module-internals' "$PROJECT/RULES.md"
   assert_grep -qF '[block]' "$PROJECT/RULES.md"
   refute_grep -qF 'layer-direction' "$PROJECT/RULES.md"
 }
 
-@test "default profile: Key rules carry clean + FSD + DDD folders, TDD small+ wording, Trophy, no coverage" {
+@test "default profile: Key rules carry no project-class line until a profile sets it" {
   # The full list lives in the global file; the project file only says no overrides (AGR-083).
+  # The base criteria are default-on (AGR-133) and inline here: no phase hook is registered.
   run bash "$SCRIPT" sync --scope=user
   [ "$status" -eq 0 ]
-  assert_grep -qF 'Clean Architecture:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'FSD (frontend):' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'DDD folders:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'TDD: new logic' "$HOME/.claude/CLAUDE.md"
+  assert_grep -qF 'Evidence before' "$HOME/.claude/CLAUDE.md"
+  local line
+  for line in 'TDD: new logic' 'Coverage:'; do
+    refute_grep -qF "$line" "$HOME/.claude/CLAUDE.md"
+  done
+  for line in 'Clean Architecture:' 'FSD (frontend):' 'DDD folders:' 'Testing Trophy:'; do
+    assert_grep -qF "$line" "$HOME/.claude/CLAUDE.md"
+  done
+  run bash "$SCRIPT" set tdd small+ --scope=user
+  [ "$status" -eq 0 ]
   assert_grep -qF 'standard+ tier' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
-  refute_grep -qF 'Coverage:' "$HOME/.claude/CLAUDE.md"
   sync_project
   [ "$status" -eq 0 ]
   assert_grep -qF 'Global Key rules apply; this project has no overrides.' "$PROJECT/CLAUDE.md"
@@ -128,8 +138,8 @@ sync_project() { run bash "$SCRIPT" sync --scope=project; }
   [ "$status" -eq 0 ]
   run jq -r '.architecture' "$BANK/rules-profile.json"
   [ "$output" = hexagonal ]
-  assert_grep -qF 'Hexagonal:' "$PROJECT/CLAUDE.md"
-  refute_grep -qF 'Clean Architecture' "$PROJECT/CLAUDE.md"
+  assert_grep -qF 'Hexagonal:' "$PROJECT/AGENTS.md"
+  refute_grep -qF 'Clean Architecture' "$PROJECT/AGENTS.md"
   assert_grep -qF 'ports-in-domain' "$PROJECT/RULES.md"
   assert_unchanged "$HOME/.claude/CLAUDE.md" "$TMPROOT/g1"
   assert_unchanged "$HOME/.codex/AGENTS.md" "$TMPROOT/g2"
@@ -143,8 +153,8 @@ sync_project() { run bash "$SCRIPT" sync --scope=project; }
   [ "$status" -eq 0 ]
   run jq -c '.architecture' "$BANK/rules-profile.json"
   [ "$output" = '["fsd",{"custom":"ports for every adapter"}]' ]
-  assert_grep -qF 'FSD (frontend)' "$PROJECT/CLAUDE.md"
-  assert_grep -qF 'Architecture: ports for every adapter' "$PROJECT/CLAUDE.md"
+  assert_grep -qF 'FSD (frontend)' "$PROJECT/AGENTS.md"
+  assert_grep -qF 'Architecture: ports for every adapter' "$PROJECT/AGENTS.md"
   assert_grep -qF 'ports for every adapter' "$PROJECT/RULES.md"
 }
 
@@ -152,7 +162,6 @@ sync_project() { run bash "$SCRIPT" sync --scope=project; }
   run bash "$SCRIPT" set principle kiss off --scope=project
   [ "$status" -eq 0 ]
   refute_grep -qF 'KISS:' "$PROJECT/CLAUDE.md"
-  assert_grep -qF -- '- Off in this project: `kiss`.' "$PROJECT/CLAUDE.md"
   assert_grep -qF 'KISS: off' "$PROJECT/RULES.md"
   run jq -c '.quality.principles' "$BANK/rules-profile.json"
   [ "$output" = '{"kiss":"off"}' ]

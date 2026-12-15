@@ -8,6 +8,8 @@
 #
 # Keys:
 #   lang ∈ {en, ru, es, zh}
+#   publish_gate ∈ {block, warn, block-without-ci} — the push / PR gate (AGR-142); stored in the
+#     bank's .mb-config (`$MB_PATH` when set, else $MB_ROOT/.memory-bank); unset = ask once, `block`
 #
 # Resolution order for `get lang` (highest → lowest):
 #   1. MB_LANG env var
@@ -34,7 +36,8 @@ Usage:
   mb-config --help                 Show this help
 
 Keys:
-  lang   ∈ {en, ru, es, zh}
+  lang          ∈ {en, ru, es, zh}
+  publish_gate  ∈ {block, warn, block-without-ci}   (bank: $MB_PATH, else $MB_ROOT/.memory-bank)
 
 Resolution for `get lang` (highest → lowest):
   1. $MB_LANG                              (session override)
@@ -52,12 +55,19 @@ is_supported_locale() {
   return 1
 }
 
+PUBLISH_GATE_MODES=(block warn block-without-ci)
+
 bank_dir() {
   echo "${MB_ROOT:-$PWD}/.memory-bank"
 }
 
 config_path() {
-  echo "$(bank_dir)/.mb-config"
+  # publish_gate follows the resolved bank (a global bank too); lang keeps its historic path.
+  if [ "${CONFIG_KEY:-}" = publish_gate ] && [ -n "${MB_PATH:-}" ]; then
+    echo "$MB_PATH/.mb-config"
+  else
+    echo "$(bank_dir)/.mb-config"
+  fi
 }
 
 read_config_value() {
@@ -148,6 +158,11 @@ cmd_get() {
       # 4. default
       echo en
       ;;
+    publish_gate)
+      local mode
+      mode="$(CONFIG_KEY=publish_gate read_config_value publish_gate)" || { echo block; return 0; }
+      printf '%s\n' "$mode"
+      ;;
     *)
       echo "mb-config: unknown key '$key'" >&2
       exit 2
@@ -169,6 +184,15 @@ cmd_set() {
         exit 2
       fi
       write_config_value lang "$val"
+      ;;
+    publish_gate)
+      case " ${PUBLISH_GATE_MODES[*]} " in
+        *" $val "*) CONFIG_KEY=publish_gate write_config_value publish_gate "$val" ;;
+        *)
+          echo "mb-config: invalid publish_gate='$val' (allowed: ${PUBLISH_GATE_MODES[*]})" >&2
+          exit 2
+          ;;
+      esac
       ;;
     *)
       echo "mb-config: unknown key '$key'" >&2

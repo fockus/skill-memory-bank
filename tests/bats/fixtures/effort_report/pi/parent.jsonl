@@ -1,0 +1,5 @@
+{"type": "session", "version": 3, "id": "p", "cwd": "/p", "timestamp": "2026-12-01T10:00:00Z"}
+{"type": "message", "id": "x0", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "review"}]}}
+{"type": "message", "id": "x10", "timestamp": "2026-12-01T10:00:10Z", "message": {"role": "assistant", "usage": {"input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0}, "content": [{"type": "toolCall", "id": "a1", "name": "Agent", "arguments": {"subagent_type": "mb-reviewer", "description": "review", "prompt": "p"}}]}}
+{"type": "message", "id": "x70", "timestamp": "2026-12-01T10:01:10Z", "message": {"role": "toolResult", "toolCallId": "a1", "toolName": "Agent", "content": []}}
+{"type": "message", "id": "x80", "timestamp": "2026-12-01T10:01:20Z", "message": {"role": "assistant", "usage": {"input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0}, "content": [{"type": "text", "text": "ok"}]}}

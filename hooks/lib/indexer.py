@@ -2,7 +2,8 @@
 
 I-132 discipline: every write goes through a non-blocking flock — concurrent
 callers skip instead of stacking. The default BM25 branch is fully numpy-free
-(meta.jsonl + manifest.json only; a stale vectors.npy is deleted), so the
+(meta.jsonl + manifest.json + df.json for the recall floor; a stale vectors.npy is
+deleted), so the
 per-prompt catch-up path imports nothing heavier than stdlib + the chunker.
 The embeddings branch is opt-in, lazy-imports numpy/fastembed, and holds the
 machine-wide model singleton lock, so at most one model-loading process can
@@ -139,19 +140,28 @@ def _save_meta_state(index_dir: Path, blocks: dict) -> None:
         }
         meta.extend(blk["meta"])
         cursor += n
-    _atomic_text(
-        index_dir / "meta.jsonl", "\n".join(json.dumps(m, ensure_ascii=False) for m in meta)
-    )
+    meta_text = "\n".join(json.dumps(m, ensure_ascii=False) for m in meta)
+    if _atomic_text(index_dir / "meta.jsonl", meta_text) or not (index_dir / "df.json").exists():
+        # Document frequencies for the per-prompt recall floor (recall_floor.py).
+        from recall_floor import compute_doc_freqs
+
+        df = compute_doc_freqs([str(m.get("text", "")) for m in meta])
+        _atomic_text(index_dir / "df.json", json.dumps(df, ensure_ascii=False))
     _atomic_text(index_dir / "manifest.json", json.dumps(manifest, ensure_ascii=False))
     _atomic_text(index_dir / "model.txt", BM25_MODEL)
     # Stale cosine data must not survive a backend switch — rows no longer align.
     (index_dir / "vectors.npy").unlink(missing_ok=True)
 
 
-def _atomic_text(path: Path, text: str) -> None:
+def _atomic_text(path: Path, text: str) -> bool:
+    """Write ``text`` atomically; an unchanged file is left alone. True when written."""
+    with contextlib.suppress(OSError):
+        if path.read_text() == text:
+            return False
     tmp = path.with_name(path.name + f".tmp{os.getpid()}")
     tmp.write_text(text)
     os.replace(tmp, path)
+    return True
 
 
 def _index_bm25(mb_root: Path, index_dir: Path, sources, full) -> dict:

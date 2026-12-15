@@ -9,8 +9,16 @@ Guarantees a deterministic final state:
 
 Net effect: any number of repeated installs produces exactly the same hook
 block — no creep, no stale language variants, no unmarked legacy copies.
+
+A managed hook the user removed (Claude Code has no per-hook switch, so removal
+is how a hook is disabled) stays removed: the ids of every installed hook are
+kept in a sidecar next to settings.json, and a hook recorded there but missing
+from settings.json is not added back. Hooks new to this release are added.
+When no managed hook is present at all (first install, or after an uninstall)
+everything is installed.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -56,6 +64,49 @@ LEGACY_BARE_PATHS: set[str] = {
 }
 
 _STRIP_MARKER_RE = re.compile(r"\s*#\s*\[memory-bank-skill[^\]]*\]\s*$")
+_SCRIPT_RE = re.compile(r"([\w.-]+\.(?:sh|py))\b")
+MANIFEST = ".mb-managed-hooks.json"
+
+
+def _hook_id(event: str, entry: dict, hook: dict) -> str:
+    """Stable across releases and localization: event, matcher and the script it runs."""
+    script = _SCRIPT_RE.search(hook.get("command", "") or "")
+    return f"{event}|{entry.get('matcher', '')}|{script.group(1) if script else 'inline'}"
+
+
+def _managed_ids(hooks_by_event: dict) -> set[str]:
+    ids = set()
+    for event, entries in hooks_by_event.items():
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+                continue
+            ids |= {
+                _hook_id(event, entry, hook)
+                for hook in entry["hooks"]
+                if isinstance(hook, dict) and _is_mb_managed(hook.get("command", "") or "")
+            }
+    return ids
+
+
+def _without(event: str, entries: list, removed: set[str]) -> list:
+    kept = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+            kept.append(entry)
+            continue
+        hooks = [h for h in entry["hooks"] if not isinstance(h, dict) or _hook_id(event, entry, h) not in removed]
+        if hooks:
+            kept.append({**entry, "hooks": hooks})
+    return kept
+
+
+def _read_manifest(path: str) -> set[str]:
+    try:
+        with open(path) as f:
+            ids = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    return {i for i in ids if isinstance(i, str)} if isinstance(ids, list) else set()
 
 
 def _first_cmd(entry: object) -> str:
@@ -131,6 +182,9 @@ def merge_hooks(settings_path: str, hooks_path: str) -> None:
         new_hooks = json.load(f)
 
     existing_hooks = settings.setdefault("hooks", {})
+    manifest = os.path.join(os.path.dirname(settings_path) or ".", MANIFEST)
+    present = _managed_ids(existing_hooks)
+    removed = _read_manifest(manifest) - present if present else set()
 
     # Idempotent: strip every MB-managed entry first, then append fresh copies.
     for event in list(existing_hooks.keys()):
@@ -142,7 +196,9 @@ def merge_hooks(settings_path: str, hooks_path: str) -> None:
             del existing_hooks[event]
 
     for event, entries in new_hooks.items():
-        existing_hooks.setdefault(event, []).extend(entries)
+        kept = _without(event, entries, removed)
+        if kept:
+            existing_hooks.setdefault(event, []).extend(kept)
 
     settings["hooks"] = existing_hooks
 
@@ -157,6 +213,9 @@ def merge_hooks(settings_path: str, hooks_path: str) -> None:
     except Exception:
         os.unlink(tmp_path)
         raise
+    # Best effort: without the sidecar the next install only re-adds removed hooks.
+    with contextlib.suppress(OSError), open(manifest, "w") as f:
+        json.dump(sorted(_managed_ids(new_hooks) | removed), f, indent=2)
 
 
 if __name__ == "__main__":

@@ -2,9 +2,13 @@
 # mb-agree.sh — Running List of Agreements CLI (spec: specs/agreements/*.md).
 #
 # Usage:
-#   mb-agree.sh add "<statement>" [--supersedes N] [--adr NNN] [--source S] [mb_path]
+#   mb-agree.sh add "<statement>" [--standing | --scope P] [--supersedes N] [--adr NNN] [--source S] [mb_path]
+#   mb-agree.sh scope N "<plan|spec-topic|commit>[#<stage>]" [mb_path]
 #   mb-agree.sh defer N [mb_path]
 #   mb-agree.sh reject N [mb_path]
+#   mb-agree.sh done N [mb_path]            # a one-off with no plan is finished
+#   mb-agree.sh supersede N --by M [mb_path] # link N to the existing newer AGR-M
+#   mb-agree.sh review [--brief] [mb_path]   # candidates for the owner; read-only
 #   mb-agree.sh question "<text>" [mb_path]
 #   mb-agree.sh resolve N [mb_path]
 #   mb-agree.sh list [--all] [mb_path]
@@ -14,6 +18,12 @@
 # Multi-user bank (<bank>/users/ exists): `add` and `question` record the entry
 # without a number in users/<nick>/agreements-pending.md; `promote` numbers every
 # user's pending entries (oldest first) into agreements.md and syncs the block.
+#
+# Lifetime (AGR-143): an entry is a standing rule (`--standing`) or scoped to work
+# (`--scope P`, P = plan file or topic, spec topic or commit, optionally `#<stage>`);
+# `add` with neither proposes the active plan. Once that work is done the entry is
+# gone from `list`, and `sync` moves it to Archive marked `[expired]` (rules in
+# scripts/mb_agree_life.py). `add` names active standing rules it overlaps.
 #
 # Effect: `<bank>/agreements.md` is the single source of truth for confirmed
 # decisions (sections Active / Deferred / Open Questions / Archive, IDs
@@ -55,7 +65,7 @@ LOCK_TIMEOUT="${MB_AGREEMENTS_LOCK_TIMEOUT:-10}"
 LOCK_TTL="${MB_AGREEMENTS_LOCK_TTL:-120}"
 
 usage() {
-  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # Atomic mkdir lock (no flock on macOS). Mirrors scripts/mb-handoff.sh::
@@ -231,6 +241,22 @@ _contains_marker_syntax() {
   esac
 }
 
+_scope_usage() {
+  echo '[mb-agree] usage: mb-agree.sh scope N "<plan>[#<stage>]" [mb_path] (or add … --scope P)' >&2
+  exit 2
+}
+
+# A scope lands inside `[scope: …]` on a single registry line: no newline, no `]`,
+# no managed-block marker syntax.
+_check_scope() {
+  case "$1" in
+    "" | *$'\n'* | *']'* | *'-->'*)
+      echo "[mb-agree] usage: scope must be one line without ']' or '-->'" >&2
+      exit 2
+      ;;
+  esac
+}
+
 # Extract the first integer run from an id-ish token (e.g. "4", "004",
 # "AGR-004", "Q-4") and zero-pad it to 3 digits. Empty output = invalid.
 _normalize_id() {
@@ -251,6 +277,9 @@ import os
 import re
 import sys
 import tempfile
+
+sys.path.insert(0, os.environ.get("MB_AGREE_DIR", ""))
+import mb_agree_life as life
 
 MARKER_START = "<!-- mb-agreements:start -->"
 MARKER_END = "<!-- mb-agreements:end -->"
@@ -287,6 +316,9 @@ def read_text(path):
 
 
 def atomic_write(path, content):
+    # Unchanged content is not rewritten: no mtime churn, no needless sync diff.
+    if os.path.exists(path) and read_text(path) == content:
+        return
     d = os.path.dirname(path) or "."
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".mb-agree-", dir=d)
@@ -391,6 +423,7 @@ def cmd_add(args):
 
     new_num = next_id(sections, "AGR")
     new_id = "AGR-%03d" % new_num
+    close = [c for c in life.close_to(statement, sections["Active"]) if c[0] != old_id]
     line = "- %s (%s, %s): %s" % (new_id, date, source_val, statement)
     if supersedes:
         line += " [supersedes %s]" % old_id
@@ -405,6 +438,11 @@ def cmd_add(args):
 
     atomic_write(file_path, render_registry(sections))
     print(new_id)
+    for agr, score in close:
+        sys.stderr.write(
+            "[mb-agree] close to %s (overlap %.2f) — supersede? mb-agree.sh supersede %s --by %s\n"
+            % (agr, score, agr[4:], new_id[4:])
+        )
 
     active_count = len(sections["Active"])
     _cap_warning(active_count)
@@ -432,12 +470,57 @@ def _move_active(args, target_section, extra_marker):
     print(id_str)
 
 
+SCOPE_RE = re.compile(r"\s*\[scope: ([^\]]+)\]")
+
+
+def cmd_scope(args):
+    file_path = require_file(args)
+    num = int(args.get("id") or 0)
+    scope = args.get("scope", "")
+    if not num or not scope:
+        usage_error("scope needs an id and a value")
+    id_str = "AGR-%03d" % num
+    sections = parse_registry(read_text(file_path))
+    idx = find_line(sections, "Active", id_str)
+    if idx is None:
+        domain_error("%s is not active" % id_str)
+    line = SCOPE_RE.sub("", sections["Active"][idx])
+    sections["Active"][idx] = "%s [scope: %s]" % (line, scope)
+    atomic_write(file_path, render_registry(sections))
+    print(id_str)
+
+
+def split_expired(sections, bank):
+    """(live, expired) Active lines: an entry expires once the work it is scoped to is done."""
+    live, expired = [], []
+    for line in sections["Active"]:
+        scope = life.entry_scope(line)
+        (expired if scope and life.scope_closed(scope, bank) else live).append(line)
+    return live, expired
+
+
+def _bank_of(path):
+    return os.path.dirname(os.path.abspath(path))
+
+
 def cmd_defer(args):
     _move_active(args, "Deferred", None)
 
 
 def cmd_reject(args):
     _move_active(args, "Archive", " [rejected]")
+
+
+def cmd_done(args):
+    _move_active(args, "Archive", " [done]")
+
+
+def cmd_supersede(args):
+    by = "AGR-%03d" % int(args.get("by") or 0)
+    sections = parse_registry(read_text(require_file(args)))
+    if by == "AGR-%03d" % int(args.get("id") or 0) or find_line(sections, "Active", by) is None:
+        domain_error("--by %s must be another active agreement" % by)
+    _move_active(args, "Archive", " [superseded by %s]" % by)
 
 
 def cmd_question(args):
@@ -513,13 +596,14 @@ def cmd_list(args):
             print("")
         return
 
+    live, _expired = split_expired(sections, _bank_of(file_path))
     print("## Active")
-    if sections["Active"]:
-        for line in sections["Active"]:
+    if live:
+        for line in live:
             print(line)
     else:
         print("(none)")
-    _cap_warning(len(sections["Active"]))
+    _cap_warning(len(live))
 
 
 BLOCK_BUDGET = 4096
@@ -677,10 +761,18 @@ def cmd_sync(args):
         pointer_path = registry
 
     sections = parse_registry(read_text(registry))
-    block, active_count = build_block(sections, pointer_path)
-
     targets = _resolve_targets(args)
     plan = _check_targets(targets)
+
+    live, expired = split_expired(sections, _bank_of(registry))
+    if expired:
+        sections["Active"] = live
+        sections["Archive"].extend(line + " [expired]" for line in expired)
+        atomic_write(registry, render_registry(sections))
+        for line in expired:
+            print("[mb-agree] expired %s: %s is done" % (line[2:9], life.entry_scope(line)))
+    active_count = len(sections["Active"])
+    block, _shown = build_block(sections, pointer_path)
 
     for path, status, text in plan:
         if status == "absent":
@@ -699,6 +791,9 @@ ACTIONS = {
     "add": cmd_add,
     "defer": cmd_defer,
     "reject": cmd_reject,
+    "done": cmd_done,
+    "supersede": cmd_supersede,
+    "scope": cmd_scope,
     "question": cmd_question,
     "resolve": cmd_resolve,
     "list": cmd_list,
@@ -723,7 +818,7 @@ PYEOF
 )"
 
 run_engine() {
-  printf '%s\n' "$ENGINE_SRC" | "${MB_PYTHON:-python3}" - "$@"
+  printf '%s\n' "$ENGINE_SRC" | MB_AGREE_DIR="$SCRIPT_DIR" "${MB_PYTHON:-python3}" - "$@"
 }
 
 # Comma-separated list of EXISTING sync targets under project_root (CLAUDE.md
@@ -818,7 +913,7 @@ main() {
   shift
 
   case "$sub" in
-    add | defer | reject | question | resolve | list | sync | promote) ;;
+    add | scope | defer | reject | done | supersede | question | resolve | list | review | sync | promote) ;;
     *)
       echo "[mb-agree] unknown subcommand: $sub" >&2
       usage >&2
@@ -827,7 +922,7 @@ main() {
   esac
 
   local statement="" supersedes_raw="" adr_raw="" source_val="user-confirmed"
-  local mb_arg="" id_arg="" text_arg="" list_all=0
+  local mb_arg="" id_arg="" text_arg="" list_all=0 scope_arg="" standing=0 by_arg="" brief=""
 
   case "$sub" in
     add)
@@ -873,14 +968,62 @@ main() {
             source_val="${1#--source=}"
             shift
             ;;
+          --scope)
+            scope_arg="${2:-}"
+            [ -n "$scope_arg" ] || _scope_usage
+            shift 2
+            ;;
+          --scope=*)
+            scope_arg="${1#--scope=}"
+            [ -n "$scope_arg" ] || _scope_usage
+            shift
+            ;;
+          --standing)
+            standing=1
+            shift
+            ;;
           *)
             mb_arg="$1"
             shift
             ;;
         esac
       done
+      if [ -n "$scope_arg" ] && [ "$standing" -eq 1 ]; then
+        echo "[mb-agree] usage: --standing and --scope exclude each other" >&2
+        exit 2
+      fi
+      if [ -n "$scope_arg" ]; then
+        _check_scope "$scope_arg"
+        statement="$statement [scope: $scope_arg]"
+      fi
       ;;
-    defer | reject | resolve)
+    scope)
+      if [ "$#" -lt 2 ]; then
+        _scope_usage
+      fi
+      id_arg="$1"
+      scope_arg="$2"
+      shift 2
+      _check_scope "$scope_arg"
+      if [ "$#" -gt 0 ]; then
+        mb_arg="$1"
+        shift
+      fi
+      ;;
+    supersede)
+      [ "$#" -ge 3 ] && [ "$2" = "--by" ] || {
+        echo "[mb-agree] usage: mb-agree.sh supersede N --by M [mb_path]" >&2
+        exit 2
+      }
+      id_arg="$1"
+      by_arg="$3"
+      shift 3
+      if [ "$#" -gt 0 ]; then
+        mb_arg="$1"
+        shift
+      fi
+      ;;
+    defer | reject | done | resolve)
       if [ "$#" -lt 1 ]; then
         echo "[mb-agree] usage: mb-agree.sh $sub N [mb_path]" >&2
         exit 2
@@ -928,6 +1071,16 @@ main() {
         esac
       done
       ;;
+    review)
+      if [ "${1:-}" = "--brief" ]; then
+        brief="--brief"
+        shift
+      fi
+      if [ "$#" -gt 0 ]; then
+        mb_arg="$1"
+        shift
+      fi
+      ;;
     sync | promote)
       if [ "$#" -gt 0 ]; then
         mb_arg="$1"
@@ -956,6 +1109,11 @@ main() {
     local mode="active"
     [ "$list_all" -eq 1 ] && mode="all"
     run_engine list --file="$reg" --mode="$mode"
+    exit 0
+  fi
+
+  if [ "$sub" = "review" ]; then
+    "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_agree_life.py" review "$reg" $brief
     exit 0
   fi
 
@@ -990,12 +1148,16 @@ main() {
       exit 2
     fi
   fi
-  if [ -n "$id_arg" ]; then
-    if ! id_num="$(_normalize_id "$id_arg")"; then
-      echo "[mb-agree] usage: '$id_arg' is not a valid id" >&2
+  local by_num=""
+  for raw in "$id_arg" "$by_arg"; do
+    [ -n "$raw" ] || continue
+    if ! _normalize_id "$raw" >/dev/null; then
+      echo "[mb-agree] usage: '$raw' is not a valid id" >&2
       exit 2
     fi
-  fi
+  done
+  [ -z "$id_arg" ] || id_num="$(_normalize_id "$id_arg")"
+  [ -z "$by_arg" ] || by_num="$(_normalize_id "$by_arg")"
 
   if mb_users_enabled "$bank" && { [ "$sub" = add ] || [ "$sub" = question ]; }; then
     local nick kind=agr text="$statement"
@@ -1029,7 +1191,7 @@ main() {
   # a committed entry the managed block never reflected, and a retry would
   # duplicate it.
   case "$sub" in
-    add | defer | reject | promote)
+    add | scope | defer | reject | done | supersede | promote)
       _preflight_sync_targets "$project_root" || rc=$?
       ;;
   esac
@@ -1054,11 +1216,17 @@ main() {
         --date="$today" --source="$source_val" \
         --supersedes="$supersedes_num" --adr="$adr_num")" || rc=$?
       ;;
+    scope)
+      result="$(run_engine scope --file="$reg" --id="$id_num" --scope="$scope_arg")" || rc=$?
+      ;;
     defer)
       result="$(run_engine defer --file="$reg" --id="$id_num")" || rc=$?
       ;;
-    reject)
-      result="$(run_engine reject --file="$reg" --id="$id_num")" || rc=$?
+    reject | done)
+      result="$(run_engine "$sub" --file="$reg" --id="$id_num")" || rc=$?
+      ;;
+    supersede)
+      result="$(run_engine supersede --file="$reg" --id="$id_num" --by="$by_num")" || rc=$?
       ;;
     question)
       result="$(run_engine question --file="$reg" --text="$text_arg")" || rc=$?
@@ -1081,7 +1249,7 @@ main() {
   fi
 
   case "$sub" in
-    add | defer | reject)
+    add | scope | defer | reject | done | supersede)
       _sync_block "$project_root" "$reg" || rc=$?
       ;;
     promote)
@@ -1096,7 +1264,23 @@ main() {
   if [ -n "$result" ]; then
     printf '%s\n' "$result"
   fi
+  # A replacement of an existing entry is a rule by nature: no scope prompt for it.
+  if [ "$sub" = add ] && [ -z "$scope_arg" ] && [ "$standing" -eq 0 ] && [ -z "${supersedes_num:-}" ]; then
+    _propose_scope "$bank" "$result"
+  fi
   exit 0
+}
+
+# `add` without --standing/--scope: name the active plan as the likely scope and ask.
+_propose_scope() {
+  local plan
+  plan="$(mb_active_plan "$1" 2>/dev/null)" || plan=""
+  if [ -n "$plan" ]; then
+    printf '[mb-agree] %s has no lifetime. Scope it to the active plan? mb-agree.sh scope %s %s — or keep it standing (next time: --standing)\n' \
+      "$2" "${2#AGR-}" "$(basename "$plan")" >&2
+  else
+    printf '[mb-agree] %s recorded as a standing rule (no active plan to scope it to)\n' "$2" >&2
+  fi
 }
 
 main "$@"

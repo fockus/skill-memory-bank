@@ -136,6 +136,13 @@ allowed() { [ "$status" -eq 0 ] && [[ "$output" != *'"decision":"block"'* ]]; }
   blocked
 }
 
+@test "drive_gate: a sessionless run is not resumed by a session that has an id" {
+  write_goal "$BANK/goal.md" ' '
+  write_run R1 execution "" "$BANK/goal.md"
+  gate S2
+  allowed
+}
+
 @test "drive_gate: allows with one warning when two sessionless runs are live" {
   write_goal "$BANK/g1.md" ' '
   write_goal "$BANK/g2.md" ' '

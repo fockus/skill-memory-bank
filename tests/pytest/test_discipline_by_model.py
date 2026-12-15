@@ -8,6 +8,7 @@ rationalization table) is a separate partial that `/mb work` appends for models 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -92,6 +93,50 @@ def _discipline(mb: Path, plan: Path) -> str:
 def test_work_plan_discipline_follows_model(tmp_path: Path, model: str, expected: str) -> None:
     mb, plan = _bank_with_plan(tmp_path, _pipeline(model))
     assert _discipline(mb, plan) == expected
+
+
+_METHOD_HEADING = re.compile(r"^#+ .*(TDD|Contract-First|Clean Architecture)", re.MULTILINE)
+
+
+def _dispatch_prompt(discipline: str) -> str:
+    # commands/work.md step 5: the composed agent carries the core; strict appends the addendum.
+    prompt = (AGENTS / "mb-engineering-core.md").read_text(encoding="utf-8")
+    if discipline == "strict":
+        prompt += (AGENTS / "mb-discipline-strict.md").read_text(encoding="utf-8")
+    return prompt
+
+
+def test_dispatch_for_opus_has_no_method_sections_and_haiku_has_all(tmp_path: Path) -> None:
+    sections = {}
+    for model in ("opus", "claude-haiku-4-5"):
+        mb, plan = _bank_with_plan(tmp_path / model, _pipeline(model))
+        prompt = _dispatch_prompt(_discipline(mb, plan))
+        sections[model] = {m.group(1) for m in _METHOD_HEADING.finditer(prompt)}
+
+    assert sections["opus"] == set()
+    assert sections["claude-haiku-4-5"] == {"TDD", "Contract-First", "Clean Architecture"}
+
+
+def _item(mb: Path, plan: Path) -> dict:
+    r = subprocess.run(["bash", str(WORK_PLAN), "--target", str(plan), "--mb", str(mb)],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[0])
+
+
+def test_dispatch_for_opus_carries_the_autonomy_contract_and_haiku_does_not(tmp_path: Path) -> None:
+    # AGR-126: a strong model owns the method; a strict model gets the strict addendum instead.
+    items = {}
+    for model in ("opus", "claude-haiku-4-5"):
+        mb, plan = _bank_with_plan(tmp_path / model, _pipeline(model))
+        items[model] = _item(mb, plan)
+
+    contract = items["opus"]["autonomy"]
+    for term in ("DoD", "test first or after", "What to do", "irreversible", "materially different"):
+        assert term in contract, term
+    assert "autonomy" not in items["claude-haiku-4-5"]
+    work = (REPO_ROOT / "commands" / "work.md").read_text(encoding="utf-8")
+    assert "`autonomy`" in work
 
 
 def test_project_override_of_strict_models(tmp_path: Path) -> None:

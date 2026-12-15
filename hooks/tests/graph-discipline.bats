@@ -10,6 +10,7 @@ setup() {
   REPO="$(cd "$BIN/.." && pwd)"
   TMP="$(mktemp -d)"
   MB="$TMP/.memory-bank"
+  export MB_GRAPH_NUDGE=on  # opt-in since AGR-126
   mkdir -p "$MB/codebase" "$MB/session"
 }
 

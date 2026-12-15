@@ -28,6 +28,8 @@ setup() {
   printf '# Tasks: demo\n\n<!-- mb-task:1 -->\n## Task 1: the gate\n\n**Covers:** REQ-001\n**Role:** backend\n**Eval:** %s \xe2\x80\x94 red: gate fails; exit: 1; output~: not ok [0-9]+ foo_gate\n\n**DoD:**\n- [ ] gate works.\n<!-- /mb-task:1 -->\n' "$DECLARED" > "$BANK/specs/demo/tasks.md"
   bash "$WS" init demo 1 --mb "$BANK" >/dev/null
   DOC="$WORK"
+  # Stage 7 moved the 5a0/5b1 bodies verbatim to the loop reference; work.md links them.
+  LOOP="$REPO_ROOT/references/work-loop-reference.md"
 }
 
 # The cmd-file always carries exactly the DECLARED command; the GATE varies.
@@ -93,23 +95,25 @@ teardown() {
 
 @test "eval_first: work.md documents eval-red materialised before implement" {
   grep -q 'eval-red' "$WORK"
-  grep -Eqi 'materiali[sz]e.*before.*implement|before implement.*eval' "$WORK"
+  grep -q 'references/work-loop-reference.md` § 5a0' "$WORK"
+  grep -Eqi 'materiali[sz]e.*before.*implement|before implement.*eval' "$LOOP"
 }
 
 @test "eval_first: work.md verify step calls eval-green" {
   grep -q 'eval-green' "$WORK"
+  grep -q 'eval-green' "$LOOP"
 }
 
 @test "eval_first: work.md forbids direct state-JSON editing (record via subcommand)" {
-  grep -Eqi 'direct.*json|do not edit.*json|never edit.*state|json.*forbidden' "$WORK"
+  grep -Eqi 'direct.*json|do not edit.*json|never edit.*state|json.*forbidden' "$LOOP"
 }
 
 @test "eval_first: work.md — foreign failure is a FAIL that blocks implement" {
-  grep -Eqi 'foreign.*(fail|block)|(fail|block).*implement' "$WORK"
+  grep -Eqi 'foreign.*(fail|block)|(fail|block).*implement' "$LOOP"
 }
 
 @test "eval_first: work.md — waiver only for non-gated" {
-  grep -Eqi 'waiver.*non-gated|non-gated.*waiver' "$WORK"
+  grep -Eqi 'waiver.*non-gated|non-gated.*waiver' "$LOOP"
 }
 
 # ── round-4 review [8]: the documented override does not exist ───────────────
@@ -133,8 +137,8 @@ teardown() {
 
 @test "eval_first: [8] the 5a0 gate documents no override the CLI does not have" {
   local sec="$TMP/5a0.txt"
-  awk '/### 5a0\./{f=1} /### 5a\. /{f=0} f' "$DOC" > "$sec"
-  [ -s "$sec" ] || { echo "the 5a0 section was not found in work.md"; false; }
+  awk '/### 5a0\./{f=1; print; next} f && /^#{2,3} /{exit} f' "$LOOP" > "$sec"
+  [ -s "$sec" ] || { echo "the 5a0 section was not found in the loop reference"; false; }
   refute_grep -Eqi 'override[^.]*(continue|proceed|unblock)' "$sec" \
     || { echo "5a0 still promises an override that eval-red does not implement"; false; }
   assert_grep -Eq 'exit 5|refuses the item' "$sec" \
@@ -159,7 +163,7 @@ teardown() {
   # first, observe it fail before implementation and pass after." The trigger is
   # the DECLARATION, not gatedness — a non-gated docs task with a real
   # structural Eval must run the same red->green gate.
-  run grep -n "For a gated task, \*\*materialise the eval code" "$DOC"
+  run grep -n "For a gated task, \*\*materialise the eval code" "$LOOP"
   [ "$status" -ne 0 ]
-  grep -q "carrying an Eval declaration" "$DOC"
+  grep -q "carrying an Eval declaration" "$LOOP"
 }

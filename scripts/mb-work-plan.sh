@@ -11,18 +11,23 @@
 #   {"plan": "...", "stage_no": N, "item_no": N, "heading": "...", "role": "...",
 #    "agent": "...", "status": "pending|in-progress|done", "dod_lines": K,
 #    "source": "plan|spec", "source_topic": "...", "source_path": "/abs/....md",
-#    "kind": "stage|task", "covers": [...], "discipline": "strict|calm",
+#    "kind": "stage|task", "covers": [...], "discipline": "strict|calm", ["autonomy": "..."],
 #    "model": "...", "model_source": "cli|role|profile|inherit", "cost": "...",
 #    "host": "...", "step_models": {"verifier", "reviewer", "judge"},
 #    "verify": bool, "final_verify": bool, ["qa": bool,] "wave": N}
 # Models: scripts/mb_work_models.py (cost tiers × host profiles, AGR-074);
 # --model forces the item role only, --step-model one step model, --host overrides auto-detection.
-# `verify`: run the verifier after this item; `final_verify`: the full-suite pass.
-# Cadence (mb-workflow.sh): stage = every item, plan = last pending item, run =
-# last pending item of the last --target (several = one run), off = none.
+# `verify`: run the verifier after this item; `final_verify`: the one plan-end verifier pass
+# (DoD against the code, recorded test results; no full suite — that runs before a push or PR,
+# AGR-134). Cadence (mb-workflow.sh): stage = every item, plan = last pending item, run = last
+# pending item of the last --target (several = one run), off = none. A stage with a
+# `**Checkpoint:**` line (a risky checkpoint) also gets its own pass under plan/run.
 # `qa` (AGR-098): only when QA is on (`qa.enabled`, --qa, --qa=<cadence> skips the resolver);
 # set from `qa.cadence` like `verify`; `none` = on, no item marked (earlier targets of a run).
-# `discipline` is `strict` when the resolved model matches discipline.strict_models.
+# `discipline` is `strict` when the resolved model matches discipline.strict_models; a `calm`
+# item carries `autonomy`, the contract appended to its dispatch prompt (AGR-126).
+# `role`: an explicit **Role:** line, else a keyword in the stage HEADING, else developer —
+# words in the body (a Testing section naming pytest) do not reroute a stage.
 # `source` is the category; source_topic/source_path locate the declaration file
 # and MUST reach `mb-work-state.sh init` — the eval gate binds them (review [9]).
 #
@@ -43,7 +48,7 @@ WORK_ITEMS="$SCRIPT_DIR/mb_work_items.py"
 source "$SCRIPT_DIR/_lib.sh"
 
 usage() {
-	sed -n '2,32p' "$0" >&2
+	sed -n '2,34p' "$0" >&2
 }
 
 TARGETS=()
@@ -230,30 +235,6 @@ for rname, rspec in roles.items():
         if rspec.get("thinking"):
             ROLE_THINKING[rname] = rspec["thinking"]
 
-# Role auto-detection over heading+body (lowercased); first match wins.
-ROLE_RULES = [
-    ("ios",       [r"\bios\b", r"\bswift\b", r"\bswiftui\b", r"\bcombine\b", r"\bxcode\b"]),
-    ("android",   [r"\bandroid\b", r"\bkotlin\b", r"\bjetpack\b", r"\bcompose\b"]),
-    ("frontend",  [r"\breact\b", r"\bvue\b", r"\bui component\b", r"\btailwind\b", r"\bcss\b", r"\b ui\b"]),
-    ("backend",   [r"\bapi\b", r"\bfastapi\b", r"\bdjango\b", r"\bpydantic\b", r"\bsqlalchemy\b", r"\bendpoint\b"]),
-    ("devops",    [r"\bdocker\b", r"\bdockerfile\b", r"\bk8s\b", r"\bkubernetes\b", r"\bci\b", r"\bcd\b", r"\binfrastructure\b", r"\bterraform\b"]),
-    ("debugger",  [r"\bbugs?\b", r"\bdebug(ging)?\b", r"\bflaky\b", r"\bcrash(es|ing)?\b", r"\bfix(es)? (a |the )?regression\b", r"\bfix(es)? failing\b", r"\broot cause\b"]),
-    ("qa",        [r"\bred tests\b", r"\bpytest\b", r"\bbats\b", r"\btest cases\b", r"\bcoverage\b", r"\bedge case\b"]),
-    ("architect", [r"\barchitecture\b", r"\badr\b", r"\bdesign doc\b", r"\bdomain model\b", r"\binterfaces\b"]),
-    ("researcher", [r"\bresearch\b", r"\binvestigate\b", r"\bsource extraction\b", r"\bbenchmark\b", r"\bcomparison\b", r"\btrade[- ]off\b", r"\boption matrix\b"]),
-    ("analyst",   [r"\bmetric\b", r"\bsql\b", r"\banalytics\b", r"\bdata pipeline\b", r"\bdashboard\b"]),
-]
-
-
-def detect_role(heading: str, body: str) -> str:
-    blob = (heading + "\n" + body).lower()
-    for role, patterns in ROLE_RULES:
-        for pat in patterns:
-            if re.search(pat, blob):
-                return role
-    return "developer"
-
-
 def _plan_checkbox_states(body: str) -> list[str]:
     """Checkbox states of a plan body: emoji (``- ⬜``/``- ✅``) and Markdown (``- [ ]``/``- [x]``) DoD bullets."""
     states: list[str] = []
@@ -313,6 +294,19 @@ if not requested:
         sys.stderr.write("[work-plan] range produced no stages\n")
         sys.exit(1)
     requested = sorted(items_by_no.keys())
+missing = [n for n in requested if n not in items_by_no]
+if missing:
+    sys.stderr.write(f"[work-plan] stage {missing[0]} missing in {plan_basename}\n")
+    sys.exit(1)
+# An item runs only after its prerequisites; a cycle is an error, not a guess.
+for item in raw_items:
+    if item["source"] == "plan":
+        item["status"] = detect_status_plan(item["body"])
+try:
+    requested = [i["item_no"] for i in mb_work_waves.topo_order([items_by_no[n] for n in requested])]
+except mb_work_waves.DependencyCycle as exc:
+    sys.stderr.write(f"[work-plan] {exc} in {plan_basename}\n")
+    sys.exit(1)
 
 if dry_run:
     print("## Execution Plan")
@@ -335,15 +329,15 @@ for n in requested:
     covers = item["covers"]
 
     # Role selection: an explicit **Role:** line (flagged by mb_work_items.py)
-    # always wins, so `**Role:** developer` is not re-routed to QA just because
-    # the Testing section mentions pytest. Spec tasks trust the parser fully;
-    # plan stages without an explicit role keep the richer work-plan heuristic.
+    # always wins. Spec tasks trust the parser fully; a plan stage without one
+    # is routed by its heading only, else developer — the parser's body keywords
+    # (a Testing section naming pytest, "architecture" in prose) sent script-fixing
+    # stages to QA/analyst/architect.
     parsed_role = item.get("role", "developer")
     if source == "spec" or item.get("role_explicit"):
         role = parsed_role
     else:
-        detected_role = detect_role(heading, body)
-        role = parsed_role if parsed_role != "developer" else detected_role
+        role = models.detect_role(heading)
 
     agent = ROLE_AGENT.get(role) or ROLE_AGENT.get("developer") or f"mb-{role}"
     model, model_source = model_for(role, os.environ.get("MODEL", ""), legacy_developer=True)
@@ -378,6 +372,7 @@ for n in requested:
         "kind": item["kind"],
         "covers": covers,
         "discipline": models.discipline_for(model, STRICT_MODELS),
+        **models.autonomy_for(models.discipline_for(model, STRICT_MODELS)),
         "model_source": model_source,
         "cost": COST,
         "host": HOST,
@@ -391,7 +386,8 @@ pending = [i for i, o in enumerate(emitted) if o["status"] != "done"]
 last = pending[-1] if pending else len(emitted) - 1
 waves = mb_work_waves.assign_waves([items_by_no[o["item_no"]] for o in emitted])
 for i, obj in enumerate(emitted):
-    obj["verify"] = cadence == "stage" or (cadence in ("plan", "run") and i == last)
+    checkpoint = re.search(r"^\*\*Checkpoint:\*\*", items_by_no[obj["item_no"]]["body"], re.M)
+    obj["verify"] = cadence == "stage" or (cadence in ("plan", "run") and (i == last or bool(checkpoint)))
     obj["final_verify"] = cadence != "off" and i == last
     if qa_cadence != "off":
         obj["qa"] = qa_cadence == "stage" or (qa_cadence != "none" and i == last)

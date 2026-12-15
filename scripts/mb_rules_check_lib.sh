@@ -139,25 +139,24 @@ is_placeholder_exempt() {
   return 1
 }
 
+# "lineno:original line" for each line of FILE whose masked form matches PATTERN.
+# mb_placeholder_mask.py blanks string literals, comment ellipses and `./...`;
+# Python files then go through the Protocol/type-hint ellipsis helper for every
+# deny list. Either helper failing falls back to the raw file.
 placeholder_matches() {
-    local pattern="$1" file="$2" deny="$3"
-    local out
-    case "$deny" in
-        "$MB_PLACEHOLDER_DENY_DEFAULT"|"$MB_PLACEHOLDER_DENY_DEFAULT,HACK") # mb-rules-check: allow-placeholder
-            ;;
-        *)
-            grep -nE -e "$1" -- "$2" 2>/dev/null || true
-            return 0
-            ;;
-    esac
-    if [[ "$file" == *.py ]]; then
-        local helper="${BASH_SOURCE[0]%/*}/mb_python_placeholder_lines.py"
-        if [[ -f "$helper" ]] && out=$(python3 "$helper" "$file" "$pattern" 2>/dev/null); then
-            [[ -n "$out" ]] && printf '%s\n' "$out"
-            return 0
-        fi
+    local pattern="$1" file="$2" masked hits
+    local dir="${BASH_SOURCE[0]%/*}"
+    masked="$(mktemp)"
+    python3 "$dir/mb_placeholder_mask.py" "$file" >"$masked" 2>/dev/null || cat -- "$file" >"$masked"
+    if [[ "$file" == *.py ]] && [[ -f "$dir/mb_python_placeholder_lines.py" ]] \
+        && hits=$(python3 "$dir/mb_python_placeholder_lines.py" "$masked" "$pattern" 2>/dev/null); then
+        :
+    else
+        hits=$(grep -nE -e "$pattern" -- "$masked" 2>/dev/null || true)
     fi
-    grep -nE -e "$1" -- "$2" 2>/dev/null || true
+    rm -f "$masked"
+    [[ -n "$hits" ]] || return 0
+    printf '%s\n' "$hits" | cut -d: -f1 | awk 'NR == FNR { want[$1] = 1; next } FNR in want { print FNR ":" $0 }' - "$file"
 }
 
 # Scan FILES[] for placeholder markers. Populates VIOLATIONS[] with one entry
@@ -194,7 +193,7 @@ scan_placeholders() {
         "no-placeholders" "CRITICAL" "$f" "$line_no" "$line" \
         "Placeholder marker found in shipped source (deny: $deny)" \
         "no-placeholders" "baseline"
-    done < <(placeholder_matches "$pattern" "$f" "$deny")
+    done < <(placeholder_matches "$pattern" "$f")
   done
 }
 

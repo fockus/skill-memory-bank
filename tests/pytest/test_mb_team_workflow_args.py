@@ -171,10 +171,13 @@ def _git(bank: Path, *args: str) -> str:
 
 
 def test_commit_check_refuses_like_commit_without_sending_back_or_staging(tmp_path):
-    bank = _unfinished_track(tmp_path, "line\n" * 320)
+    bank = _unfinished_track(tmp_path, "x\n")
+    (bank.parent / "a" / "domain").mkdir()
+    (bank.parent / "a" / "domain" / "order.py").write_text("from app.infrastructure import db\n", encoding="utf-8")
     r = _run(bank, "commit-check", "--tracks", "A")
     assert r.returncode == 1
-    assert "solid/srp" in r.stdout + r.stderr and "a/mod.txt" in r.stdout + r.stderr
+    out = r.stdout + r.stderr
+    assert "clean_arch/direction" in out and "a/domain/order.py" in out
     track = _team(bank)["tracks"][0]
     assert track["status"] == "returned" and track["fix_cycle"] == 0
     assert _git(bank, "diff", "--cached", "--name-only") == ""

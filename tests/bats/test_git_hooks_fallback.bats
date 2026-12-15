@@ -47,11 +47,37 @@ file_mode() {
 # Install
 # ═══════════════════════════════════════════════════════════════
 
-@test "git-hooks: install creates post-commit + pre-commit hooks (executable)" {
+@test "git-hooks: install creates post-commit + pre-commit + pre-push hooks (executable)" {
   run_adapter install "$PROJECT"
   [ "$status" -eq 0 ]
   [ -x "$PROJECT/.git/hooks/post-commit" ]
   [ -x "$PROJECT/.git/hooks/pre-commit" ]
+  [ -x "$PROJECT/.git/hooks/pre-push" ]
+}
+
+@test "git-hooks: pre-push gate chains the user's hook and uninstall restores it (AGR-134)" {
+  mkdir -p "$PROJECT/.git/hooks"
+  printf '#!/bin/sh\ncat > "$(dirname "$0")/../user-pre-push.log"\n' > "$PROJECT/.git/hooks/pre-push"
+  chmod +x "$PROJECT/.git/hooks/pre-push"
+  run_adapter install "$PROJECT"
+  [ "$status" -eq 0 ]
+  [ -x "$PROJECT/.git/hooks/pre-push" ]
+  grep -q "mb-publish-gate.sh" "$PROJECT/.git/hooks/pre-push"
+  jq -e '.had_user_pre_push == true' "$PROJECT/.git/mb-hooks-manifest.json" >/dev/null
+  # A push of a commit without a full-suite record is refused; the user's hook still saw the refs.
+  git -C "$PROJECT" commit -q --allow-empty -m base
+  local sha
+  sha="$(git -C "$PROJECT" rev-parse HEAD)"
+  run bash -c "cd '$PROJECT' && printf 'refs/heads/main %s refs/heads/main %s\n' $sha 0000000000000000000000000000000000000000 | .git/hooks/pre-push origin url"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"push refused"* ]]
+  grep -q "$sha" "$PROJECT/.git/user-pre-push.log"
+  # Deleting a remote ref publishes nothing.
+  run bash -c "cd '$PROJECT' && printf '(delete) 0000000000000000000000000000000000000000 refs/heads/x %s\n' $sha | .git/hooks/pre-push origin url"
+  [ "$status" -eq 0 ]
+  run_adapter uninstall "$PROJECT"
+  grep -q "user-pre-push.log" "$PROJECT/.git/hooks/pre-push"
+  [ ! -f "$PROJECT/.git/hooks/pre-push.pre-mb-backup" ]
 }
 
 @test "git-hooks: install writes manifest" {
@@ -219,7 +245,7 @@ check_user_hook_round_trip() {
   [ "$status" -eq 0 ]
   local stray
   stray=$(find "$PROJECT/.git/hooks" -maxdepth 1 -type f \
-    ! -name 'post-commit' ! -name 'pre-commit' \
+    ! -name 'post-commit' ! -name 'pre-commit' ! -name 'pre-push' \
     ! -name '*.pre-mb-backup' ! -name '*.sample' | wc -l | tr -d ' ')
   [ "$stray" -eq 0 ]
 }
@@ -362,6 +388,18 @@ EOF
   _write_flow_goal 'x'   # met → firewall exit 0
   run bash -c 'cd "$1" && echo x > a.txt && git add -A && git -c user.email=t@t -c user.name=t commit -q -m green' _ "$PROJECT"
   [ "$status" -eq 0 ]
+}
+
+@test "git-hooks: pre-commit ALLOWS the commit on a RED goal that is paused, and still blocks it when active" {
+  run_adapter install "$PROJECT"
+  _write_flow_goal ' '
+  { printf -- '---\nid: G-P\nstatus: paused\n---\n\n'; cat "$PROJECT/.memory-bank/goal.md"; } > "$BATS_TEST_TMPDIR/goal.md"
+  mv "$BATS_TEST_TMPDIR/goal.md" "$PROJECT/.memory-bank/goal.md"
+  run bash -c 'cd "$1" && echo x > a.txt && git add -A && git -c user.email=t@t -c user.name=t commit -q -m paused' _ "$PROJECT"
+  [ "$status" -eq 0 ]
+  sed -i.bak 's/^status: paused$/status: active/' "$PROJECT/.memory-bank/goal.md"
+  run bash -c 'cd "$1" && echo y > a.txt && git add a.txt && git -c user.email=t@t -c user.name=t commit -q -m active' _ "$PROJECT"
+  [ "$status" -ne 0 ]
 }
 
 @test "git-hooks: pre-commit ALLOWS the commit when no flow is active (no goal.md)" {

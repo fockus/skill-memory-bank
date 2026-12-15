@@ -4,7 +4,9 @@
 # The gate runner executes three independent checks in sequence, each emitting a
 # structured JSON line to stdout:
 #   1. tests           — dispatch the test runner; capture tests_pass.
-#                        not_applicable (no stack) counts as PASS with a WARN.
+#                        not_applicable (no stack), a skipped runner or a custom
+#                        command that ran zero tests is not_run and FAILS; a
+#                        project without tests drops tests_pass from required.
 #   2. rules           — scripts/mb-rules-check.sh on the working tree; CRITICAL = fail.
 #   3. placeholders    — scripts/mb-rules-check.sh --placeholders-only; any hit = fail.
 #
@@ -569,31 +571,148 @@ EOF
   echo "$output" | grep -q '"gate":"tests".*"pass":false'
 }
 
-@test "done-gates: tests gate null with not_applicable → exit 0 (escape hatch)" {
+@test "done-gates: tests gate null with not_applicable → exit 2 (not_run)" {
   _make_test_runner_stub null '"not_applicable":true'
   _make_rules_stub clean
   run_gates
-  [ "$status" -eq 0 ]
-  echo "$output" | grep -q '"gate":"tests".*"pass":true'
+  [ "$status" -eq 2 ]
+  echo "$output" | grep -q '"gate":"tests","pass":false,"detail":"not_run'
 }
 
 # ═══════════════════════════════════════════════════════════════
-# not_applicable tests gate (no stack)
+# not_run tests gate (no stack / runner skipped / zero tests)
 # ═══════════════════════════════════════════════════════════════
 
-@test "done-gates: tests gate not_applicable (no stack) → treated as PASS" {
+@test "done-gates: tests gate not_run is not blocking when tests_pass is not required" {
   _make_test_runner_stub null '"not_applicable":true'
   _make_rules_stub clean
+  printf 'done_gates:\n  required: [no_critical_violations, no_placeholders]\n' > "$MB/pipeline.yaml"
   run_gates
   [ "$status" -eq 0 ]
+  echo "$output" | grep -q '"gate":"tests","pass":false,"detail":"not_run'
 }
 
-@test "done-gates: not_applicable tests gate logs a WARN" {
-  _make_test_runner_stub null '"not_applicable":true'
+@test "done-gates: a change no test maps to passes with a visible WARN, never as tested" {
+  _make_test_runner_stub null '"selection":"none"'
   _make_rules_stub clean
   run_gates
   [ "$status" -eq 0 ]
-  echo "$output" | grep -qi "warn"
+  echo "$output" | grep -q '"gate":"tests","pass":true,"detail":"WARN: no test ran for this change'
+  echo "$output" | grep -qF '[mb-done-gates][WARN] no test ran for this change'
+  [[ "$output" != *cover* ]]
+}
+
+@test "done-gates: runner reporting a not_run stack fails even with tests_pass=true" {
+  _make_test_runner_stub true '"not_run":["bats"]'
+  _make_rules_stub clean
+  run_gates
+  [ "$status" -eq 2 ]
+  echo "$output" | grep -q '"detail":"not_run: bats'
+}
+
+# Real mb-test-run.sh (no test-runner stub): fail closed on missing evidence.
+run_gates_real_runner() {
+  local dir="$1"; shift
+  run env "$@" MB_RULES_CHECK_CMD="bash $STUBS/rules-check.sh" \
+    bash "$SCRIPT" --mb "$MB" --dir "$dir"
+}
+
+# PATH with every directory that holds `bats` replaced by a symlink farm without it.
+_path_without_bats() {
+  local out="" d f farm="$TMP/nobats"
+  local IFS=:
+  for d in $PATH; do
+    if [ -x "$d/bats" ]; then
+      mkdir -p "$farm"
+      for f in "$d"/*; do
+        [ "$(basename "$f")" = "bats" ] && continue
+        [ -e "$farm/$(basename "$f")" ] || ln -s "$f" "$farm/$(basename "$f")"
+      done
+      d="$farm"
+    fi
+    out="${out:+$out:}$d"
+  done
+  printf '%s' "$out"
+}
+
+@test "done-gates: empty project (no tests at all) fails the tests gate as not_run" {
+  _make_rules_stub clean
+  mkdir -p "$TMP/empty"
+  run_gates_real_runner "$TMP/empty"
+  [ "$status" -eq 2 ]
+  echo "$output" | grep -q '"gate":"tests","pass":false,"detail":"not_run'
+}
+
+@test "done-gates: bats+python project without bats in PATH fails the tests gate" {
+  python3 -c 'import pytest' 2>/dev/null || skip "pytest required"
+  _make_rules_stub clean
+  local proj="$TMP/mixed"
+  mkdir -p "$proj/tests"
+  printf '@test "ok" { true; }\n' > "$proj/tests/test_x.bats"
+  printf 'def test_ok():\n    assert True\n' > "$proj/tests/test_ok.py"
+  : > "$proj/pyproject.toml"
+  local nobats; nobats="$(_path_without_bats)"
+  run env PATH="$nobats" bash -c 'bash "$1" --dir "$2" --out json 2>/dev/null' _ \
+    "$REPO_ROOT/scripts/mb-test-run.sh" "$proj"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"stack":"bats+python"'* ]]
+  echo "$output" | jq -e '.not_run == ["bats"] and .tests_pass == null'
+  run_gates_real_runner "$proj" PATH="$nobats"
+  [ "$status" -eq 2 ]
+  echo "$output" | grep -q '"gate":"tests","pass":false,"detail":"not_run: bats'
+}
+
+@test "done-gates: custom test command that ran zero tests (true) fails the tests gate" {
+  _make_rules_stub clean
+  mkdir -p "$TMP/custom"
+  run bash "$REPO_ROOT/scripts/mb-test-run.sh" --dir "$TMP/custom" --test-command true --out json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.tests_pass == null and .tests_total == 0 and .not_run == ["custom"]'
+  run_gates_real_runner "$TMP/custom" MB_TEST_COMMAND=true
+  [ "$status" -eq 2 ]
+  echo "$output" | grep -q '"gate":"tests","pass":false,"detail":"not_run: custom'
+}
+
+@test "done-gates: custom test command with output it cannot count passes with a warning" {
+  _make_rules_stub clean
+  mkdir -p "$TMP/custom3"
+  run --separate-stderr bash "$REPO_ROOT/scripts/mb-test-run.sh" --dir "$TMP/custom3" \
+    --test-command 'echo "ok  	example.com/pkg	0.012s"' --out json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.tests_pass == true and (.not_run // []) == []'
+  [[ "$stderr" == *"tests ran, count unknown"* ]]
+  run_gates_real_runner "$TMP/custom3" MB_TEST_COMMAND='echo "ok  example.com/pkg 0.012s"'
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q '"gate":"tests","pass":true'
+}
+
+@test "done-gates: custom test command whose output shows executed tests passes" {
+  _make_rules_stub clean
+  mkdir -p "$TMP/custom2"
+  run bash "$REPO_ROOT/scripts/mb-test-run.sh" --dir "$TMP/custom2" \
+    --test-command 'echo "3 passed in 0.01s"' --out json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.tests_pass == true and .tests_total == 3 and (.not_run // []) == []'
+}
+
+# ═══════════════════════════════════════════════════════════════
+# Line limit — crossing 300 lines is a warning, not a blocker
+# ═══════════════════════════════════════════════════════════════
+
+@test "done-gates: a file growing from 295 to 305 lines with a paired test does not fail /mb done" {
+  _make_test_runner_stub true
+  local repo="$TMP/repo"
+  mkdir -p "$repo/scripts" "$repo/tests"
+  for i in $(seq 1 295); do printf 'echo line %s\n' "$i"; done > "$repo/scripts/grow.sh"
+  printf '@test "grow" { true; }\n' > "$repo/tests/test_grow.bats"
+  git -C "$repo" init -q && git -C "$repo" config user.email t@t.t && git -C "$repo" config user.name t
+  git -C "$repo" add -A && git -C "$repo" commit -qm base
+  for i in $(seq 296 305); do printf 'echo line %s\n' "$i"; done >> "$repo/scripts/grow.sh"
+  printf '@test "grow more" { true; }\n' >> "$repo/tests/test_grow.bats"
+
+  run env MB_TEST_RUNNER_CMD="bash $STUBS/test-runner.sh" bash "$SCRIPT" --mb "$MB" --dir "$repo"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q '"gate":"rules","pass":true'
 }
 
 # ═══════════════════════════════════════════════════════════════

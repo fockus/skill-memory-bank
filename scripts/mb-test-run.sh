@@ -3,16 +3,20 @@
 #
 # Usage:
 #   mb-test-run.sh [--dir <path>] [--out json|human|both]
-#                  [--changed-since <git-ref>] [--files <path>[,<path>...]]
+#                  [--changed-since <git-ref>] [--files <path>[,<path>...]] [--allow-full]
 #
 # Targeted run: --changed-since (diff vs ref + untracked files) and/or --files
 # (comma-separated, repeatable) run only tests related to those files: changed
 # test files, naming convention (foo.py -> test_foo*.py / foo_test.py,
 # x.sh -> test_x*.bats, x.go -> its package dir) and, when the code graph is
-# fresh, `mb-graph-query.py tests --file`. Falls back to the full suite (with
-# "reason") on an invalid ref, an empty mapping or a shared test-infra change.
-# JSON then gains "selection", "selected" and "reason"; without these flags the
-# output is unchanged.
+# fresh, `mb-graph-query.py tests --file`. A targeted request never becomes a
+# full run (AGR-134): an unmapped file or a shared test-infra change selects the
+# tests of its package, and "reason" names it; with nothing selected (invalid
+# ref, no mapping) selection is "none" and no test runs. A selection of more
+# than half of the suite's test files is the full suite in practice: selection
+# "none", nothing runs, and "reason" says the full suite runs before a release;
+# --allow-full runs it anyway. JSON then gains "selection", "selected" and
+# "reason"; without these flags the output is unchanged.
 #
 # Wraps scripts/mb-metrics.sh for stack detection, then runs tests directly
 # with predictable flags so output parsing is deterministic.
@@ -24,6 +28,11 @@
 # Every stack with tests runs; counts and failures are summed and "stack" joins
 # them with "+" (e.g. "bats+python"). A single-stack repo reports as before.
 # --test-command / MB_TEST_COMMAND for explicit override; empty dirs emit not_applicable=true.
+# "not_run" (present only when non-empty) lists what was required but produced
+# no evidence: a detected stack whose runner is unavailable, or "custom" when
+# the custom command exits 0 with no output at all (output it cannot count
+# passes with a "tests ran, count unknown" warning). A stack appears in "stack"
+# only when its runner ran; any not_run entry makes tests_pass null.
 
 set -euo pipefail
 
@@ -37,8 +46,9 @@ TEST_CMD_CLI=""
 CHANGED_SINCE=""
 FILES_ARG=""
 TARGETED_REQ=0
+ALLOW_FULL=0
 
-# shellcheck disable=SC2034  # CHANGED_SINCE is read by _test_select.sh
+# shellcheck disable=SC2034  # CHANGED_SINCE / ALLOW_FULL are read by _test_select.sh
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir)  DIR="${2:-.}";   shift 2 ;;
@@ -46,8 +56,9 @@ while [[ $# -gt 0 ]]; do
     --test-command) TEST_CMD_CLI="${2:-}"; shift 2 ;;
     --changed-since) CHANGED_SINCE="${2:-}"; TARGETED_REQ=1; shift 2 ;;
     --files) FILES_ARG="${FILES_ARG:+$FILES_ARG,}${2:-}"; TARGETED_REQ=1; shift 2 ;;
+    --allow-full) ALLOW_FULL=1; shift ;;
     --help|-h)
-      sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
@@ -121,6 +132,7 @@ SEL_BATS=(); SEL_PY=(); SEL_GO=()
 
 NOT_APPLICABLE="false"
 RUNNER_ERROR="false"
+NOT_RUN=()
 
 # ---- stack detection --------------------------------------------------------
 
@@ -170,7 +182,7 @@ run_python() {
     pytest_cmd=(python3 -m pytest)
   else
     echo "[warn] pytest importable from neither $DIR/.venv/bin/python nor python3; skipping python run" >&2
-    return 0
+    return 1
   fi
   local log rc=0
   log="$(mktemp)"
@@ -217,7 +229,7 @@ run_python() {
 run_go() {
   command -v go >/dev/null || {
     echo "[warn] go not in PATH; skipping go run" >&2
-    return 0
+    return 1
   }
   local log rc=0
   log="$(mktemp)"
@@ -258,8 +270,7 @@ run_bats() {
   [[ -z "$files" ]] && return 1
   command -v bats >/dev/null || {
     echo "[warn] bats not in PATH; cannot run shell tests" >&2
-    NOT_APPLICABLE="true"
-    return 0
+    return 1
   }
   local log rc=0
   log="$(mktemp)"
@@ -297,23 +308,54 @@ run_bats() {
   return 0
 }
 
+# Executed-test count from a custom command's log (0 = no evidence of tests).
+# Recognizes pytest/cargo/vitest "N passed|failed", mocha "N passing|failing",
+# jest "Tests: … N total", bats/TAP "1..N" and go "--- PASS/FAIL" lines.
+count_executed_tests() {
+  local log="$1" n=0 v
+  v="$(grep -oE 'Tests:.* [0-9]+ total' "$log" | tail -n1 | grep -oE '[0-9]+ total' | awk '{print $1}' || true)"
+  if [[ -n "$v" ]]; then printf '%s' "$v"; return 0; fi
+  v="$(grep -oE '[0-9]+ (passed|failed|passing|failing)' "$log" | awk '{s += $1} END {print s + 0}' || true)"
+  (( ${v:-0} > n )) && n="$v"
+  v="$(grep -E '^1\.\.[0-9]+' "$log" | sed -E 's/^1\.\.([0-9]+).*/\1/' | awk '{s += $1} END {print s + 0}' || true)"
+  (( ${v:-0} > n )) && n="$v"
+  v="$(grep -cE '^--- (PASS|FAIL):' "$log" || true)"
+  (( ${v:-0} > n )) && n="$v"
+  printf '%s' "$n"
+}
+
 run_test_command() {
   local cmd="${1:-}"
   [[ -z "$cmd" ]] && return 1
   STACK="custom"
+  local log rc executed
+  log="$(mktemp)"
   set +e
-  (cd "$DIR" && eval "$cmd") >/dev/null 2>&1
-  local rc=$?
+  (cd "$DIR" && eval "$cmd") >"$log" 2>&1
+  rc=$?
   set -e
-  TESTS_TOTAL=1
-  if (( rc == 0 )); then
-    TESTS_PASS="true"
-    TESTS_FAILED=0
-  else
+  strip_ansi_file "$log"
+  executed="$(count_executed_tests "$log")"
+  local has_output=0
+  [[ -s "$log" ]] && grep -q '[^[:space:]]' "$log" && has_output=1
+  rm -f "$log"
+  if (( rc != 0 )); then
+    TESTS_TOTAL=$(( executed > 0 ? executed : 1 ))
     TESTS_PASS="false"
     TESTS_FAILED=1
     RUNNER_ERROR="true"
     FAILURES_JSON+=("$(failure_json "" "test_command" "exit rc=$rc")")
+  elif (( executed == 0 && has_output == 0 )); then
+    NOT_RUN+=("custom")
+  elif (( executed == 0 )); then
+    # Output in a format the parser cannot count (e.g. `go test ./...` without -v).
+    echo "[warn] tests ran, count unknown" >&2
+    TESTS_PASS="true"
+    TESTS_FAILED=0
+  else
+    TESTS_TOTAL="$executed"
+    TESTS_PASS="true"
+    TESTS_FAILED=0
   fi
   return 0
 }
@@ -333,6 +375,7 @@ else
   fi
   RAN=""
   for st in $STACKS; do
+    [[ "$SELECTION" != "none" ]] || continue
     if [[ "$SELECTION" == "targeted" ]]; then
       case "$st" in
         bats) (( ${#SEL_BATS[@]} )) || continue ;;
@@ -340,21 +383,24 @@ else
         go) (( ${#SEL_GO[@]} )) || continue ;;
       esac
     fi
+    ran_ok=0
     case "$st" in
-      bats) run_bats ;;
-      python) run_python ;;
-      go) run_go ;;
+      bats) run_bats || ran_ok=$? ;;
+      python) run_python || ran_ok=$? ;;
+      go) run_go || ran_ok=$? ;;
     esac
+    if (( ran_ok != 0 )); then NOT_RUN+=("$st"); continue; fi
     RAN="${RAN:+$RAN+}$st"
   done
   if [[ -n "$RAN" ]]; then
     STACK="$RAN"
     if (( TESTS_TOTAL > 0 )); then NOT_APPLICABLE="false"; fi
-  else
+  elif (( ${#NOT_RUN[@]} == 0 )); then
     NOT_APPLICABLE="true"
     TESTS_PASS="null"
   fi
 fi
+(( ${#NOT_RUN[@]} == 0 )) || TESTS_PASS="null"
 
 END_MS="$(now_ms)"
 DURATION=$((END_MS - START_MS))
@@ -372,7 +418,16 @@ emit_json() {
     (( i > 0 )) && printf ','
     printf '%s' "${FAILURES_JSON[$i]}"
   done
-  printf '],"coverage":{"overall":%s,"per_file":{}},"duration_ms":%d' \
+  printf ']'
+  if (( ${#NOT_RUN[@]} > 0 )); then
+    printf ',"not_run":['
+    for i in "${!NOT_RUN[@]}"; do
+      (( i > 0 )) && printf ','
+      json_escape "${NOT_RUN[$i]}"
+    done
+    printf ']'
+  fi
+  printf ',"coverage":{"overall":%s,"per_file":{}},"duration_ms":%d' \
     "$COV_OVERALL" "$DURATION"
   if [[ -n "$SELECTION" ]]; then
     printf ',"selection":%s,"selected":[' "$(json_escape "$SELECTION")"
@@ -397,10 +452,11 @@ emit_human() {
   esac
   printf 'test-run: stack=%s verdict=%s total=%d failed=%d duration=%dms\n' \
     "$STACK" "$verdict" "$TESTS_TOTAL" "$TESTS_FAILED" "$DURATION"
+  (( ${#NOT_RUN[@]} == 0 )) || printf 'not_run: %s\n' "${NOT_RUN[*]}"
   if [[ "$SELECTION" == "targeted" ]]; then
     printf 'selection=targeted files: %s\n' "${SEL_BATS[*]+${SEL_BATS[*]} }${SEL_PY[*]+${SEL_PY[*]} }${SEL_GO[*]-}"
   elif [[ -n "$SELECTION" ]]; then
-    printf 'selection=full reason: %s\n' "$SELECT_REASON"
+    printf 'selection=%s reason: %s\n' "$SELECTION" "$SELECT_REASON"
   fi
   if (( ${#FAILURES_JSON[@]} > 0 )); then
     printf 'failures:\n'

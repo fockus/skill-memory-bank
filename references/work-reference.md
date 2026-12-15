@@ -105,13 +105,14 @@ Rules:
 ### Verifier cadence (`verify.cadence`, AGR-075)
 
 `workflows.<name>.verify.cadence` decides which items get a `plan-verifier` dispatch; the
-verifier's own targeted/full-suite logic (`agents/plan-verifier.md` Step 3.5) is unchanged.
+verifier's own test logic (`agents/plan-verifier.md` Step 3.5) is unchanged; affected tests day to day,
+the full suite before a push or PR, as the project's `publish_gate` decides (default `block`), never in the verifier (AGR-134, AGR-142).
 
 | Cadence | Verifier runs | Diff handed over | Tests |
 |---|---|---|---|
-| `stage` | after every item | the item's scoped diff | targeted; full suite on the last item |
-| `plan` | once, after the last pending item of the plan/spec | the whole plan diff since `baseline_ref` | full suite |
-| `run` | once, after the last pending item of the last plan in the run | the whole run diff | full suite |
+| `stage` | after every item | the item's scoped diff | targeted; affected tests on the last item |
+| `plan` | once, after the last pending item of the plan/spec (and after a `**Checkpoint:**` stage) | the whole plan diff since `baseline_ref` | affected tests, recorded runs reused |
+| `run` | once, after the last pending item of the last plan in the run | the whole run diff | affected tests, recorded runs reused |
 | `off` | never; append `verification skipped (cadence=off)` to `progress.md` | — | — (`/mb verify` by hand) |
 
 Precedence: `--verify=<cadence>` ▸ `hosts.<host>.verify` ▸ `verify.cadence` ▸ `plan` (a workflow
@@ -266,8 +267,8 @@ bash scripts/mb-work-state.sh step <name> | cycle | status [--all] | list | done
 # Per-run state+budget slots (I-094, opt-in MB_WORK_PARALLEL=1): mints a fresh run id via
 # new-run-id, then --run-id ID threads it through init/status/cycle/done/clear (state) and
 # init/add/status/check/clear (budget) above — each resolves <bank>/.work-state/<run_id>.json
-# and <bank>/.work-budget/<run_id>.json instead of the legacy singleton files. init on a
-# source already claimed by another live run exits 4 (pass --takeover to override).
+# and <bank>/.work-budget/<run_id>.json instead of the legacy singleton files. init exits 4 on a
+# conflicting live claim. Only take over the same abandoned item.
 bash scripts/mb-work-state.sh new-run-id
 
 # Deterministic DoD-checkbox flip (I-093): only fires once .work-state.json phase == done
@@ -310,14 +311,14 @@ Two patterns for concurrent `/mb work` runs from one host session — both opt i
 
 | Pattern | When to use | How |
 |---|---|---|
-| **Intra-plan waves** | Items sharing a `wave` number in `mb-work-plan.sh` output (disjoint `Files:`, no dependency) run at once, in one worktree; waves run in order. | Each stage's dispatch mints its own `run_id` via `mb-work-state.sh new-run-id`, threads `--run-id` through state/budget/checkbox, and calls `init` before dispatch. Current `plan`/`spec` category claims may refuse another stage (exit 4); serialize that wave after its owner completes, never override a live claim. Path-based `--skip-claimed` cannot guarantee exclusion of category claims (I-263). **A single owner per shared file** — never let two concurrently-running stages write the same file. |
+| **Intra-plan waves** | Items sharing a `wave` number in `mb-work-plan.sh` output (disjoint `Files:`, no dependency) run at once, in one worktree; waves run in order. | Each stage's dispatch mints its own `run_id` via `mb-work-state.sh new-run-id`, threads `--run-id` through state/budget/checkbox, and calls `init` before dispatch. Pass the item’s `--source-path` and `--source-topic`. Admission uses a short bank-local lock and the declared paths and dependencies captured at init. Defer conflicts (exit 4) until release by `done` or `clear`. Empty-target `--skip-claimed` skips the whole claimed source. Legacy opaque inputs keep source-level exclusion. **A single owner per shared file** — never let two concurrently-running stages write the same file. |
 | **Inter-plan worktrees** | Two or more **unrelated plans** need to run at once. | One `git worktree` per plan (see the worktree rule above) — each gets its own working tree, index, `progress.md`, and `checklist.md`, so cross-plan writes never contend. Per-run state/budget slots still apply per worktree. |
 
 **Sync vs. async spawn rule.** Dispatch **sync** (wait for the Task/agent to return before continuing) whenever the next step in *this* item's sequence depends on the result — e.g. verify waiting on implement, judge waiting on review. Dispatch **async** (background) **only** for truly independent waves — stages/items with no dependency on each other's output, typically distinct intra-plan-wave stages or separate inter-plan-worktree plans.
 
 **Mandatory background report delivery.** Codex subagents deliver their final response to the parent automatically; include the complete report there, without a separate message or report file. On hosts whose background teammates deliver only an idle notification, send the complete report via `SendMessage` to the dispatcher before ending. If messaging is unavailable and permissions allow it, write `<bank>/.reports/<name>-<item>.md`; otherwise return the report in the final response and tell the orchestrator that it must collect it through the host's result API.
 
-**Optional self-claim pull mode.** Instead of the orchestrator assigning each item to a specific agent up front, it may **publish all pending items as tasks BEFORE spawning any agent**, then spawn a pool of agents that each **self-claim** a task by calling `mb-work-state.sh init <source> <item_no> --run-id "$RUN_ID"`: exit 0 means this agent now owns that item, **exit 4** means another agent already claimed it — the losing agent picks the next unclaimed pending item instead of double-working the same one. This mode still needs **a single writer per shared file**: if two self-claimed items touch the same file, that file's edits must be serialized (sequential dispatch, or one owning agent) regardless of how the items themselves were claimed.
+**Optional self-claim pull mode.** Instead of the orchestrator assigning each item to a specific agent up front, it may **publish all pending items as tasks BEFORE spawning any agent**, then spawn a pool of agents that each **self-claim** a task by calling `mb-work-state.sh init <source> <item_no> --source-path <path> --source-topic <topic> --run-id "$RUN_ID"`: exit 0 means this agent now owns that item, **exit 4** means another agent already claimed it — the losing agent picks the next unclaimed pending item instead of double-working the same one. This mode still needs **a single writer per shared file**: if two self-claimed items touch the same file, that file's edits must be serialized (sequential dispatch, or one owning agent) regardless of how the items themselves were claimed.
 
 ## Spec tasks as executable source (Sprint 2)
 

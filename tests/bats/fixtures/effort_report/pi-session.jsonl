@@ -1,0 +1,10 @@
+{"type": "session", "id": "s", "version": 3, "cwd": "/p", "timestamp": "2026-12-01T10:00:00Z"}
+{"type": "message", "id": "p0", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "fix"}]}}
+{"type": "message", "id": "p20", "timestamp": "2026-12-01T10:00:20Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c1", "name": "read", "arguments": {"path": "/p/a.py"}}], "usage": {"input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 50, "totalTokens": 162}}}
+{"type": "message", "id": "p22", "timestamp": "2026-12-01T10:00:22Z", "message": {"role": "toolResult", "toolCallId": "c1", "toolName": "read", "content": []}}
+{"type": "message", "id": "p30", "timestamp": "2026-12-01T10:00:30Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c2", "name": "bash", "arguments": {"command": "pytest"}}], "usage": {"input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 0, "totalTokens": 112}}}
+{"type": "message", "id": "p50", "timestamp": "2026-12-01T10:00:50Z", "message": {"role": "toolResult", "toolCallId": "c2", "toolName": "bash", "content": []}}
+{"type": "message", "id": "p60", "timestamp": "2026-12-01T10:01:00Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c3", "name": "bash", "arguments": {"command": "pytest"}}], "usage": {"input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 0, "totalTokens": 112}}}
+{"type": "message", "id": "p80", "timestamp": "2026-12-01T10:01:20Z", "message": {"role": "toolResult", "toolCallId": "c3", "toolName": "bash", "content": []}}
+{"type": "message", "id": "p90", "timestamp": "2026-12-01T10:01:30Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "done"}], "usage": {"input": 5, "output": 7, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 12}}}
+{"type": "message", "id": "p150", "timestamp": "2026-12-01T10:02:30Z", "message": {"role": "user", "content": [{"type": "text", "text": "thanks"}]}}

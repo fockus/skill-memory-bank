@@ -126,6 +126,9 @@ for line in (sys.argv[1] if len(sys.argv) > 1 else "").splitlines():
         continue
     path, lineno, text = parts
     rel = os.path.relpath(path, mb) if mb else path
+    if "notes/archive/" in rel.replace(os.sep, "/"):
+        continue  # archived notes are history, not current memory
+
     try:
         lineno = int(lineno)
     except ValueError:

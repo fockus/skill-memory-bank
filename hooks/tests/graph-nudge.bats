@@ -7,6 +7,7 @@ setup() {
   REPO="$(cd "$BIN/.." && pwd)"
   TMP="$(mktemp -d)"
   MB="$TMP/.memory-bank"
+  export MB_GRAPH_NUDGE=on  # opt-in since AGR-126
   mkdir -p "$MB/codebase" "$MB/.index"
   cat > "$MB/codebase/graph.json" <<EOG
 {"type": "meta", "generated_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "commit": null, "nodes": 2, "edges": 0}

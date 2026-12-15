@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed defaults (performance-simplification; each line names how to get the old behaviour)
+
+- Two delivery tracks: a small task is done by the main session with one test record and one review record (fast track); development keeps subagents and full review (`/mb work --workflow <name>` picks a workflow explicitly).
+- Rules fit the model: the always-on block holds constraints and outcomes; build, review and publish rules arrive once per session when that phase starts (`hooks/mb-phase-context.sh`); without the hook they are rendered inline. Base rules (SOLID, DRY, KISS, YAGNI, DDD, Clean Architecture, modular monolith, modular FSD, Testing Trophy) stay on by default.
+- `/mb init` picks the starting rules profile: an empty repository gets the full base set, a repository with code gets architecture `existing` (match its conventions); a project `RULES.md` wins. Old: `/mb rules set architecture clean,fsd,ddd`.
+- Tests run once: affected tests during work, recorded by `mb-evidence.py`; `/mb work`, `/mb verify` and `/mb done` no longer start the full suite (it runs before a push or PR, or in `/mb done` of a repository without a remote). A targeted selection covering more than half of the suite does not start (`mb-test-run.sh --allow-full` runs it).
+- Publish gate: a push or PR needs a passing full-suite record of the published tree; per project `publish_gate=block|warn|block-without-ci` in `<bank>/.mb-config` (default `block`, asked once): `mb-config.sh set publish_gate warn`.
+- QA, when on, runs after review (`qa.position: before_review` in `pipeline.yaml` restores the old order); the contract-first spec layer is opt-in (`sdd.layers: {contract_first: true, …}`).
+- `/mb discuss` asks one round of questions and confirms once (`/mb discuss --deep` keeps the 5-phase interview).
+- Review findings need proof (`run:` or `code:` evidence) and severity follows reach; no diff-size limit; repeat rounds review only the new diff.
+- Recall uses the multilingual embeddings backend automatically when its model is already on the machine (`MB_SEMANTIC_BACKEND=bm25` keeps BM25); a backend switch rebuilds the index in the background; agreements are indexed one entry per chunk.
+- Agreements have a lifetime: an entry is standing or scoped (`--standing`, `--scope <plan|spec|commit>`); scoped entries expire with their work and leave the block, `list` and recall (`list --all` shows them); new `done N`, `supersede N --by M`, `review`.
+- `/mb compact` moves finished plans and notes to `plans/archive/` and `notes/archive/` instead of deleting them; plan-sync keeps archived plans' checklist blocks and prints what it prunes.
+- The core-size guard warns instead of blocking; the graph nudge is opt-in (`MB_GRAPH_NUDGE=on`); the Pi runner runs workflows without a verify step with the implementer's self-check and refuses QA, ensemble review and ADaPT splits instead of approximating them.
+
 - Security: `mb-coord.sh` compaction no longer writes through symlinks inside the bank (a linked or irregular archive path is refused and the board stays as it was), keeps the board's file mode, creates new archive files private (0600), and syncs the archive to disk before replacing the board; lock and temp-file cleanup in `mb-coord.sh`, `mb-agree.sh`, `mb-handoff.sh`, `mb-flow-sync.sh`, `mb-flow-verify.sh` and `mb-work-progress-append.sh` handles quotes in paths.
 - The placeholder scan of Python files no longer reports an ellipsis in type hints, `Protocol` stubs and docstrings (`scripts/mb_python_placeholder_lines.py`); real stubs and a custom deny list work as before.
 - Hermes plugin `memory-bank` now guards MB Team orchestrator sessions (`hermes/memory-bank/team_guard.py`, over `scripts/mb_team_guard_core.py`): `pre_tool_call` blocks main-agent edits into the project tree, terminal writes and raw `git commit` with Hermes's block directive, `pre_llm_call` injects the orchestrator rules once plus a console/bank reminder; child agents and ordinary sessions pass, any error fails open, `MB_TEAM_GUARD=off` disables it.

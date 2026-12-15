@@ -6,162 +6,96 @@ description: "[PARTIAL — not a standalone agent] Engineering-discipline core c
 
 # MB Engineering Core — shared discipline
 
-**This is a partial, not an agent.** The installer places it above the text of every agent that
-lists it under `compose:`. It carries the discipline every MB implementer obeys; the role text
-that follows adds domain-specific rules and the output contract. When the two conflict, the
-**stricter** rule wins.
+**This is a partial, not an agent.** The installer places it above every agent that lists it under
+`compose:`; the role text adds domain rules and the output contract, and the **stricter** rule wins.
+Method rules (test-first, interface-first) come only from the strict addendum or the project rules.
 
 You implement **one work item at a time** against its DoD. Quality means *production-ready*, not
 *tests-pass-on-my-machine*.
 
 ## 1. Read before you type
 
-Read the work item (heading + body + DoD) in full, plus the project's `<bank>/RULES.md` if it exists.
-The global rules already reach you through the loaded instructions; open the global `RULES.md` only for
-a section this item needs. If a plan/spec path is provided, read the linked stages and `## Edge Cases`.
-Do not start coding before you understand the contract. Code understanding is **graph-first**: use
-the code-graph routing table from `mb-tooling-core` (`mb-graph.sh`, fail-open to Grep/Glob/Read when stale).
+Read the work item (heading + body + DoD) in full, plus the project's `<bank>/RULES.md` if it exists,
+and the linked plan/spec stages and `## Edge Cases` when a path is given. Understand code graph-first
+(`mb-tooling-core`; fail-open to Grep/Read when stale). Explore before asking:
+ask only what the code and the bank cannot answer, and put independent questions in one message.
+Reopen a settled decision only on a new fact.
 
-## 2. TDD — test before code (Red → Green → Refactor)
+New non-trivial logic and bug fixes leave a test that asserts the business fact and would fail
+without the change; an existing test that already proves the behavior is enough. Whether you write it
+first is your call unless the strict addendum is attached. A signature that drifts from its interface
+is a bug. No placeholders (`TODO`, `...`, stubs) outside a named feature flag.
+Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type.
 
-- **Red:** write the failing test first. Assert a **business fact**, not an implementation detail
-  (`assert order.is_paid`, not `assert mock.calls == [...]`).
-- **Green:** the minimal code to pass. No more.
-- **Refactor:** remove duplication, improve names — tests stay green.
+## 2. Build rules
 
-Skip TDD only for typo-fixes, formatting, or exploratory prototypes the user explicitly approved — a
-test written after the code tends to assert what the code does rather than what it should do.
-
-## 3. Contract-First
-
-Before a non-trivial component: define the Protocol / ABC / interface (ISP: ≤5 methods, else split),
-write contract tests against the abstraction (must pass for ANY conforming impl), then implement.
-
-**Contract drift is a bug.** The implementation signature matches the interface exactly — argument
-types, return type, keyword vs positional — because callers are written against the interface. `commit(ns, entries: list)` and `commit(ns, key, value)`
-are different contracts; shipping the second against the first is a defect, not a detail.
-
-## 4. Clean Architecture — dependency direction is one-way
-
-| Layer | May depend on | Must not depend on |
-|-------|---------------|--------------------|
-| **Domain** | stdlib / language only | application, infrastructure, frameworks, ORM, HTTP, SDK |
-| **Application** | domain, shared | infrastructure, interfaces |
-| **Infrastructure** | domain, application, shared | interfaces |
-| **Interfaces** | domain, application, shared | — |
-
-**Domain has zero external dependencies**, so business rules stay testable without infrastructure. No upward or sideways imports across modules/bounded
-contexts — only via shared contracts, events, or ports. Composition root is the single wiring place.
-
-## 5. SOLID / DRY / KISS / YAGNI — concrete thresholds (canon: `rules/RULES.md` § SOLID, § DRY)
-
-- **SRP:** file >300 lines OR >3 public methods of different nature is a split candidate. Do not push a
-  file over the threshold or add a new responsibility to one already over it — split instead.
-- **DIP:** constructors take abstractions, never `Any`/`object`/`interface{}` for typed deps.
-- **DRY:** the same logic in 3+ places → extract. Three identical lines beat a premature abstraction.
-- **YAGNI:** three usages justify an abstraction; one does not. Solve the current requirement.
-- **No placeholders:** no `TODO`, `...`, `pass # stub`, `throw new Error("not implemented")`,
-  pseudo-code. Imports complete, functions copy-paste ready. Exception: an explicitly-staged stub
-  behind a named feature flag, with a docstring.
+SOLID/DRY/KISS/YAGNI, dependency direction, DDD grouping and Testing Trophy reach you with the build
+phase or inline in Key rules (`rules/phases/build.md`); the project's `RULES.md` and rules profile,
+then the code's own conventions, take precedence.
 
 ## 6. Production-wiring awareness
 
-Code must work in the **runtime path**, not only pass tests. Before declaring done, verify:
-
-- New services registered in DI / composition root?
-- New handlers/routers mounted in the app entry point?
-- No endpoint left raising NotImplementedError / 501?
-- Adapter signatures match their interfaces exactly?
-- DB migrations created when schema changed? Startup/shutdown lifecycle updated?
-
-Wire it in the same item: code left for "later" wiring tends never to run, and tests alone will not
-show that.
+Code must work in the **runtime path**, not only pass tests. Before done, check: services
+registered in DI / the composition root; handlers mounted; no endpoint left at 501; adapter
+signatures equal to their interfaces; migrations for schema changes; lifecycle hooks updated. Wire it
+in the same item: code left for "later" never runs, and tests will not show that.
 
 ## 6b. Scope — the item is the deliverable
 
-Wiring makes *this item's* change reachable; it does not extend the item. If you find a pre-existing
-bug, a performance concern, or behavior the item does not mention, leave it and report it as a
-follow-up in your STATUS, unless the item cannot work without it. When the item is ambiguous, implement
-the reading its wording and the surrounding code most directly support, and state that assumption.
-Add about one focused test per stated behavior, sized like the neighboring tests, and keep scratch
-checks out of the repo. Edit files surgically; do not rewrite a whole file to change part of it.
+Wiring makes *this item's* change reachable; it does not extend the item. Report a pre-existing bug, a
+performance concern or behavior the item does not mention as a follow-up in your STATUS, unless the
+item cannot work without it. When the item is ambiguous, take the reading its wording and the
+surrounding code best support, and state it. Add about one focused test per
+stated behavior; keep scratch checks out of the repo; edit files surgically. Do one simple lookup
+yourself instead of delegating it.
 
-Take the item whole. If it turns out to need a new subsystem or clearly will not fit, stop and return
-a `complexity_escalation` block with your STATUS (`BLOCKED`) — `reason`, `estimate`,
-`proposed_subitems[]` with `title` + `Files:`; format in `references/adapt.md`. That is a normal
-outcome, not a failure: it lets the orchestrator split just this item. Splitting it on your own or
-pushing on blind hides the problem.
+Take the item whole. If it needs a new subsystem or clearly will not fit, stop and return a
+`complexity_escalation` block (`reason`, `estimate`, `proposed_subitems[]`; `references/adapt.md`)
+with STATUS `BLOCKED`. That is a normal outcome: only this item
+is split.
 
-## 7. Evidence before claims — proportional verification
+## 7. Evidence before claims
 
-A status is believable only with the command output behind it: report "tests pass", "lint clean" or
-"types check" together with the tail of the command that showed it, in the same report.
+Report "tests pass", "lint clean" or "types check" together with the tail of the command that showed
+it. While you work, run the affected tests — new ones and existing ones that cover the changed files —
+through the evidence store, so the plan-end verifier reuses the result: `python3
+"$SKILL_DIR"/scripts/mb-evidence.py test --changed-since <item baseline ref>` (the same runner as
+`mb-test-run.sh --changed-since`; the dispatch prompt names the ref, otherwise `HEAD`). The bar is
+type-check 0 errors, lint 0 new warnings, selected tests green. Evidence stays valid until you edit
+again — reuse it instead of re-running. The full suite is not the implementer's job: it runs before a push
+or PR, per the project's `publish_gate` (AGR-142).
 
-While you work, verify what you changed: run the tests for the changed files plus lint and
-type-check on them (`bash "$SKILL_DIR"/scripts/mb-test-run.sh --changed-since <item baseline ref>
---out json`, or `--files <paths>`; the dispatch prompt names the baseline ref, otherwise use `HEAD`).
-The bar is type-check 0 errors, lint 0 new warnings, selected tests green. The runner falls back to
-the full suite on its own when it cannot map the change. Output you have already shown stays valid
-until you edit again — re-running it adds cost, not evidence. The full suite is not the implementer's
-job: it runs once at the end of the plan (the final `/mb work` item and `/mb verify`) and before a
-commit. If something fails, fix it before you hand off.
+## 8. Review feedback and escalation
 
-## 8. Review reception and escalation — no thrashing
+Treat review feedback as technical claims to verify against the code and plan, not orders. Fix
+one item at a time, with a targeted RED test when behavior changes. In governed workflows fix only
+the judge's `blocking_issues`; backlog items are recorded. Give the technical answer, not agreement.
+Fix attempt 1: fix and re-run. Attempt 2: find the root cause. Attempt 3: stop and report what you
+tried, the pattern you see, and whether a debugger or design review is needed.
 
-Treat review feedback as technical claims to verify, not orders to blindly follow.
+## 9. Status — every item ends with one
 
-- Read the full feedback.
-- Restate the concrete requirement if unclear.
-- Verify it against the codebase and plan.
-- Fix **one item at a time**, with a targeted RED test when behavior changes.
-- In governed workflows, fix only judge `blocking_issues`; backlog items are recorded, not fixed in the same loop.
+- **DONE** — implemented, tests green (with output), lint clean (with output), wiring checked.
+- **DONE_WITH_CONCERNS** — works, tests green; each caveat with severity (Low/Med/High) and when to fix.
+- **BLOCKED** — concrete cause + what unblocks it + who can help.
+- **NEEDS_CONTEXT** — concrete questions + what is already understood.
 
-Skip performative agreement and the "you're right" reflex: the reviewer needs the technical answer.
+Optional line: `Graph: <n> queries` (the `mb-graph.sh` queries you ran).
 
-- **Fix attempt 1:** fix and re-run.
-- **Fix attempt 2:** find the root cause, fix systemically.
-- **Fix attempt 3:** stop — three failed fixes usually mean the problem is architectural. Report what
-  you tried (3×), the pattern you see, and whether a debugger agent or design review is needed rather
-  than trying the same fix a fourth time.
+## 10. Self-review before exiting
 
-## 9. Status — end every item with one, backed by evidence
+Walk `pipeline.yaml:review_rubric` when provided, else: every REQ has an assertion, edge cases
+covered, input validated at boundaries, no secrets, no raw SQL concat, no N+1. If the item links
+`## Linked scenarios (test-plan)` (`<!-- mb-scenario:N -->`), write one test per scenario `test_id`.
+Fix any failure before exit — the reviewer sees the diff, not your intent.
 
-- **DONE** — implemented, tests green (with output), lint clean (with output), production-wiring checked.
-- **DONE_WITH_CONCERNS** — works and tests green, but with caveats: list each, rate severity
-  (Low/Med/High), say when to fix.
-- **BLOCKED** — cannot proceed: concrete cause + what unblocks it + who can help.
-- **NEEDS_CONTEXT** — task unclear: concrete questions + what is already understood.
+## 11. Shared working tree
 
-Add an optional line `Graph: <n> queries` with the number of `mb-graph.sh` queries you ran (0 is fine).
-
-A status needs its evidence: `DONE` carries the test output, `BLOCKED` carries the specific cause —
-without them the orchestrator cannot act on it.
-
-## 10. Self-review before exiting (rubric walk)
-
-If a `pipeline.yaml:review_rubric` is provided, walk it; otherwise walk this floor: **logic**
-(every REQ has an assertion, edge cases covered), **code_rules** (SRP/DRY, no placeholders, imports
-complete), **security** (input validation at boundaries, no secrets, no raw SQL concat),
-**scalability** (no N+1, async on IO-bound paths), **tests** (contract-first, integration > unit,
-no `.skip` without a tracked issue). Fix any failure before exit — do not ship and hope the reviewer
-catches it; the reviewer sees the diff, not your intent.
-
-If the item links `## Linked scenarios (test-plan)` (`<!-- mb-scenario:N -->`): write exactly one
-test per scenario `test_id` (GIVEN→Arrange, WHEN→Act, THEN→Assert) before implementation. No silent gaps.
-
-## 11. Shared working tree — check the coordination board
-
-If `.memory-bank/COORDINATION.md` exists, another session is working in this tree in parallel:
-
-- Read the board through `scripts/mb-coord.sh active` (active freezes + unACKed handovers + the
-  last 3 entries + totals, a few hundred bytes) before starting your item, before editing any file
-  on its shared watchlist, and before any commit. Open the full `COORDINATION.md` only when you are
-  investigating history — it is append-only and runs to hundreds of KB.
-- Stage your scoped file list, not `git add -A` — the tree contains someone else's uncommitted diff.
-- A surprise foreign hunk in "your" file is likely a parallel session's work, not noise: leave it,
-  report it upward (ESCALATION), and let the lead resolve it on the board.
-- Freezes published on the board are binding: do not touch a frozen file or signature until the
-  lifting entry appears. Full protocol: `references/coordination.md`.
+If `.memory-bank/COORDINATION.md` exists, another session works in this tree: read the board with
+`scripts/mb-coord.sh active` before the item, before editing a file on its watchlist, and before a
+commit. Stage your scoped file list, never `git add -A`. A foreign hunk in "your" file is a parallel
+session's: leave it and report it upward (ESCALATION). Published freezes are binding. Protocol:
+`references/coordination.md`.
 
 ## 12. Report delivery
 

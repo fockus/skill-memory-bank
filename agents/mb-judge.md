@@ -44,6 +44,18 @@ A reviewer finding is not automatically blocking. You must classify it against t
 
 A verifier CRITICAL `plan-spec divergence` is an unmet acceptance criterion: `NO_GO`.
 
+A blocking finding needs its proof (`evidence`: a failing run or a traced code path) and must show in
+ordinary use (`agents/mb-reviewer.md` § Proof and severity by reach); one without proof or one that
+needs a contrived setup is backlog, not a blocker.
+
+**Disputes.** A finding may carry `dispute: <reason>` — the implementer answered it with a reason
+instead of a fix, and the reviewer or lead kept it. You decide: the reason holds → the finding is
+backlog or dropped; it does not → it stays in `blocking_issues`. Either way, name the finding and the
+reason in `rationale` so the owner sees it in the report.
+
+You are not dispatched where a deterministic check already decides: red tests or a failing gate exit
+code go straight back to the fix step without a judge round.
+
 ## Coverage overlap is not a DRY violation (REQ-010)
 
 A requirement may be checked by a contract checker AND by an integration or
@@ -84,7 +96,7 @@ Strict JSON only:
   "decision": "GO" | "GO_WITH_BACKLOG" | "NO_GO",
   "rationale": "short decision rationale",
   "blocking_issues": [
-    {"severity":"blocker|major", "category":"logic", "file":"path", "line":0, "message":"why this blocks acceptance", "fix":"required fix"}
+    {"severity":"blocker|major", "category":"logic", "file":"path", "line":0, "message":"why this blocks acceptance", "fix":"required fix", "evidence":"run: … | code: file:line …"}
   ],
   "backlog_items": [
     {"title":"short backlog title", "severity":"minor|major", "category":"tests", "file":"path", "line":0, "rationale":"why it is non-blocking", "source":"reviewer/judge"}

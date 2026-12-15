@@ -1,21 +1,27 @@
-# Orchestrator console — master-completion
+# Orchestrator console — performance-simplification
 
-Plan: plans/done/2026-11-18_feature_master-completion.md (closed 2026-11-19, 22/22) · Team: master-completion-wave1 closed · Decisions: AGR-101…108
+Plan: plans/2026-12-13_fix_performance-simplification.md (16 stages) · execution workflow · MB_WORK_PARALLEL=1 · Baseline 4fae61d
+
+## Waiting on the owner
+- Approve the paid layout-B pilot (EXP-skill-effect § 4 cost estimate): none+head ≈255 credits (p90 381), ≈2.1 h; with baseline ≈441 (p90 643), ≈3.2 h. Owner logs in once: `pilot.sh login`, then `pilot.sh run`.
 
 ## Done
-All tracks collected; plan-verifier PASS_WITH_NOTES (notes fixed). Commits: d3e4939, 0139fcb, b5a621d, e0a7ee0, f068555, 156b5b9 + Stage 19 close.
-
-## Running
-- none
-
-## Next
-- origin/main merged (24d2e53, conflict in scripts/mb_work_adapt.py resolved); main is 11 ahead / 0 behind. Push only on request.
-- Deferred: I-293, I-299, I-303 (graph re-measure 2026-11-26), I-304 (plan-sync tasks.md), I-305 (local-only install_reliability failures).
-- Stuck bats suite PID 28669 (17 h, not started by this step) — owner decides.
+- Stages 1, 3–7, 9–15 closed. Verifier findings fixed (Pi fixture, detached Popen test, core 6129 B, done-gates WARN, block drift test).
+- Stage 16 build: proxy/relay/internal net, stub run of 3 arms green, isolation check green (no credential, no egress but the proxy), per-arm mounts + row join (closed integrity gap). 45 benchmark tests pass incl. docker.
+- CHANGELOG [Unreleased] "Changed defaults" drafted (Stage 8 part).
 
 ## Open
-- `.pi/` is a local install artifact: never commit. `.memory-bank/agreements.md` AGR-109 + CLAUDE.md block belong to another session.
-- Commit recipe: `git add --pathspec-from-file` own list, then `git commit --only --pathspec-from-file`.
+- Stage 2 + 16 close together (run 05a281347b004a9d9fb3bfa95d4480a0) after the paid pilot.
+- Stage 8 after the pilot: arms into EXP, phase report on 10 real tasks, adapter check.
+- Pilot risks: real ChatGPT endpoint unverified (first 400 stops in seconds); token refresh untested; Colima only.
 
-## Unrecorded decisions
-- none
+## Decided — owner confirmed 2026-12-14
+- AGR-143 lifetime · 144 pilot B · 145 selection guard · 146 merged 030+035 · 147 contract-first opt-in · 148 auto embeddings.
+- Registry triage applied; donor plan cancelled. Full suite only before release.
+
+## Commit notes (when the owner says)
+- Scoped file list; scripts/mb_work_claims.py goes with mb-work-state.sh/mb-work-slots.sh.
+- Not ours: mb-auto-commit.sh/_mb_automation.sh/mb_bank_commit.py/mb-history-rotate.py and commands/done.md step 8 hunks — split by hunk.
+
+## Next
+- Owner approval → pilot run → Stage 8 → close 2/16 → verify → commit/install on the owner's word.

@@ -116,6 +116,8 @@ def main(payload):
         if tool in ('apply_patch', 'Bash', 'Write', 'Edit', 'spawn_agent', 'Agent', 'Task'):
             raise ValueError('tool_input must be an object')
         inp = {}
+    if event == 'SubagentStart' or payload.get('agent_id'):
+        env['MB_AUTO_REFRESH'] = 'off'
     if event == 'SubagentStart':
         bank = resolve_bank()
         if bank and env.get('MB_AUTOLOAD_CONTEXT', 'on') != 'off':
@@ -158,7 +160,9 @@ def main(payload):
         capture_session(bank)
         for name in ('mb-flow-closure-guard.sh', 'mb-drive-resume-gate.sh', 'mb-core-cap-guard.sh'):
             run('hooks/' + name)
-        if bank and not payload.get('stop_hook_active'):
+        if (bank and not payload.get('stop_hook_active') and result.get('decision') != 'block'
+                and not env.get('MB_CAPTURE_SUBPROCESS')):
+            env['MB_SESSION_ID'] = str(payload.get('session_id') or env.get('MB_SESSION_ID', ''))
             notice = run('scripts/mb-freshness.sh', args=('--stop-nudge', bank))
             if notice.stdout.startswith('[MEMORY BANK] [memory-bank-skill] drift:'):
                 result['systemMessage'] = '\n'.join(filter(None, (result.get('systemMessage'), notice.stdout.strip())))
@@ -174,6 +178,7 @@ def main(payload):
         elif tool in ('Bash', 'Write', 'Edit'):
             if tool == 'Bash':
                 run('hooks/block-dangerous.sh')
+                run('hooks/mb-publish-gate.sh')
             run('hooks/mb-protected-paths-guard.sh')
             if tool == 'Write':
                 run('hooks/mb-ears-pre-write.sh')

@@ -359,6 +359,7 @@ def test_structural_grep_result_carries_graph_nudge(world):
     out = run(
         world,
         [_grep_event(world["a"], "grep -rn 'def alpha' src/"), _grep_event(world["a"], "ls -la")],
+        env={"MB_GRAPH_NUDGE": "on"},  # opt-in since AGR-126
     )
     content = out[1]["outputs"][0]["content"]
     assert content[0]["text"] == "src/alpha.py:1:def alpha"
@@ -366,6 +367,11 @@ def test_structural_grep_result_carries_graph_nudge(world):
     assert out[2]["outputs"] == []
     assert list((world["a"] / ".memory-bank/.index").glob(".graph-nudge.*"))
     assert not (world["b"] / ".memory-bank/.index").exists()
+
+
+def test_graph_nudge_is_silent_by_default(world):
+    out = run(world, [_grep_event(world["a"], "grep -rn 'def alpha' src/")])
+    assert out[1]["outputs"] == []
 
 
 def test_graph_nudge_respects_off_switch(world):

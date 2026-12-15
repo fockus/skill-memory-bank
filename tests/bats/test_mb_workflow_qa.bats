@@ -53,7 +53,7 @@ for o in map(json.loads, sys.stdin):
     print("%s:%s=%s" % (o["plan"], o["stage_no"], o.get("qa")))'
 }
 
-DEFAULT_QA='{"enabled": true, "cadence": "plan", "position": "before_review", "selector": "all", "prepare": "", "gate": {"critical": 0, "major": 0}, "max_cycles": 3, "on_max_cycles": "stop_for_human"}'
+DEFAULT_QA='{"enabled": true, "cadence": "plan", "position": "after_review", "selector": "all", "prepare": "", "gate": {"critical": 0, "major": 0}, "max_cycles": 3, "on_max_cycles": "stop_for_human"}'
 
 _qa_json() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin).get("qa"), sort_keys=True))'; }
 _sorted() { python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1]), sort_keys=True))' "$1"; }
@@ -95,6 +95,12 @@ _sorted() { python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1]
   python3 -c 'import sys,yaml; p=sys.argv[1]; c=yaml.safe_load(open(p)); c.pop("qa",None); yaml.safe_dump(c,open(p,"w"))' "$MB/pipeline.yaml"
   run bash "$WORKFLOW" --mb "$MB" --host claude-code --qa --json
   [ "$(printf '%s' "$output" | _qa_json)" = "$(_sorted "$DEFAULT_QA")" ]
+}
+
+@test "a project that sets qa.position before_review keeps it over the after_review default" {
+  _set qa '{"enabled": true, "position": "before_review"}'
+  run bash "$WORKFLOW" --mb "$MB" --host claude-code --json
+  printf '%s' "$output" | python3 -c 'import json,sys; q=json.load(sys.stdin)["qa"]; assert q["position"]=="before_review", q'
 }
 
 @test "hosts.<host>.qa overrides the qa block for that host only" {

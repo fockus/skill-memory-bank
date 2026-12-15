@@ -56,6 +56,16 @@ class CodexHooksTests(unittest.TestCase):
         r = self.hook('PreToolUse', 'Bash', 'echo safe')
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_push_without_full_suite_record_is_refused(self):
+        # Codex without the project git-hook adapter still gets the publish gate (AGR-134).
+        (self.cwd / 'a.py').write_text('value = 1\n', encoding='utf-8')
+        for args in (('init', '-q'), ('add', 'a.py'), ('-c', 'user.email=t@t', '-c', 'user.name=t',
+                                                        'commit', '-q', '--no-verify', '-m', 'base')):
+            subprocess.run(['git', *args], cwd=self.cwd, check=True, capture_output=True, timeout=30)
+        r = self.hook('PreToolUse', 'Bash', 'git push origin main')
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn('publication refused', r.stderr)
+
     def test_unrelated_tool_accepts_arbitrary_json_input(self):
         for value in ('query', ['query'], 1, True):
             with self.subTest(value=value):
@@ -227,17 +237,20 @@ class CodexHooksTests(unittest.TestCase):
         self.assertIn('Restore the registered global bank.', context)
         self.assertFalse(self.bank.exists())
 
-    def test_stop_recursion_guard_does_not_block(self):
+    def test_stop_cap_guard_reports_without_blocking_and_is_silent_on_recursion(self):
         self.env['MB_CORE_CAP'] = 'on'
         (self.bank/'status.md').write_text('# Status\n' + 'Active work must be retained.\n' * 70)
         r = self.hook('Stop', stop_hook_active=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotEqual(json.loads(r.stdout or '{}').get('decision'), 'block')
         self.assertFalse((self.bank/'.core-cap.nudged.native-test').exists())
+        # Outside recursion the cap is reported once as a systemMessage, never a block.
         r = self.hook('Stop')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout).get('decision'), 'block')
-        self.assertIn('core-cap', json.loads(r.stdout).get('reason', ''))
+        out = json.loads(r.stdout or '{}')
+        self.assertNotEqual(out.get('decision'), 'block')
+        self.assertIn('core-cap', out.get('systemMessage', ''))
+        self.assertTrue((self.bank/'.core-cap.nudged.native-test').exists())
 
     def test_partial_requirement_update_is_checked_after_write(self):
         patch='*** Begin Patch\n*** Update File: .memory-bank/context/test.md\n@@\n-- **REQ-001**: The old system\n+- **REQ-001**: The system\n*** End Patch'

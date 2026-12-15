@@ -301,7 +301,8 @@ for line in sys.stdin:
 @test "injection: mb-semantic-recall.sh emits the COMPACT form, not full chunk bodies" {
   long='auth tokens rotate hourly via kamal proxy host with a very long body that should be summarised down to a single short line and never injected verbatim into the prompt context window at all'
   stub="$(_make_semantic_stub '[{"score":0.93,"source":"session/2026-06-01_1000_aaaa.md","kind":"session","text":"'"$long"'","anchor":"p0"}]')"
-  run env PATH="$stub:$PATH" MB_SEMANTIC=auto MB_SEMANTIC_MIN_PROMPT=0 bash "$SEMHOOK" <<< '{"prompt":"auth tokens","cwd":"'"$PROJ"'"}'
+  # MB_RECALL_FLOOR=0: this test checks the rendering; the floor has its own tests.
+  run env PATH="$stub:$PATH" MB_SEMANTIC=auto MB_SEMANTIC_MIN_PROMPT=0 MB_RECALL_FLOOR=0 bash "$SEMHOOK" <<< '{"prompt":"auth tokens","cwd":"'"$PROJ"'"}'
   [ "$status" -eq 0 ]
   [[ "$output" == *"Relevant Memory"* ]]
   # Compact: the id + ' · ' separator present; the full long body absent.
@@ -337,4 +338,31 @@ for line in sys.stdin:
   printf '%s\n%s\n' "$body_a" "$body_b" | grep -q 'COLLIDERBODYONE'
   printf '%s\n%s\n' "$body_a" "$body_b" | grep -q 'COLLIDERBODYTWO'
   [ "$body_a" != "$body_b" ]
+}
+
+# -- privacy: <private> blocks never reach recall output ------------------------
+
+@test "privacy: compact, --full and --expand print no <private> text from lexical hits" {
+  printf '# vault note\nPRIVATE_TOKEN public line\n<private>PRIVATE_TOKEN_VALUE=hunter2</private>\n<private>\nPRIVATE_TOKEN multi-line secret body\n</private>\n' \
+    > "$MB/notes/2026-06-10_vault.md"
+
+  run bash -c "CLAUDE_PROJECT_DIR='$PROJ' MB_SEMANTIC=off bash '$HOOK' PRIVATE_TOKEN"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q '2026-06-10_vault'
+  [[ "$output" != *"hunter2"* ]]
+  [[ "$output" != *"multi-line secret"* ]]
+
+  run bash -c "CLAUDE_PROJECT_DIR='$PROJ' MB_SEMANTIC=off bash '$HOOK' --full PRIVATE_TOKEN"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'PRIVATE_TOKEN public line'
+  [[ "$output" != *"hunter2"* ]]
+  [[ "$output" != *"multi-line secret"* ]]
+  [[ "$output" != *"<private>"* ]]
+
+  id="$(CLAUDE_PROJECT_DIR="$PROJ" MB_SEMANTIC=off bash "$HOOK" PRIVATE_TOKEN | head -1 | awk -F' · ' '{print $1}')"
+  run bash -c "CLAUDE_PROJECT_DIR='$PROJ' MB_SEMANTIC=off bash '$HOOK' --expand '$id' PRIVATE_TOKEN"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'PRIVATE_TOKEN public line'
+  [[ "$output" != *"hunter2"* ]]
+  [[ "$output" != *"multi-line secret"* ]]
 }

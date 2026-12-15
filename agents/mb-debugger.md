@@ -108,11 +108,11 @@ You MUST complete each phase before proceeding to the next.
    ```bash
    # Layer 1: Workflow
    echo "=== Secrets available in workflow: ==="
-   echo "IDENTITY: ${IDENTITY:+SET}${IDENTITY:-UNSET}"
+   echo "IDENTITY: $([ -n "${IDENTITY:-}" ] && echo SET || echo UNSET)"
 
    # Layer 2: Build script
    echo "=== Env vars in build script: ==="
-   env | grep IDENTITY || echo "IDENTITY not in environment"
+   [ -n "${IDENTITY+x}" ] && echo "IDENTITY set" || echo "IDENTITY not in environment"
 
    # Layer 3: Signing script
    echo "=== Keychain state: ==="
@@ -194,7 +194,7 @@ You MUST complete each phase before proceeding to the next.
    - Automated test if possible
    - One-off test script if no framework
    - MUST have before fixing
-   - Follow the TDD rule (engineering core § 2, `rules/RULES.md` § TDD) for writing proper failing tests
+   - Follow the TDD rule (`rules/RULES.md` § TDD) for writing proper failing tests
 
 2. **Implement Single Fix**
    - Address the root cause identified
@@ -302,7 +302,7 @@ These techniques are part of systematic debugging and ship with the skill under 
 - **`references/debugging/condition-based-waiting.md`** (example: `references/debugging/condition-based-waiting-example.ts`) - Replace arbitrary timeouts with condition polling
 
 **Related rules and tools:**
-- **TDD** (engineering core § 2, `rules/RULES.md` § TDD) - For creating failing test case (Phase 4, Step 1)
+- **TDD** (`rules/RULES.md` § TDD) - For creating failing test case (Phase 4, Step 1)
 - **`"$SKILL_DIR"/scripts/mb-find-polluter.sh <path> <test_glob>`** - Bisect which test creates unwanted files/state
 - **Evidence before claims** (engineering core § 7, Iron Law) - Verify fix worked before claiming success
 

@@ -5,12 +5,12 @@
 #   Usage: mb-rules-check.sh --files <file>[,<file>...] [--out json|human|both]
 #   Severity policy (SRP, canon in rules/RULES.md § SOLID):
 #     - file > 300 lines                        → 1 violation per file, severity=WARNING
-#     - with --base <ref>: the file was ≤ 300 lines (or absent) at <ref>
-#       and is > 300 now, i.e. this change pushed it over → severity=CRITICAL
+#     - with --base <ref>: a file this change pushed over 300 lines is still
+#       a WARNING (split candidate), its rationale names the crossing
 #   Exclusions (no SRP hit): *.md, *.json, *.lock, *.svg, files under
 #   vendor/, node_modules/, __pycache__/, any .*/, and generated files
 #   matching `# GENERATED` marker on line 1.
-#   JSON: {"violations":[{"rule":"solid/srp","severity":"WARNING|CRITICAL",
+#   JSON: {"violations":[{"rule":"solid/srp","severity":"WARNING",
 #   "file":"<path>","line":1,"excerpt":"<N> lines","rationale":"..."}, ...],
 #   "stats":{"files_scanned":N,"checks_run":K,"duration_ms":N}}
 
@@ -75,22 +75,23 @@ _git_base() {  # commit the current tree and print the ref
   git add -A && git commit -qm base && git rev-parse HEAD
 }
 
-@test "srp --base: change pushes a file over the threshold → CRITICAL" {
+@test "srp --base: change pushes a file over the threshold → WARNING naming the crossing" {
   make_file "src/grow.py" 280
   base="$(_git_base)"
   make_file "src/grow.py" 320
   run bash "$CHECK" --files "src/grow.py" --base "$base" --out json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.violations[0].rule == "solid/srp" and .violations[0].severity == "CRITICAL"'
+  echo "$output" | jq -e '.violations[0].rule == "solid/srp" and .violations[0].severity == "WARNING"'
+  echo "$output" | jq -e '.violations[0].rationale | contains("280 → 320")'
 }
 
-@test "srp --base: new file created over the threshold → CRITICAL" {
+@test "srp --base: new file created over the threshold → WARNING" {
   make_file "src/keep.py" 10
   base="$(_git_base)"
   make_file "src/new.py" 350
   run bash "$CHECK" --files "src/new.py" --base "$base" --out json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.violations[0].severity == "CRITICAL"'
+  echo "$output" | jq -e '.violations[0].severity == "WARNING"'
 }
 
 @test "srp --base: file already over the threshold at base → WARNING" {

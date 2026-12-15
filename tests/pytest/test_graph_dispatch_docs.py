@@ -9,11 +9,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = (ROOT / "commands" / "work.md").read_text(encoding="utf-8")
+# Stage 7: the 5d/5e bodies moved verbatim to the loop reference; work.md links them.
+LOOP_REF = (ROOT / "references" / "work-loop-reference.md").read_text(encoding="utf-8")
 COMPOSING = ("mb-judge", "mb-reviewer-lead", "mb-reviewer-logic")
 
 
-def _section(heading_prefix: str) -> str:
-    m = re.search(rf"^ *### {re.escape(heading_prefix)}.*?(?=^ *### |^## )", WORK, re.S | re.M)
+def _section(heading_prefix: str, text: str = WORK) -> str:
+    m = re.search(rf"^ *### {re.escape(heading_prefix)}.*?(?=^ *### |^## )", text, re.S | re.M)
     assert m, f"section {heading_prefix} missing in commands/work.md"
     return m.group(0)
 
@@ -27,7 +29,7 @@ def test_graph_context_step_defines_cap_and_fail_open():
 
 @pytest.mark.parametrize("step", ["5a.", "5d.", "5e."])
 def test_dispatch_steps_inject_graph_section(step):
-    assert "## Graph" in _section(step)
+    assert "## Graph" in _section(step, WORK if step == "5a." else LOOP_REF)
 
 
 @pytest.mark.parametrize("agent", COMPOSING)

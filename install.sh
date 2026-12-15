@@ -1963,6 +1963,9 @@ if [ -f "$SOURCE_SKILL_DIR/settings/hooks.json" ] && command -v "$MB_PY" &>/dev/
     2>/dev/null && echo -e "  ${GREEN}✓${NC} Hooks merged" \
     || echo -e "  ${YELLOW}~${NC} Manual hook setup may be needed"
   localize_installed_file "$CLAUDE_DIR/settings.json"
+  # The CLAUDE.md Key rules leave the build rules to mb-phase-context.sh only once it is
+  # registered (AGR-137): re-sync now that settings.json carries the hooks.
+  MB_PYTHON="$MB_PY" bash "$MB_RULES_SH" sync --scope=user >/dev/null || true
   INSTALLED_FILES+=("$CLAUDE_DIR/settings.json")
 else
   echo -e "  ${YELLOW}~${NC} Skipped (python3 required for merge)"

@@ -21,13 +21,17 @@ subcommand from a bare statement.
 
 | Subcommand | Args | Effect | Exit |
 |---|---|---|---|
-| `add "<statement>"` | `[--supersedes N] [--adr NNN] [--source S]` | New active entry (default source `user-confirmed`, lazy-creates `agreements.md` from the template on first use); with `--supersedes N` atomically archives `AGR-N` as superseded and links it to the new entry | `0`; `2` usage (empty/multiline statement); `1` invalid `--supersedes` target or damaged file |
+| `add "<statement>"` | `[--standing \| --scope P] [--supersedes N] [--adr NNN] [--source S]` | New active entry (default source `user-confirmed`, lazy-creates `agreements.md` from the template on first use); with `--supersedes N` atomically archives `AGR-N` as superseded and links it to the new entry. Without `--standing`/`--scope` it proposes the active plan as scope on stderr — ask the user, then run `scope`. It also names active standing rules the statement overlaps (`close to AGR-N — supersede?`); it never supersedes by itself | `0`; `2` usage (empty/multiline statement, both `--standing` and `--scope`); `1` invalid `--supersedes` target or damaged file |
+| `scope N P` | `P` = plan file or topic, spec topic or commit, optionally `#<stage>` | Tag `AGR-N` `[scope: P]`; once that work is done the entry leaves `list` and the managed block, and `sync` moves it to `## Archive` marked `[expired]` | `0`; `1` not active |
+| `done N` | — | A one-off with no plan is finished: move `AGR-N` to `## Archive` marked `[done]` | `0`; `1` not active |
+| `supersede N --by M` | — | Link `AGR-N` to the existing newer `AGR-M`: archived as `[superseded by AGR-M]` | `0`; `1` either id not active or `N = M` |
 | `defer N` | — | Move active `AGR-N` to `## Deferred` | `0`; `1` not active |
 | `reject N` | — | Move active `AGR-N` to `## Archive` marked rejected | `0`; `1` not active |
 | `question "<text>"` | — | Append `- Q-NNN: <text>` to `## Open Questions` (no managed-block sync) | `0` |
 | `resolve N` | — | Close open question `Q-N` | `0`; `1` not found |
-| `list` | `[--all]` | Print `## Active` (default) or the whole registry | `0` |
-| `sync` | — | Rebuild the managed block in `CLAUDE.md`/`AGENTS.md` from the file (reconciles hand edits) | `0`; `1` damaged block/file |
+| `list` | `[--all]` | Print the live `## Active` entries (expired scopes left out) or the whole registry | `0` |
+| `review` | `[--brief]` | Read-only candidates for the owner: entries whose scope is done, standing rules older than 180 days cited nowhere in the bank, overlapping pairs. `--brief`: one line, only when there are any (used by `/mb done`) | `0` |
+| `sync` | — | Retire entries whose scope is done (`[expired]`, printed), then rebuild the managed block in `CLAUDE.md`/`AGENTS.md` from the file (reconciles hand edits) | `0`; `1` damaged block/file |
 | `promote` | — | Multi-user bank only: number every user's pending entries (oldest first) into the registry, then sync | `0`; `1` not a multi-user bank |
 
 Multi-user bank (`<bank>/users/` exists): `add` and `question` write an unnumbered entry to
@@ -71,7 +75,9 @@ User: /mb agree list
 - The idea is a proposal, a model recommendation, or an implicit assumption nobody confirmed →
   `question`, never `add`. See `references/agreements.md` for concrete anti-examples.
 - The user changes a prior decision → `add "<new statement>" --supersedes N`; never leave two
-  active entries that contradict each other.
+  active entries that contradict each other. An already recorded newer entry → `supersede N --by M`.
+- Every new entry is a standing rule (`--standing`) or scoped to the work it serves (`--scope`).
+  Review candidates (`review`) retire only after the owner confirms.
 - A decision is hard-to-reverse / surprising / a real trade-off (the `/mb adr` 3-gate) → also run
   `/mb adr` and pass `--adr NNN` to `add` so the registry entry references it (REQ-015).
 
@@ -88,5 +94,5 @@ Report back to the user:
 - The subcommand run and the resulting exit code.
 - The assigned/affected `AGR-NNN` (or `Q-NNN`) identifier(s).
 - The visible announce line for any `add`.
-- A reminder that `agreements.md` is append-only history — `reject`/`supersede` never delete an
-  entry, only change its status and section.
+- A reminder that `agreements.md` is append-only history — `reject`/`supersede`/`done`/expiry
+  never delete an entry, only change its status and section (`list --all` shows everything).

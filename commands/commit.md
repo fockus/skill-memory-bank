@@ -52,17 +52,19 @@ Check for (in added lines only):
 
 If any match appears, show the findings and ask whether to continue.
 
-## 2b. Full test suite
+## 2b. Tests
 
-During work only targeted tests ran (AGR-071); the commit is where the full suite runs once:
+A commit is not a publication (AGR-134): it needs the affected tests of the change, recorded for the
+tree, not the full suite:
 
 ```bash
-bash "$SKILL_DIR"/scripts/mb-test-run.sh --dir . --out json
+python3 "$SKILL_DIR"/scripts/mb-evidence.py test --changed-since HEAD
 ```
 
-Skip it only when the full suite already ran green on this same tree state in this session (no edits
-since) — then show that earlier output instead of re-running. `tests_pass == false` → show the failures
-and ask whether to continue; `null` → say the tests were not measured.
+A passing record of this same tree (from the work or the verifier) is reused, not rerun — show that
+output. It runs `mb-test-run.sh`; `tests_pass == false` → show the failures and ask whether to
+continue; `selection: "none"` → say no test covers the change. Day to day the affected tests;
+the full suite before a push or PR, per the project's `publish_gate` (`rules/phases/publish.md`).
 
 ## 3. Draft the commit message
 

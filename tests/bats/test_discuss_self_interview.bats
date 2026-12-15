@@ -18,7 +18,7 @@ setup() {
   MB_DISCUSS_CLAUSES+=("auto-non-blocking|mb_section|Self-interview|does not block on assumptions and offers their review after completion|--auto|s/ after completion//|REQ-014")
   MB_DISCUSS_CLAUSES+=("auto-requires-self|mb_section|Self-interview|without .--self. is a usage error raised before writing any files|--auto|s/ raised before writing any files//|REQ-014")
   MB_DISCUSS_CLAUSES+=("empty-brief-usage-error|mb_section|Self-interview|empty or whitespace-only brief is a usage error|brief|s/empty or whitespace-only brief/empty brief/|REQ-012")
-  MB_DISCUSS_CLAUSES+=("batch-self-compatible|mb_section|Self-interview|is compatible with .--self. and changes only the frontier size|--batch|s/changes only the frontier size, not the answer mode/changes the answer mode/|REQ-015")
+  MB_DISCUSS_CLAUSES+=("batch-self-compatible|mb_section|Self-interview|is compatible with .--self. and changes only the frontier size|--deep|s/changes only the frontier size, not the answer mode/changes the answer mode/|REQ-015")
   MB_DISCUSS_CLAUSES+=("draft-resume|mb_section|Self-interview|draft. context resumes the saved interview plan|draft|s/resumes the saved interview plan rather than starting over/starts over/|REQ-012")
   MB_DISCUSS_CLAUSES+=("ready-context-choice|mb_section|Self-interview|edit / overwrite / cancel|ready|s# / cancel choice# choice#|REQ-012")
 }
@@ -36,7 +36,7 @@ _pair() {
 @test "self_interview: --auto does not block and offers review after completion" { _pair auto-non-blocking; }
 @test "self_interview: --auto without --self is a usage error before writing files" { _pair auto-requires-self; }
 @test "self_interview: an empty/whitespace-only brief is a usage error before writing files" { _pair empty-brief-usage-error; }
-@test "self_interview: --batch is orthogonal to --self (frontier size only)" { _pair batch-self-compatible; }
+@test "self_interview: --deep is orthogonal to --self (frontier size only)" { _pair batch-self-compatible; }
 @test "self_interview: a draft context resumes the saved interview plan" { _pair draft-resume; }
 @test "self_interview: a ready context keeps the edit/overwrite/cancel choice" { _pair ready-context-choice; }
 

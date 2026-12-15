@@ -138,7 +138,7 @@ def test_a_command_that_only_mentions_mb_team_sh_does_not_make_an_orchestrator(t
     code = bank.parent / "f" / "x.txt"
     for cmd in ("rg -n mb-team.sh commands/team.md", "echo mb-team.sh status", "grep -r 'mb-team.sh' ."):
         assert _context(_hook(tmp_path, _bash(bank, cmd, "M1"))) == ""
-    quoted = f'bash "{ROOT}/scripts/mb-team.sh" --mb \'{bank}\' status'  # a real call still registers
+    quoted = f'bash "{ROOT}/scripts/mb-team.sh" --mb \'{bank}\' next'  # a real driving call still registers
     assert "orchestrator" in _context(_hook(tmp_path, _bash(bank, quoted, "M2"))).lower()
     r = _hook(tmp_path, _edit(bank, code, sid="M1"))
     assert "permissionDecision" not in r.stdout and _context(r) == ""
@@ -149,7 +149,7 @@ def test_explicit_mb_bank_with_team_guard_off_gets_no_rules(tmp_path):
     other = tmp_path / "other"
     other.mkdir()
     (bank / ".mb-config").write_text("team_guard=off\n", encoding="utf-8")
-    payload = _bash(bank, f"bash mb-team.sh --mb '{bank}' status", "X1")
+    payload = _bash(bank, f"bash mb-team.sh --mb '{bank}' next", "X1")
     payload["cwd"] = str(other)  # project A (no bank) runs a command against bank B
     assert _context(_hook(tmp_path, payload)) == ""
     (bank / ".mb-config").write_text("team_guard=on\n", encoding="utf-8")

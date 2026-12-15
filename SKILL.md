@@ -24,7 +24,7 @@ Work in a Memory Bank project follows this order. Depth scales with task complex
 | # | Stage | Command | Notes |
 |---|-------|---------|-------|
 | 1 | **Interview** | `/mb discuss <topic>` (alias `/mb askme`) | Grilling interview → decisions + EARS-validated requirements draft in `context/<topic>.md` |
-| 2 | **Spec or plan** | `/mb sdd <topic>` · `/mb plan <type> <topic>` | Pick by complexity: feature/multi-task → spec triple (`specs/<topic>/requirements+design+tasks.md`, executable `<!-- mb-task:N -->`); smaller bounded change → plan (`plans/*.md`, `<!-- mb-stage:N -->`); trivial fix → no artifact (rules still apply) |
+| 2 | **Spec or plan** | `/mb sdd <topic>` · `/mb plan [type] <topic>` | Pick by complexity: feature/multi-task → spec triple (`specs/<topic>/requirements+design+tasks.md`, executable `<!-- mb-task:N -->`); smaller bounded change → plan (`plans/*.md`, `<!-- mb-stage:N -->`); trivial fix → no artifact (rules still apply) |
 | 3 | **Development** | `/mb work <target>` | Executes spec tasks / plan stages one by one through an implement → verify loop with role subagents (TDD, contract-first) |
 | 4 | **Verification** | `/mb verify` | plan-verifier audits diff vs plan/spec DoD; **mandatory before `/mb done`** when work followed a plan/spec |
 | 5 | **Review** *(optional)* | `/mb work <target> --review` | Reviewer verdict (subagent ensemble or external codex) + severity gate; off by default |
@@ -39,7 +39,7 @@ Work in a Memory Bank project follows this order. Depth scales with task complex
 **Command index — all `/mb` subcommands** (know these exist; suggest them to the user when relevant; details per subcommand → `commands/mb.md` or `/mb help <sub>`):
 
 - **Session & context:** `context` (default, empty arg) · `start` · `done` · `update` · `tasks` · `note <topic>` · `index`
-- **Requirements & decisions:** `discuss <topic>` (alias `askme`) · `groom <topic>` (alias `grooming`) · `sdd <topic>` · `openspec <import|list|status|sync>` · `plan <type> <topic>` · `idea <title>` · `idea-promote <I-NNN>` · `adr <title>` · `agree <sub>` · `goal`
+- **Requirements & decisions:** `discuss <topic>` (alias `askme`) · `groom <topic>` (alias `grooming`) · `sdd <topic>` · `openspec <import|list|status|sync>` · `plan [type] <topic>` · `idea <title>` · `idea-promote <I-NNN>` · `adr <title>` · `agree <sub>` · `goal`
 - **Execution:** `work [target]` · `verify` · `config <sub>` · `pipeline <sub>` · `flow <route>` · `analyze-task`
 - **Codebase intelligence & memory:** `map [focus]` · `graph` · `wiki` · `research <query>` · `search <query>` · `recall <query>` · `recap <sid>` · `conflicts` · `consolidate` · `tags`
 - **Setup & maintenance:** `init` · `install` · `profile <sub>` · `rules <sub>` · `doctor` · `compact` · `migrate-structure` · `import` · `upgrade` · `deps` · `statusline` · `help [sub]`
@@ -53,6 +53,8 @@ Beyond `/mb`, the toolkit ships standalone commands (see the list in the intro a
 ## Task routing
 
 Before starting, size the task — trivial / small / standard / large / extra — and match plan, tests, docs and checks to the tier: [`references/effort-tiers.md`](references/effort-tiers.md). An explicit user request beats the estimate. Independent tasks go to parallel subagents. Plan coarse; decompose only when stuck (ADaPT).
+
+Two tracks follow the tier, no flag (AGR-124, AGR-127). **Fast track** — `small`, or "do it quickly": the main session does the work without subagents; before "done" `scripts/mb-evidence.py` records one test run and one independent review of this diff, and `mb-evidence.py check fast-track` must exit 0 ([`references/effort-tiers.md`](references/effort-tiers.md) § Fast track). **Full track** — `standard` and above: subagents implement through `/mb work`, with the review strength of the preset.
 
 ## Workspace resolution — agent-agnostic storage
 
@@ -96,15 +98,15 @@ Use `SKILL_DIR="${MB_SKILLS_ROOT:-${SKILL_DIR:?Set SKILL_DIR from the loaded ski
 
 ### GraphRAG-lite retrieval routing
 
-In Git, run `memory-bank rag status --auto-refresh` once per user session from the repository root (bundled: `python3 "$SKILL_DIR/scripts/mb-rag.py" status --auto-refresh`). If unconfigured, offer Qwen3 (recommended) or Perplexity in chat. Only on acceptance run `memory-bank rag init --model qwen3` or `--model perplexity`. Skip the offer if ineligible or already declined. Use a ready index on the first relevant lookup.
+In Git, run `memory-bank rag status --auto-refresh` at session start from the repository root (bundled: `python3 "$SKILL_DIR/scripts/mb-rag.py" status --auto-refresh`). If unconfigured, offer Qwen3 (recommended) or Perplexity in chat, once per project. Only on acceptance run `memory-bank rag init --model qwen3` or `--model perplexity`. Skip the offer if ineligible or already declined. Use a ready index on the first relevant lookup.
 
 For configured indexes, this startup check or a stale `code_context` lookup queues a bounded background refresh. Use graph/text fallback immediately; do not ask about ordinary tracked edits. If the change is too large or an older index needs a rebuild, offer `memory-bank rag update`; for broken assets, offer the reported repair. Plain `memory-bank rag status` is read-only. [Refresh limits](references/code-graph.md#project-code-search-with-qwen3-or-perplexity).
 
 At session start, if Memory Bank reports an available release, **tell the user in their language, in your next visible reply**: “Memory Bank `<current>` → `<latest>` is available. Run `<detected upgrade command>`, or ask me to update it for you.” Use the actual versions and installation advice from the notice; if the install method is unknown, offer to identify it first. Without startup hooks, run `MB_AUTO_UPDATE=off bash "$SKILL_DIR/hooks/mb-update-notify.sh"` once; silence means no announcement. Do not repeat an offer already shown. Only upgrade when asked or when automatic updates were explicitly enabled.
 
-`code_context is the default` for ambiguous code-understanding questions such as "where is the logic for X?" or "find similar implementation". Exact structural questions route directly to graph tools: "who calls/imports/defines X?" → `graph_neighbors`, "reverse deps" or change impact → `graph_impact`, and "what tests cover this file/symbol?" → `graph_tests`. User explicitly asks "semantic search" → `search_code` because explicit tool intent wins.
+`code_context` is available for ambiguous code-understanding questions — prefer it when the index is ready — such as "where is the logic for X?" or "find similar implementation". Exact structural questions route directly to graph tools: "who calls/imports/defines X?" → `graph_neighbors`, "reverse deps" or change impact → `graph_impact`, and "what tests cover this file/symbol?" → `graph_tests`. User explicitly asks "semantic search" → `search_code` because explicit tool intent wins.
 
-For an implementation lookup, **call** `code_context` before guessing a path. Keep the user's wording in `query`; for a non-English question supply a concise English `searchQuery` yourself, preserving literal identifiers and errors. Set `sourceOnly: true` for implementation, not for tests. CLI: `scripts/mb-code-context.py --query "$question" --search-query "$english" --source-only --json`. Open a suggested file and cite the lines you verified.
+With a ready index, call `code_context` for an implementation lookup before guessing a path. Keep the user's wording in `query`; for a non-English question supply a concise English `searchQuery` yourself, preserving literal identifiers and errors. Set `sourceOnly: true` for implementation, not for tests. CLI: `scripts/mb-code-context.py --query "$question" --search-query "$english" --source-only --json`. Open a suggested file and cite the lines you verified.
 
 Fail open: missing graph, stale graph, missing semantic provider, or unavailable native extension must not block the agent. Optional dependency hints: `bash "$SKILL_DIR"/scripts/mb-deps-check.sh --install-hints`. Pi exposes native tools. On OpenCode, Claude Code, Codex or a generic AGENTS.md host, use the CLI fallback: `scripts/mb-code-context.py` and `bash "$SKILL_DIR"/scripts/mb-graph.sh who-calls|impact|tests <Symbol>` (wraps `scripts/mb-graph-query.py`).
 
@@ -200,7 +202,7 @@ OpenCode's `model` argument is optional. A host without named dispatch reads the
 - OpenCode 2 uses native commands/hooks and opt-in model-free root capture; run-local model/variant inheritance leaves permanent pins unchanged. Setup, capture switches and limits: [OpenCode 2](docs/cross-agent-setup.md#opencode).
 - Lifecycle hooks (inventory + per-host wiring): [`references/hooks.md`](references/hooks.md) § Hook inventory.
 - Host-specific notes (Claude Code native memory, Codex, Cursor): [`references/hosts.md`](references/hosts.md).
-- `<private>` content, auto-capture (`MB_AUTO_CAPTURE`), session logging, PreCompact handoff: [`references/privacy-and-capture.md`](references/privacy-and-capture.md). `/mb done` can auto-commit the bank (`MB_AUTO_COMMIT=1`, `scripts/mb-auto-commit.sh`).
+- `<private>` content, auto-capture (`MB_AUTO_CAPTURE`), session logging, PreCompact handoff: [`references/privacy-and-capture.md`](references/privacy-and-capture.md). `/mb done` and root Stop can checkpoint the local bank (`MB_AUTO_COMMIT=1`, `scripts/mb-auto-commit.sh`). See [personal automation](docs/concepts/session-memory.md#personal-automation).
 
 ---
 
@@ -236,6 +238,7 @@ sees every active agreement without being reminded.
 
 - Rule profiles schema (dimensions, immutable baseline, precedence, validation): `references/rules-profile.schema.md`
 - Design principles (inviolable memory promise + configurable layers): `references/design-principles.md`
+- Review checklist (defect classes earlier reviews missed; in every reviewer payload): `references/review-checklist.md`
 - Metadata protocol + `index.json` + 8 key rules: `references/metadata.md`
 - Plan decomposition (Phase / Sprint / Stage), templates, drift checks: `references/templates.md`
 - Planning + Plan Verifier workflow: `references/planning-and-verification.md`

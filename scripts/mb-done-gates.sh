@@ -3,7 +3,9 @@
 # Usage: mb-done-gates.sh [--mb PATH] [--dir REPO] [--force --reason LINE] [--out json|human|both]
 # Force: requires --reason; appends NOTE to progress.md + JSON under <mb>/tmp/.
 # Config: pipeline.yaml done_gates / done_placeholders (defaults if absent).
-# Stubs: MB_TEST_RUNNER_CMD, MB_RULES_CHECK_CMD.
+# Stubs: MB_TEST_RUNNER_CMD, MB_RULES_CHECK_CMD. Tests via mb-evidence.py (AGR-134): with a git
+# remote the change's affected tests (`test --changed-since HEAD`; the full suite runs before a push
+# or PR), without one the full suite (`test --full`); a passing record of the tree is reused.
 
 set -euo pipefail
 
@@ -62,7 +64,9 @@ MB_U="$(mb_user_dir "$MB")"
 # ---- config (pipeline.yaml:done_gates) --------------------------------------
 
 DEFAULT_PIPELINE="$REPO_ROOT/references/pipeline.default.yaml"
-PROJECT_PIPELINE="$MB/pipeline.yaml"
+# The pipeline the run uses (named pipelines, .mb-config), not only <bank>/pipeline.yaml.
+PROJECT_PIPELINE="$(bash "$SCRIPT_DIR/mb-pipeline.sh" path "$MB" 2>/dev/null || true)"
+[[ -f "$PROJECT_PIPELINE" && "$PROJECT_PIPELINE" != "$DEFAULT_PIPELINE" ]] || PROJECT_PIPELINE="$MB/pipeline.yaml"
 PIPELINE_PATH=""
 if [[ -f "$PROJECT_PIPELINE" ]]; then
   PIPELINE_PATH="$PROJECT_PIPELINE"
@@ -183,10 +187,17 @@ json_escape_raw() {
 
 run_tests_gate() {
   local runner_cmd="${MB_TEST_RUNNER_CMD:-}"
-  local out rc parse_line verdict not_applicable parse_ok
+  local out rc parse_line verdict not_applicable parse_ok not_run selection scope=--full
   set +e
   if [[ -z "$runner_cmd" ]]; then
-    out="$(bash "$SCRIPT_DIR/mb-test-run.sh" --dir "$DIR" --out json 2>/dev/null)"
+    # Through the evidence store, so a recorded run of this exact tree is not started again.
+    # A project with a remote publishes by push, and the push gate wants the full suite then.
+    [[ -z "$(git -C "$DIR" remote 2>/dev/null)" ]] || scope=--changed-since
+    if [[ "$scope" == --full ]]; then
+      out="$(python3 "$SCRIPT_DIR/mb-evidence.py" --dir "$DIR" --mb "$MB" test --full 2>/dev/null)"
+    else
+      out="$(python3 "$SCRIPT_DIR/mb-evidence.py" --dir "$DIR" --mb "$MB" test --changed-since HEAD 2>/dev/null)"
+    fi
   else
     out="$($runner_cmd 2>/dev/null)"
   fi
@@ -198,14 +209,14 @@ run_tests_gate() {
     return 0
   fi
 
+  # parse → "<parse_ok> <verdict> <not_applicable> <not_run csv or ->"
   parse_line="$(printf '%s' "$out" | python3 -c \
     'import sys,json
 raw=sys.stdin.read().strip()
-if not raw:
-    print("parse_ok=false verdict=null not_applicable=false")
-    sys.exit(0)
 v=None
 na=False
+nr=[]
+sel="-"
 parsed=False
 for line in raw.splitlines():
     line=line.strip()
@@ -220,30 +231,38 @@ for line in raw.splitlines():
         v=d.get("tests_pass")
     if d.get("not_applicable") is True:
         na=True
-if not parsed:
-    print("parse_ok=false verdict=null not_applicable=false")
-elif v is True:
-    print("parse_ok=true verdict=true not_applicable=%s" % ("true" if na else "false"))
-elif v is False:
-    print("parse_ok=true verdict=false not_applicable=%s" % ("true" if na else "false"))
-else:
-    print("parse_ok=true verdict=null not_applicable=%s" % ("true" if na else "false"))' 2>/dev/null || printf 'parse_ok=false verdict=null not_applicable=false')"
+    if isinstance(d.get("not_run"), list):
+        nr=[str(x) for x in d["not_run"]]
+    if d.get("selection"):
+        sel=d["selection"]
+verdict={True:"true",False:"false"}.get(v,"null")
+print("%s %s %s %s %s" % ("true" if parsed else "false", verdict,
+      "true" if na else "false", ",".join(nr) or "-", sel))' 2>/dev/null || printf 'false null false - -')"
 
-  parse_ok="$(printf '%s' "$parse_line" | awk '{for(i=1;i<=NF;i++) if($i~/^parse_ok=/) print substr($i,10)}')"
-  verdict="$(printf '%s' "$parse_line" | awk '{for(i=1;i<=NF;i++) if($i~/^verdict=/) print substr($i,9)}')"
-  not_applicable="$(printf '%s' "$parse_line" | awk '{for(i=1;i<=NF;i++) if($i~/^not_applicable=/) print substr($i,16)}')"
+  read -r parse_ok verdict not_applicable not_run selection <<<"$parse_line"
 
   if [[ "$parse_ok" != "true" ]]; then
     emit_gate "tests" "false" "runner output not valid JSON"
     return 0
   fi
-  if [[ "$verdict" == "true" ]]; then
-    emit_gate "tests" "true" "tests_pass=true"
+  if [[ "$selection" == "none" && "$not_run" == "-" ]]; then
+    # Passing by owner decision (AGR-134/145), but never mistakable for a tested change.
+    emit_gate "tests" "true" "WARN: no test ran for this change (no test maps to the changed files); the full suite runs before a push or PR"
+    printf '[mb-done-gates][WARN] no test ran for this change; the full suite runs before a push or PR\n' >&2
+    return 0
+  fi
+  # Missing evidence fails closed. A project without tests drops tests_pass
+  # from done_gates.required instead.
+  if [[ "$not_run" != "-" ]]; then
+    emit_gate "tests" "false" "not_run: ${not_run//,/, } (runner unavailable or zero tests executed)"
     return 0
   fi
   if [[ "$not_applicable" == "true" ]]; then
-    printf '[mb-done-gates][WARN] tests gate not_applicable (no stack/runner) — treated as PASS\n' >&2
-    emit_gate "tests" "true" "not_applicable (WARN)"
+    emit_gate "tests" "false" "not_run (no tests found; drop tests_pass from done_gates.required if the project has none)"
+    return 0
+  fi
+  if [[ "$verdict" == "true" ]]; then
+    emit_gate "tests" "true" "tests_pass=true"
     return 0
   fi
   if [[ "$verdict" == "null" ]]; then

@@ -20,11 +20,7 @@ roles:
   qa:        { agent: mb-qa,        fallback: mb-developer }
   debugger:  { agent: mb-debugger,  fallback: mb-developer }
   analyst:   { agent: mb-analyst }
-  reviewer:
-    agent: mb-reviewer
-    override_if_skill_present:
-      skill: superpowers
-      agent: superpowers:requesting-code-review
+  reviewer:  { agent: mb-reviewer }
   reviewer_logic:       { agent: mb-reviewer-logic }
   reviewer_tests:       { agent: mb-reviewer-tests }
   reviewer_quality:     { agent: mb-reviewer-quality }
@@ -40,7 +36,8 @@ roles:
 # Complexity presets (AGR-074): simple < medium < complex < governed.
 # `verify.cadence` (AGR-075) decides which items get a verifier dispatch:
 #   stage — after every plan stage / spec task
-#   plan  — once, after the last item of the plan/spec (full suite, whole diff)
+#   plan  — once, after the last item of the plan/spec (whole diff, recorded affected tests;
+#           the full suite before a push or PR follows the project's publish_gate, AGR-142)
 #   run   — once, at the end of a run that may span several plans
 #   off   — no verifier; `/mb verify` stays available by hand
 # A workflow without `verify.cadence` verifies once at plan end (`plan`).
@@ -61,6 +58,10 @@ workflow:
 # Task effort tier (AGR-067) → workflow, for `mb-workflow.sh --tier <name>`.
 # `trivial` is never mapped: it needs no /mb work at all. `large` expects a
 # spec first (discuss → sdd), then runs `complex`. Projects may override.
+# `small` is the fast track (AGR-124): no /mb work and no implementer dispatch —
+# the main session works, `scripts/mb-evidence.py` records one test run and one
+# independent review, `mb-evidence.py check fast-track` gates "done". `simple`
+# applies only when the user asks for /mb work on a small task.
 effort_tiers:
   small: simple
   standard: medium
@@ -179,14 +180,6 @@ stage_pipeline:
     tdd: true
   - step: verify
     role: verifier
-    checks:
-      - ears_format
-      - contract_first_tests
-      - test_red_green
-      - dod_checkboxes
-      - architecture_drift
-      - no_placeholders
-      - protocol_abc_defined
   - step: done
     role: verifier
     require_review_approval: false
@@ -298,7 +291,7 @@ drive: {parallel: true}
 qa:
   enabled: auto                  # auto = QA on at plan time for standard+ tiers · true = every tier and every run · false = off
   cadence: plan                  # stage = every item · plan = last item · run = last item of the run
-  position: before_review        # before_review | after_review (after the review/judge gate)
+  position: after_review         # after_review (after the review/judge gate, AGR-139) | before_review (after verify PASS)
   selector: "all"                # scenario selection passed to /mb qa run
   prepare: ""                    # shell command that refreshes the stand before every QA run
   gate: {critical: 0, major: 0}  # max open bugs of the run per severity (critical|major|medium|low)
@@ -309,28 +302,31 @@ qa:
 # Stock bullets tagged `SOLID:`/`DRY:`/`KISS:`/`YAGNI:` and the `(Testing Trophy)` one are
 # dropped from the review payload when the project switches that principle / Trophy off
 # (`mb-profile.sh quality`, AGR-076); bullets a project writes itself are always kept.
+# Generic bullets every reviewer prompt already walks (secrets, raw SQL, async, complete imports)
+# are not repeated here: the payload carries references/review-checklist.md instead — the defect
+# classes earlier reviews missed — and a project extends it in <bank>/review-checklist.md.
 review_rubric:
   logic:
     - "Every EARS requirement has at least one assertion in tests"
     - "Edge cases from requirements covered"
+  # Code criteria (AGR-133) are on by default; a citation without a concrete consequence is minor.
   code_rules:
-    - "SOLID: SRP — files <300 lines OR <=3 public methods"
-    - "DRY: the same logic in 3+ places is extracted"
+    - "SOLID: one reason to change per module, narrow interfaces; 300 lines or 5 methods alone is a minor split candidate"
+    - "DRY: the same logic in 3+ places is extracted; minor unless the copies drifted or must change together"
     - "A second copy of a <bank>/shared-mechanisms.md mechanism outside its home is a blocker"
-    - "KISS: the simplest design that meets the requirement"
-    - "YAGNI: no code for needs the task does not state"
+    - "KISS: the simplest design that meets the requirement; minor unless the complexity causes a defect"
+    - "YAGNI: no code for needs the task does not state; minor unless it adds risk"
+    - "Architecture: Infra → App → Domain, modular monolith boundaries (backend), FSD layers (frontend), DDD grouping; a violation with a consequence is a finding"
     - "No placeholders (TODO/...)"
-    - "Imports complete, functions copy-paste ready"
   security:
     - "Input validation at boundaries"
-    - "No secrets in code"
-    - "No raw SQL string concat"
+    - "Private text stays private on every output channel, not only the first one checked"
   scalability:
     - "No N+1 queries introduced"
-    - "Async where IO-bound"
   tests:
-    - "Contract-first: Protocol/ABC defined before impl"
-    - "Integration tests > unit tests (Testing Trophy)"
+    - "Contract-First and DIP apply only when a second implementation or an external boundary exists: interface → contract tests → code; else use the concrete type"
+    - "Integration tests > unit tests (Testing Trophy); tests assert behavior"
+    - "Outcome, not process: the order of test and code and a missing Protocol/ABC for one implementation are not findings"
     - "No test.skip / describe.skip"
 
 # ===== SDD enforcement =====
@@ -341,7 +337,9 @@ sdd:
   # parse_simple_mapping (indent == 2 only), so a nested block yields `layers: None`
   # without PyYAML and a full dict with it — the two branches would disagree about
   # whether the layers are configured at all.
-  layers: {contract_first: true, integration_tests: true, e2e_tests: true}
+  # contract_first is opt-in (AGR-147): /mb sdd offers it in one line when the spec has an
+  # external boundary or a second implementation.
+  layers: {contract_first: false, integration_tests: true, e2e_tests: true}
   enabled: false                          # opt-in composable stage (flag: --sdd)
   require_ears_in_sdd_command: true       # /mb sdd — hard requirement
   require_ears_in_plan_command: false     # /mb plan — soft (warning)
@@ -528,7 +526,8 @@ team:
   # model of the codex-reviewer agent (`mb-reviewer-resolve.sh --external`). Empty model:
   # roles.reviewer.model of a codex-cli reviewer, else model_profiles.codex.premium; empty
   # effort: that reviewer's thinking, else high. max_rounds 0 turns the rounds off. Command
-  # placeholders: {tree} {model} {effort} (workflow-args), {prompt} {out} (each round).
+  # placeholders: {tree} {model} {effort} (workflow-args), {prompt} {out} (each round). Findings use
+  # severity by reach with proof (workflows/mb-team-track.review.md), the scale of agents/mb-reviewer.md.
   external_review:
     model: ""
     effort: ""

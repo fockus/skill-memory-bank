@@ -71,14 +71,14 @@ user_profile() {
 
 @test "sync project: a user-level change is not a project override; the full render follows it" {
   run bash "$SCRIPT" render --target=project --mode=full --project="$PROJECT"
-  assert_substring "$output" 'Deletion over addition'
-  user_profile '{"key_rules": {"disabled": ["deletion-over-addition"]}}'
+  assert_substring "$output" 'No new documents unless asked'
+  user_profile '{"key_rules": {"disabled": ["docs-minimal"]}}'
   sync_project
   [ "$status" -eq 0 ]
   assert_grep -qF 'Global Key rules apply' "$PROJECT/CLAUDE.md"
-  refute_grep -qF 'deletion-over-addition' "$PROJECT/CLAUDE.md"
+  refute_grep -qF 'docs-minimal' "$PROJECT/CLAUDE.md"
   run bash "$SCRIPT" render --target=project --mode=full --project="$PROJECT"
-  refute_substring "$output" 'Deletion over addition'
+  refute_substring "$output" 'No new documents unless asked'
   [ "$(grep -cF "$START" "$PROJECT/CLAUDE.md")" -eq 1 ]
 }
 
@@ -101,22 +101,27 @@ user_profile() {
   WS="$PROJECT/.windsurf/rules/memory-bank.md"
   # shellcheck source=/dev/null
   (source "$REPO_ROOT/adapters/_lib_agents_md.sh" && mb_rule_file_body "$REPO_ROOT" "$PROJECT") > "$WS"
-  printf '%s\n' '{"quality": {"testing_trophy": "off"}, "key_rules": {"custom": ["no ORM in this repo"]}}' \
+  printf '%s\n' '{"quality": {"tdd": "on"}, "key_rules": {"disabled": ["docs-minimal"], "custom": ["no ORM in this repo"]}}' \
     > "$BANK/rules-profile.json"
   sync_project
   [ "$status" -eq 0 ]
   local f
+  # docs-minimal is a build-phase rule; without a registered phase hook both files list it (AGR-137).
+  for f in "$PROJECT/CLAUDE.md" "$PROJECT/AGENTS.md"; do
+    assert_grep -qF -- '- Off in this project: `docs-minimal`.' "$f"
+  done
   for f in "$PROJECT/CLAUDE.md" "$PROJECT/AGENTS.md"; do
     assert_grep -qF '## Key rules — project overrides' "$f"
-    assert_grep -qF -- '- Off in this project: `testing-trophy`.' "$f"
     assert_grep -qF -- '- no ORM in this repo (your rule)' "$f"
-    refute_grep -qF 'TDD: new logic' "$f"
+    assert_grep -qF -- '- TDD: new logic' "$f"
+    refute_grep -qF 'Evidence before' "$f"
   done
   [ "$(head -n 1 "$WS")" = '# Memory Bank — Project Rules' ]
   [ "$(grep -cF "$START" "$WS")" -eq 1 ]
   assert_grep -qF 'TDD: new logic' "$WS"
+  assert_grep -qF 'Evidence before' "$WS"
   assert_grep -qF -- '- no ORM in this repo (your rule)' "$WS"
-  refute_grep -qF 'Testing Trophy:' "$WS"
+  refute_grep -qF 'No new documents' "$WS"
   refute_grep -qF 'project overrides' "$WS"
   assert_grep -qF '## Memory Bank' "$WS"
   # Second sync changes nothing.
@@ -161,7 +166,8 @@ user_profile() {
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" > "$TMPROOT/full"
   [ "$(wc -c < "$TMPROOT/full")" -le 3072 ]
-  assert_substring "$output" 'TDD: new logic'
+  assert_substring "$output" 'Evidence before'
+  refute_substring "$output" 'TDD: new logic'
   run bash "$SCRIPT" render --target=project --mode=sideways --project="$PROJECT"
   [ "$status" -ne 0 ]
   cmp "$TMPROOT/orig" "$PROJECT/CLAUDE.md"

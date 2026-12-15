@@ -231,7 +231,7 @@ if [ "$_cache_mode" != "off" ]; then
 import os, subprocess, hashlib
 root = os.environ.get("MB_FV_ROOT") or "."
 def git(*a):
-    return subprocess.run(["git", "-C", root, *a], capture_output=True, text=True).stdout
+    return subprocess.run(["git", "-C", root, *a], capture_output=True, text=True, timeout=10).stdout
 try:
     head = git("rev-parse", "HEAD").strip()
     diff = git("diff", "HEAD")

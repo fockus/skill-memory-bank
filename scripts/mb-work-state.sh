@@ -8,7 +8,8 @@
 # [--max-cycles N] [--heading TXT] [--takeover] (prints run_id) · new-run-id ·
 # step <name> · cycle (exit 3 when exhausted) · qa-cycle [--max N] (own counter
 # qa_cycle, default max 3, exit 3 when exhausted) · status [--all] · list · done ·
-# clear (both free any claim) · eval-red --cmd-file <path> --output-re <ERE>
+# clear (both free any claim) · close <item> (mb-work-close.sh: protected check,
+# done, flip, graph catch-up in one call) · eval-red --cmd-file <path> --output-re <ERE>
 # [--expected-exit N] · eval-green --cmd-file <path> (svp-sdd-core C6, REQ-008) ·
 # ADaPT (references/adapt.md, scripts/mb_work_adapt.py): split <item> --subitems
 # <json> [--no-adapt] · sub-done <sub-item> · adapt-check [item] [--item-tokens N].
@@ -41,18 +42,16 @@
 # max_cycles (when omitted) resolves from the pipeline's
 # workflows.governed-execution.loop.max_cycles, falling back to 2 (PyYAML-opt).
 #
-# Parallel runs (I-094, opt-in MB_WORK_PARALLEL=1): `init` claims <source> in a
-# source→run index (scripts/mb-work-slots.sh); a second `init` for a live-claimed
-# source exits 4 unless --takeover. `init` also records `baseline_ref`. Unset ⇒
-# the legacy single path, unchanged.
+# Parallel runs (I-094, opt-in MB_WORK_PARALLEL=1): atomically admit disjoint
+# declared items. Legacy callers retain source-level exclusion. --takeover can
+# replace the same key only. Without opt-in, keep the legacy singleton path.
 #
 # Exit codes: 0 ok · 2 usage error · 3 cycle budget exhausted (I-093) · 4 claim
-# refused under MB_WORK_PARALLEL (I-094; --takeover overrides) · 5 done refused,
+# refused under MB_WORK_PARALLEL (I-094; competing claim) · 5 done refused,
 # declared Eval unproven (review [11]) · 6 ADaPT refusal (disabled, past
 # adapt.max_depth, or done/sub-done while sub-items are open).
 #
-# Fail-safe: status/claim-index reads on missing/corrupt data degrade to `{}` /
-# "unclaimed" — never crash or wedge a session.
+# Status and lookup tolerate missing data. Corrupt live state blocks admission.
 
 set -eu
 
@@ -172,6 +171,10 @@ cmd_init() {
 
   [ -z "$run_id" ] && run_id="${MB_WORK_RUN_ID:-}"
   [ -z "$run_id" ] && run_id=$(gen_run_id)
+  if mbw_parallel_on && [[ "$run_id" == */* ]]; then
+    echo "[work-state] invalid run id" >&2
+    exit 2
+  fi
   [ -z "$max_cycles" ] && max_cycles=$(resolve_max_cycles "$mb_arg")
   if ! is_uint "$max_cycles"; then
     echo "[work-state] max-cycles must be a non-negative integer" >&2
@@ -185,15 +188,6 @@ cmd_init() {
   local decl_json
   decl_json=$(eval_bind_declaration "$bank" "$source_path" "$source_topic" "$item_no" "$source_")
 
-  # Claim check (I-094): only under MB_WORK_PARALLEL, unless --takeover.
-  if mbw_parallel_on && [ "$takeover" != "1" ]; then
-    local claimant; claimant=$(mbw_claim_conflict "$bank" "$source_" "$run_id")
-    if [ -n "$claimant" ]; then
-      echo "[work-state] source '$source_' already claimed by run $claimant; pass --takeover to override" >&2
-      exit 4
-    fi
-  fi
-
   local baseline_ref; baseline_ref=$(git rev-parse HEAD 2>/dev/null || true)
 
   local state tmp
@@ -204,15 +198,15 @@ cmd_init() {
   fi
   mkdir -p "$(dirname "$state")"
 
-  tmp=$(mktemp)
+  tmp=$(mktemp "$(dirname "$state")/.init.XXXXXX")
   write_init_state "$tmp" "$run_id" "$source_" "$item_no" "$heading" \
     "$source_path" "$source_topic" "$decl_json" "$max_cycles" "$baseline_ref"
   # Re-arming the same still-open item keeps its ADaPT sub-items (resume).
   [ -f "$state" ] && python3 "$SCRIPT_DIR/mb_work_adapt.py" carry --from "$state" --to "$tmp" 2>/dev/null || true
-  mv "$tmp" "$state"
-
   if mbw_parallel_on; then
-    mbw_index_set "$bank" "$source_" "$run_id"
+    python3 "$SCRIPT_DIR/mb_work_claims.py" publish "$bank" "$state" "$tmp" "$takeover"
+  else
+    mv "$tmp" "$state"
   fi
 
   printf '%s\n' "$run_id"
@@ -386,6 +380,7 @@ main() {
     list) shift; cmd_list "$@" ;;
     retained) shift; parse_common_flags "$@"; native_retention read "$(mb_resolve_path "$PARSED_MB")" "$PARSED_RUN_ID" ;;
     done) shift; cmd_done "$@" ;;
+    close) shift; exec bash "$SCRIPT_DIR/mb-work-close.sh" "$@" ;;
     clear) shift; cmd_clear "$@" ;;
     eval-red) shift; cmd_eval_red "$@" ;;
     eval-green) shift; cmd_eval_green "$@" ;;

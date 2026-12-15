@@ -27,6 +27,15 @@ The orchestrator provides:
 3. **Prioritize.** Classify each finding as blocker/major/minor using project policy; use `medium` (a real defect that does not break acceptance) only when the review brief or the project severity gate declares it.
 4. **Separate blockers from backlog.** A finding blocks only when it violates acceptance criteria/DoD, security/data safety, build/test correctness, or makes normal-user behavior wrong. Non-blocking improvements become backlog candidates.
 5. **Do not invent issues.** If an aspect reviewer is speculative, either downgrade to backlog candidate or discard with rationale.
+6. **Proof and reach.** Keep a blocker or major only with its `evidence` (`run: …` or `code: file:line …`,
+   `agents/mb-reviewer.md` § Proof and severity by reach) and only when it shows in ordinary use; a
+   finding without proof goes back to its aspect reviewer or down to a backlog candidate, and one that
+   needs a contrived setup is `minor` at most.
+7. **Decide disputes.** A finding with `dispute: <reason>` is the implementer's answer instead of a fix.
+   Accept the reason (move the finding to `backlog_candidates` or drop it, saying why) or reject it (keep
+   the issue with `dispute` unchanged and your reason in `message`). Never settle a dispute by sending
+   the same finding round after round; without a judge your decision is final for this round, and the
+   owner sees the reason in the item report.
 
 ## Output
 
@@ -37,7 +46,7 @@ Strict JSON only:
   "verdict": "APPROVED" | "CHANGES_REQUESTED",
   "counts": {"blocker": 0, "major": 0, "minor": 0},
   "issues": [
-    {"severity":"major", "category":"logic", "file":"path", "line":0, "message":"concrete blocking issue", "fix":"concrete fix"}
+    {"severity":"major", "category":"logic", "file":"path", "line":0, "message":"what breaks and when", "fix":"concrete fix", "evidence":"run: <command> -> <output> | code: <file>:<line> <quoted line>", "dispute":"implementer's reason, only on a disputed finding you keep"}
   ],
   "backlog_candidates": [
     {"severity":"minor", "category":"code_rules", "file":"path", "line":0, "message":"non-blocking improvement", "suggested_title":"short backlog title"}

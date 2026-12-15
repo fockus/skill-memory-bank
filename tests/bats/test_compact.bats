@@ -4,8 +4,8 @@
 # Archival requires (age > threshold) AND (done-signal):
 #   - done-signal for plans:
 #       • file in plans/done/ — primary (already closed through mb-plan-done.sh)
-#       • OR path mentioned in checklist.md on a line with ✅/[x]
-#       • OR mentioned in progress.md/STATUS.md as "done|closed|shipped"
+#       • OR the plan's own frontmatter says `status: done`
+#       • a "done" word next to the plan name in checklist/progress/status is NOT a signal
 #   - done-signal for notes: frontmatter importance: low + no active references
 #
 # Active plans (not done) are NOT touched even >180d → warning only.
@@ -119,20 +119,29 @@ set_mtime_days_ago() {
     || [[ "$output" == *"not done"* ]]
 }
 
-@test "compact: plan marked ✅ in checklist.md + >60d → done-signal → archive" {
+@test "compact: plan marked ✅ in checklist.md + >60d → not a done-signal → kept" {
   local p="$MB/plans/2026-02-18_feature_done_checklist.md"
   echo "# Plan" > "$p"
   set_mtime_days_ago "$p" 70
-  # ✅ signal in checklist
   cat > "$MB/checklist.md" <<EOF
 ## Stage 1: X
 - ✅ Plan work completed: plans/2026-02-18_feature_done_checklist.md
 EOF
 
+  run_compact --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"archive: plans/2026-02-18_feature_done_checklist.md"* ]]
+  [ -f "$p" ]
+}
+
+@test "compact: plan frontmatter status: done + >60d → archive candidate" {
+  local p="$MB/plans/2026-02-18_feature_fm_done.md"
+  printf -- '---\ntype: feature\nstatus: done\n---\n# Plan\n' > "$p"
+  set_mtime_days_ago "$p" 70
+
   run_compact --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"2026-02-18_feature_done_checklist.md"* ]]
-  [[ "$output" == *"archive"* ]] || [[ "$output" == *"candidate"* ]]
+  [[ "$output" == *"archive: plans/2026-02-18_feature_fm_done.md (reason=frontmatter_done"* ]]
 }
 
 @test "compact: plan marked ⬜ in checklist + >180d → do not touch (active)" {
@@ -150,7 +159,7 @@ EOF
   [[ "$output" != *"archive: plans/2025-09-01"* ]]
 }
 
-@test "compact: plan mentioned in progress.md as 'done' + >60d → archive" {
+@test "compact: plan mentioned in progress.md as 'done' + >60d → kept" {
   local p="$MB/plans/2026-02-10_feature_progress_done.md"
   echo "# Plan" > "$p"
   set_mtime_days_ago "$p" 75
@@ -162,8 +171,20 @@ EOF
 
   run_compact --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"2026-02-10_feature_progress_done.md"* ]]
-  [[ "$output" == *"archive"* ]] || [[ "$output" == *"candidate"* ]]
+  [[ "$output" != *"archive: plans/2026-02-10_feature_progress_done.md"* ]]
+}
+
+@test "compact: old plan named next to 'not done yet' in status.md survives --apply" {
+  local p="$MB/plans/2026-01-05_feature_foo.md"
+  printf -- '---\nstatus: in_progress\n---\n# Foo\n\nStage 2 body that must survive.\n' > "$p"
+  set_mtime_days_ago "$p" 90
+  echo "Active plan: plans/2026-01-05_feature_foo.md — stage 2 not done yet" > "$MB/status.md"
+
+  run_compact --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"reason=progress_done"* ]]
+  [ -f "$p" ]
+  grep -q "Stage 2 body that must survive." "$p"
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -272,20 +293,22 @@ EOF
 # --apply mechanics
 # ═══════════════════════════════════════════════════════════════
 
-@test "compact: --apply moves plan to BACKLOG archive + deletes file" {
+@test "compact: --apply moves plan to plans/archive/ with its full text + backlog line" {
   local p="$MB/plans/done/2026-01-01_archive_me.md"
   cat > "$p" <<EOF
 # Archive Me
 
 Outcome: success.
+
+Full plan body line that must not be lost.
 EOF
   set_mtime_days_ago "$p" 120
 
   run_compact --apply
   [ "$status" -eq 0 ]
-  # File removed
   [ ! -f "$p" ]
-  # BACKLOG received a line
+  [ -f "$MB/plans/archive/2026-01-01_archive_me.md" ]
+  grep -q "Full plan body line that must not be lost." "$MB/plans/archive/2026-01-01_archive_me.md"
   grep -q "archive_me" "$MB/backlog.md"
   grep -q "Archived plans" "$MB/backlog.md"
 }
@@ -305,6 +328,23 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -f "$n" ]
   [ -f "$MB/notes/archive/2026-01-02_archive_low.md" ]
+}
+
+@test "compact: --apply keeps the full note text in notes/archive/" {
+  local n="$MB/notes/2026-01-03_long_low.md"
+  {
+    printf -- '---\ntype: note\nimportance: low\n---\n'
+    for i in 1 2 3 4 5 6; do printf 'body line %s of the note\n' "$i"; done
+  } > "$n"
+  set_mtime_days_ago "$n" 120
+
+  run_compact --apply
+  [ "$status" -eq 0 ]
+  [ ! -f "$n" ]
+  local a="$MB/notes/archive/2026-01-03_long_low.md"
+  for i in 1 2 3 4 5 6; do grep -qx "body line $i of the note" "$a"; done
+  grep -q '^importance: low$' "$a"
+  grep -q '<!-- archived on' "$a"
 }
 
 @test "compact: --apply is idempotent (2 consecutive runs — 0 extra changes)" {

@@ -98,3 +98,30 @@ EOF
   assert_grep -q '^- ✅ Stage 1 — build the widget$' "$MB/checklist.md"
   assert_grep -q '^- ⬜ Stage 2 — ship the widget$' "$MB/checklist.md"
 }
+
+@test "sync-v2: prune keeps blocks of archived and done plans, removes and prints only plans found nowhere" {
+  mkdir -p "$MB/plans/archive"
+  for name in 2026-01-01_fix_archived.md 2026-01-02_fix_closed.md 2026-01-03_fix_gone.md; do
+    printf '<!-- mb-plan:%s -->\n## %s — 0/1\n- ⬜ Stage 1 — x\n\n' "$name" "$name" >> "$MB/checklist.md"
+  done
+  printf '# A\n' > "$MB/plans/archive/2026-01-01_fix_archived.md"
+  printf '# C\n' > "$MB/plans/done/2026-01-02_fix_closed.md"
+  cat > "$MB/roadmap.md" <<'R'
+# Roadmap
+
+<!-- mb-active-plans -->
+- [2026-01-01] [plans/2026-01-01_fix_archived.md](plans/2026-01-01_fix_archived.md) — archived
+- [2026-01-03] [plans/2026-01-03_fix_gone.md](plans/2026-01-03_fix_gone.md) — gone
+<!-- /mb-active-plans -->
+R
+  run bash "$SYNC" "$PLAN" "$MB"
+  [ "$status" -eq 0 ]
+  assert_grep -q '^<!-- mb-plan:2026-01-01_fix_archived.md -->$' "$MB/checklist.md"
+  assert_grep -q '^<!-- mb-plan:2026-01-02_fix_closed.md -->$' "$MB/checklist.md"
+  refute_grep -q 'mb-plan:2026-01-03_fix_gone.md' "$MB/checklist.md"
+  assert_grep -q '2026-01-01_fix_archived.md' "$MB/roadmap.md"
+  refute_grep -q '2026-01-03_fix_gone.md' "$MB/roadmap.md"
+  assert_substring "$output" "pruned checklist block: 2026-01-03_fix_gone.md"
+  assert_substring "$output" "pruned roadmap.md entry: plans/2026-01-03_fix_gone.md"
+  refute_substring "$output" "pruned checklist block: 2026-01-01_fix_archived.md"
+}

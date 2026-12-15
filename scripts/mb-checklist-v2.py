@@ -8,6 +8,8 @@ Subcommands (all take ``--checklist <path>``):
     upsert   Add a plan's missing stages (used by mb-plan-sync.sh).
     flip     Mark one stage ✅ (mirrors a DoD flip made by mb-work-checkbox.sh).
     extract  Print one plan's block verbatim (used by mb-plan-done.sh).
+    prune    Drop the blocks of plans whose file is in none of `plans/`, `plans/done/`,
+             `plans/archive/` and print each one (needs ``--plans-dir``; used by mb-plan-sync.sh).
 
 `apply` writes a `.checklist.md.bak.<ts>` backup only when content changes, and
 exits 3 when the result is still over the cap — the caller's signal that live
@@ -184,10 +186,31 @@ def cmd_extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_prune(args: argparse.Namespace) -> int:
+    """A deleted plan leaves no block behind; a plan closed into `plans/done/` or archived into
+    `plans/archive/` (by /mb compact) keeps its block."""
+    path = Path(args.checklist)
+    lines = _read(path)
+    if args.plans_dir is None or not args.plans_dir.is_dir():
+        print("removed=0")
+        return 0
+    gone = sorted({b.plan for b in cl.parse(lines)[0]
+                   if cl.is_safe_plan_name(b.plan)
+                   and _plan_file(args.plans_dir, b.plan) is None
+                   and _plan_file(args.plans_dir, b.plan, done=True) is None
+                   and _plan_file(args.plans_dir / "archive", b.plan) is None})
+    if gone:
+        _write(path, cl.rewrite(lines, drop={f"plan:{name}" for name in gone}))
+    for name in gone:
+        print(f"pruned checklist block: {name}")
+    print(f"removed={len(gone)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "apply", "upsert", "flip", "extract"):
+    for name in ("plan", "apply", "upsert", "flip", "extract", "prune"):
         p = sub.add_parser(name)
         p.add_argument("--checklist", required=True)
         p.add_argument("--plans-dir", type=Path, default=None)
@@ -201,7 +224,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "flip":
             p.add_argument("--stage", type=int, required=True)
     args = parser.parse_args(argv)
-    return {"plan": cmd_plan, "apply": cmd_apply, "upsert": cmd_upsert, "flip": cmd_flip, "extract": cmd_extract}[args.cmd](args)
+    return {"plan": cmd_plan, "apply": cmd_apply, "upsert": cmd_upsert, "flip": cmd_flip, "extract": cmd_extract,
+            "prune": cmd_prune}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -90,10 +90,10 @@ The graph is not a report you remember to run. It is wired into the loop:
   landed outside a session.
 - **Honest staleness.** Hints say how old the graph is and how many commits
   behind, instead of presenting stale answers as current.
-- **A nudge that names the symbol.** A hook notices structural greps and answers
-  with a runnable `mb-graph.sh` command for the symbol being defined. It returns
-  every `MB_GRAPH_NUDGE_EVERY` structural calls (default 25) and after a
-  compaction.
+- **A nudge that names the symbol (opt-in).** With `MB_GRAPH_NUDGE=on`, a hook
+  notices structural greps and answers with a runnable `mb-graph.sh` command for
+  the symbol being defined. It returns every `MB_GRAPH_NUDGE_EVERY` structural
+  calls (default 25) and after a compaction.
 - **A warm semantic index.** `/mb graph --apply` ends by warming the vector index
   in the background, so the first concept search reads a cache.
 - **Measured.** `mb-cost-report.py` prints `graph_share` for a run.

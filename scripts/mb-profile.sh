@@ -74,7 +74,7 @@ Subcommands:
            --role=<role>          backend|frontend|mobile
            --stack=<stack>        go|python|javascript|typescript|java|generic
            --architecture=<arch>  clean|hexagonal|modular-monolith|microservices|
-                                  ddd|fsd|mobile-udf|event-driven|custom
+                                  ddd|fsd|mobile-udf|event-driven|existing|custom
            --delivery=<delivery>  tdd|contract-first|api-first|sdd|legacy-safe|exploratory
            --strictness=<s>       advisory|warn|block  (default: warn)
            --agent=<agent>        code-agent name for user-scope path (default: claude-code)

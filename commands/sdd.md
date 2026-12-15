@@ -37,7 +37,21 @@ REQ-IDs stay unique and traceable; `mb-traceability-gen.sh` and `**Covers:** REQ
 
 ## When to use
 
-After `/mb discuss <topic>` (or a self-interview) produced a transcript and an EARS-validated `context/<topic>.md`, when the work is large enough to need a dedicated spec triple. For small fixes, `/mb plan` alone is enough.
+After `/mb discuss <topic>` (or a self-interview) produced a transcript and an EARS-validated `context/<topic>.md`. Pick the smallest form that holds the work, as `/mb plan` does:
+
+- **Small fix** — `/mb plan` alone is enough.
+- **Ordinary feature** — a **compact spec**: one file, see *Compact spec* below.
+- **New subsystem or critical system** (money, security, data loss, migrations, a public contract) — the full triple through the generation pipeline below.
+
+## Compact spec
+
+One file, `specs/<topic>/tasks.md`, with `format: compact` in its frontmatter and these sections in order: `## Goal`, `## Behavior`, `## Constraints`, `## Acceptance criteria` (EARS `- **REQ-NNN**:` bullets), `## Checks`, `## Changes`. `## Changes` comes last and holds the `<!-- mb-task:N -->` blocks, because a task block runs to the next marker or to the end of the file. Copy the shape from `references/templates.md` (`## Compact spec`).
+
+- There is no `requirements.md` or `design.md`: `mb-spec-validate.sh <topic>` validates the one file as both, with the same EARS, Covers, DoD, Testing and orphan checks as the triple.
+- `/mb work <topic>` resolves `specs/<topic>/tasks.md` directly, so the compact spec runs without a wrapper plan.
+- Write requirements once: tasks cite them by `**Covers:** REQ-NNN`, never restate them. REQ IDs come from `mb-req-next-id.sh --spec <topic>`.
+- The project's usual test layers apply without asking; the compact spec carries no `layers:` block, so the layer gates treat it as legacy.
+- Grows past one boundary, or turns critical → move it to the triple.
 
 ## Arguments
 
@@ -67,7 +81,7 @@ Generate `requirements.md` into the staging dir `<bank>/tmp/sdd/<topic>/requirem
 
 ### Step 3 — Generate design → staging (§Contract + seams + Eval declarations)
 
-Generate `design.md` into the staging dir `<bank>/tmp/sdd/<topic>/design.md`: architecture, interfaces, decisions, risks. The §Contract section carries the machine-readable C9 seam block and **you must confirm the seams with the user** before continuing:
+Generate `design.md` into the staging dir `<bank>/tmp/sdd/<topic>/design.md`: architecture, interfaces, decisions, risks. It cites requirements by REQ ID and never restates them — each requirement lives once, in `requirements.md`. Metadata a script computes (REQ IDs, task numbering, the traceability matrix) is computed, not hand-written. The §Contract section carries the machine-readable C9 seam block and **you must confirm the seams with the user** before continuing:
 
 ```markdown
 **Seams:**
@@ -79,7 +93,7 @@ Default is exactly one seam (existing seams > new; pick the highest). More than 
 
 ### Step 3a — Ask about test layers, then render them (C8)
 
-Ask the user which of the three layers this spec gets: `contract_first`, `integration_tests`, `e2e_tests`. Write the answers as a `layers:` block in the **`requirements.md` frontmatter — its single canonical owner**; a layer the user declines needs a `<layer>_reason` alongside it, so speed stays a recorded decision instead of a silently missing task. Unasked keys inherit `pipeline.yaml:sdd.layers`. A spec with no `layers` block at all is legacy and gets none of the new machinery — never write a generated spec without the block.
+Decide which of the three layers this spec gets: `contract_first`, `integration_tests`, `e2e_tests`. Take them from the project's usual practice (`pipeline.yaml:sdd.layers` and the conventions found in research) and ask the user only when this spec departs from it. Write the decisions as a `layers:` block in the **`requirements.md` frontmatter — its single canonical owner**; a layer the user declines needs a `<layer>_reason` alongside it, so speed stays a recorded decision instead of a silently missing task. Unasked keys inherit `pipeline.yaml:sdd.layers`. `contract_first` is off by default: when the spec has an external boundary or a second implementation, say in one line that it can be switched on for this spec (`contract_first: true`) and what it adds (a contract task first, then a red run). A spec with no `layers` block at all is legacy and gets none of the new machinery — never write a generated spec without the block.
 
 Then render deterministically — this is code, not prompt judgement:
 
@@ -150,7 +164,7 @@ Apply the C7 status state machine (below) to decide `draft → ready`, then prin
 
 ### Plan wrapper (after Step 10)
 
-Offer a plan wrapper that records how the spec is executed and whether QA runs: `bash "$SKILL_DIR"/scripts/mb-plan.sh <type> <topic> --spec <topic> --tier <tier>` (`--no-qa` when the user asked to skip QA; tier per `references/effort-tiers.md`). Offer it; create it without asking under `--auto` or when QA would be on (`qa/README.md` present and the tier above small under `qa.enabled: auto`), then run `commands/plan.md` § 3.5 on it.
+`/mb work <topic>` executes `specs/<topic>/tasks.md` directly, so a spec needs no wrapper to run. A plan wrapper adds only a QA declaration or a sprint slice (`tasks:` range): `bash "$SKILL_DIR"/scripts/mb-plan.sh <type> <topic> --spec <topic> --tier <tier>` (`--no-qa` when the user asked to skip QA; tier per `references/effort-tiers.md`). Do not offer it otherwise; create it without asking under `--auto` or when QA would be on (`qa/README.md` present and the tier above small under `qa.enabled: auto`), then run `commands/plan.md` § 3.5 on it.
 
 ## Escalation menu (D-35)
 
@@ -189,6 +203,7 @@ IN
 
   **A decision needs a review to be about.** `basis: "skipped"` is only valid when the current verdict is `status: "skipped"`, and `basis: "dismissed_issues"` only when it is `CHANGES_REQUESTED` (an APPROVED review has nothing to dismiss). With no verdict in the journal at all the helper refuses — stderr `no_review`, exit 2, nothing written: "accept, because the review was skipped" over an empty journal is a gate bypass wearing an audit trail's clothes, not a decision.
 - A C8 failure (`mb-sdd-self-check.sh` exit ≠ 0) **or** **CHANGES_REQUESTED** (record exit 1) keeps `status: draft`. A plain **SKIPPED** without an explicit decision is also draft — nothing becomes ready silently.
+- A change to one requirement edits that requirement and the tasks that cover it, nothing else; the rest of the spec is not regenerated.
 - Fixes after CHANGES_REQUESTED run the whole cycle again, in the Step 7-9 order: new candidate → C3 gate → staged C8 on `<bank>/tmp/sdd/<topic>/` → review → atomic promotion. Promotion is the LAST step: an accepted `specs/<topic>/tasks.md` is never replaced by a re-generated candidate that has not yet passed C8 and review (REQ-053 byte-identity). No partial edits to an accepted file.
 
 ## Scaffold boundary (C7)

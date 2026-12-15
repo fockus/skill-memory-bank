@@ -17,7 +17,8 @@
 #
 # Auto-detect: without --context, `<mb>/context/<sanitized_topic>.md` is linked when present.
 #
-# Creates `plans/YYYY-MM-DD_<type>_<topic>.md` from a template (DoD, TDD, risks, gate).
+# Creates `plans/YYYY-MM-DD_<type>_<topic>.md` from a template: Context, stages with Files: and
+# DoD, one Gate (AGR-131); Testing, Code rules and Risks are optional and not scaffolded.
 # `<!-- mb-stage:N -->` markers in the template are used by `mb-plan-sync.sh`.
 
 set -euo pipefail
@@ -126,7 +127,8 @@ fi
 
 # QA declaration (first match wins). Plan time reads qa.enabled only.
 if [ -n "$TIER" ]; then
-  QA_ENABLED=$(awk '/^qa:/{f=1;next} /^[^ #]/{f=0} f && $1=="enabled:"{print $2; exit}' "$MB_PATH/pipeline.yaml" 2>/dev/null || true)
+  QA_PIPELINE=$(bash "$(dirname "$0")/mb-pipeline.sh" path "$MB_PATH" 2>/dev/null || true)
+  QA_ENABLED=$(awk '/^qa:/{f=1;next} /^[^ #]/{f=0} f && $1=="enabled:"{print $2; exit}' "$QA_PIPELINE" 2>/dev/null || true)
   if [ "$QA_FLAG" = "--no-qa" ] || [ "$QA_ENABLED" = "false" ]; then QA_DECL="off — disabled"
   elif [ "$TIER" = small ] && [ "$QA_FLAG" != "--qa" ] && [ "$QA_ENABLED" != "true" ]; then QA_DECL="off — small tier"
   elif [ ! -f "$MB_PATH/qa/README.md" ]; then QA_DECL="off — no QA target"; else QA_DECL="on"; fi
@@ -187,26 +189,15 @@ created: DATE_PLACEHOLDER
 
 **Files:** <!-- files this stage edits; /mb work computes parallel waves from these lines -->
 
-**What to do:**
-- <!-- concrete actions -->
+**What to do (suggested route):**
+- <!-- concrete actions; another route that meets the DoD is fine -->
 
-**Testing (TDD — tests BEFORE implementation):**
-- <!-- tests for the plan as a whole: behavior, edge cases -->
+<!-- Optional: a testing note, code rules or risks, only when they say something specific to this plan. -->
 
 **DoD (Definition of Done):**
 - [ ] <!-- concrete, measurable criterion (SMART) -->
-- [ ] tests pass
-- [ ] lint clean
-
-**Code rules:** SOLID, DRY, KISS, YAGNI, Clean Architecture
 
 ---
-
-## Risks and mitigation
-
-| Risk | Probability | Mitigation |
-|------|-------------|------------|
-| <!-- risk --> | <!-- H/M/L --> | <!-- how to prevent it --> |
 
 ## Gate (plan success criterion)
 
@@ -231,9 +222,10 @@ text = text.replace("linked_specs: []\n", "linked_specs: []\n" + fm, 1)
 if e["SPEC_SAFE"]:
     t = e["SPEC_SAFE"]
     text = text.replace("### Stage 1: <!-- title -->", "### Stage 1: Execute specs/" + t, 1)
-    text = text.replace("- <!-- concrete actions -->", "**Run:** `/mb work <this plan>` — `specs/" + t + "/tasks.md` is the source of truth.", 1)
+    text = text.replace("- <!-- concrete actions; another route that meets the DoD is fine -->", "**Run:** `/mb work <this plan>` — `specs/" + t + "/tasks.md` is the source of truth.", 1)
 if e["QA_DECL"] == "on":
-    text = text.replace("- [ ] lint clean\n", "- [ ] lint clean\n- [ ] QA: `/mb qa run @%s` passes qa.gate (no open critical or major bug)\n" % e["TOPIC_SAFE"], 1)
+    crit = "- [ ] <!-- concrete, measurable criterion (SMART) -->\n"
+    text = text.replace(crit, crit + "- [ ] QA: `/mb qa run @%s` passes qa.gate (no open critical or major bug)\n" % e["TOPIC_SAFE"], 1)
 open(e["PLAN_FILE"], "w", encoding="utf-8").write(text)
 PY
 fi
@@ -290,7 +282,7 @@ for line in os.environ.get("SCEN_DATA", "").splitlines():
 if rows:
     block = (
         "\n## Linked scenarios (test-plan)\n\n"
-        f"From [{rel}]({rel}). Each stage's **Testing** writes one test per "
+        f"From [{rel}]({rel}). The stages write one test per "
         "scenario below (Arrange=GIVEN, Act=WHEN, Assert=THEN), named after its id:\n\n"
         + "\n".join(rows) + "\n"
     )

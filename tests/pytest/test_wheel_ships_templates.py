@@ -145,7 +145,13 @@ def test_installed_rules_assets(built_dists: tuple[Path, Path], tmp_path: Path) 
                           "bundle": str(find_bundle_root()), "sys_path": sys.path}))
         """), str(prefix), str(REPO_ROOT))
     assert json.loads(origins.stdout)["bundle"] == str(bundle)
-    resolved = json.loads(run(str(python), "-I", "-m", "memory_bank_skill.key_rules", "resolve", "--json").stdout)
+    # Architecture is a project-class row: it renders once a profile names it (presets ship in the wheel).
+    profile = home / ".claude/memory-bank/rules-profile.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text(json.dumps({"schema_version": 1, "scope": "user", "role": "backend", "stack": "generic",
+                                   "architecture": ["clean", "fsd", "ddd"]}), encoding="utf-8")
+    resolved = json.loads(run(str(python), "-I", "-m", "memory_bank_skill.key_rules", "resolve", "--json",
+                              f"--user={profile}").stdout)
     architecture = [r["text"].split(":", 1)[0] for r in resolved["rules"] if r["id"] == "architecture"]
     assert architecture == ["Clean Architecture", "FSD (frontend)", "DDD folders"]
     assert any(r["locked"] for r in resolved["rules"])

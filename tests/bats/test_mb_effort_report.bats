@@ -105,3 +105,21 @@ summary_of() {
   [ "$status" -eq 2 ]
   assert_substring "$output" "--since"
 }
+
+# performance-simplification Stage 2: per-task phases across hosts (detail: tests/pytest/test_effort_phases.py).
+@test "effort-report: --split-idle splits a session into tasks with phases and counters" {
+  run "$RUN" --json --split-idle 60 "$FX/phases.jsonl"
+  [ "$status" -eq 0 ]
+  assert_substring "$(printf '%s\n' "$output" | jq -r '.tasks[] | "\(.task) agent=\(.agent_sec) wait=\(.wait_sec) turns=\(.user_turns) review=\(.phases_sec.review) hoff=\(.handoff_sec) rchk=\(.repeat_checks)|"' | tr '\n' ' ')" \
+    "phases#1 agent=223 wait=60 turns=2 review=47 hoff=35 rchk=1| phases#2 agent=10 wait=0 turns=1 review=0 hoff=0 rchk=0|"
+  assert_substring "$(printf '%s\n' "$output" | jq -r '.tasks_total.gate_share.total * 1000 | floor')" "334"
+}
+
+@test "effort-report: Pi and Codex transcripts get a task row and the gate-share line" {
+  run "$RUN" "$FX/pi-session.jsonl" "$FX/codex-rollout.jsonl"
+  [ "$status" -eq 0 ]
+  assert_substring "$output" "-session#1   pi"
+  assert_substring "$output" "-rollout#1   codex"
+  assert_substring "$output" "gate share"
+  refute_substring "$output" "Traceback"
+}

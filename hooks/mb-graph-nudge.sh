@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # PreToolUse (Grep|Bash) nudge toward the Memory Bank code graph.
 #
-# Non-blocking: emits `additionalContext` ONLY when a structural query is
+# Opt-in (AGR-126): silent unless the project enables it with MB_GRAPH_NUDGE=on
+# (e.g. `env` in the project's .claude/settings.json) — a strong model picks its own
+# search tool. When on, it emits `additionalContext` ONLY when a structural query is
 # detected AND the code graph exists AND the per-session counter says it is due.
 # Every other path prints `{}` and exits 0 — it never blocks the tool.
-# Off-switch: MB_GRAPH_NUDGE=off. Coexists with block-dangerous.sh.
+# Coexists with block-dangerous.sh.
 #
 # Throttle (v2): one nudge per MB_GRAPH_NUDGE_EVERY structural calls (default 25)
 # instead of one per session — a single nudge scrolls out of context long before
@@ -24,9 +26,9 @@ set -uo pipefail
 
 _silent() { printf '{}\n'; exit 0; }
 
-# Anti-recursion (subprocess Claude runs) + off-switch.
+# Anti-recursion (subprocess Claude runs) + opt-in switch.
 [ -n "${MB_CAPTURE_SUBPROCESS:-}" ] && _silent
-[ "${MB_GRAPH_NUDGE:-on}" = "off" ] && _silent
+[ "${MB_GRAPH_NUDGE:-off}" = "on" ] || _silent
 
 # ── SessionStart:compact reset (no stdin read: a SessionStart hook that blocks
 # on `cat` hangs `claude --resume` on macOS — see mb-session-start.sh). ──

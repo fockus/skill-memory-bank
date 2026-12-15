@@ -114,6 +114,17 @@ The always-on trigger text that ships in `rules/CLAUDE-GLOBAL.md` and `rules/RUL
 - Explicit user decision → `mb-agree.sh add "<statement>"`, then announce `→ AGR-NNN записано: <statement>`.
 - Unconfirmed idea/hypothesis (the model's own or the user's tentative one) → `mb-agree.sh question "<text>"`.
 - A changed decision → `mb-agree.sh add "<new statement>" --supersedes N` (never leave two active entries saying different things).
+- Every new agreement has a lifetime (AGR-143): a standing rule → `add … --standing`; a decision for
+  one plan, spec, stage or commit → `add … --scope <plan|spec-topic|commit>[#<stage>]` (`scope N P`
+  tags an existing entry). Without either, `add` proposes the active plan — ask the user. Once that
+  work is done (plan in `plans/done/` or `plans/archive/` or frontmatter `done`; spec with
+  `status: done` or every task ticked; commit present) the entry leaves `list`, the managed block and
+  recall, and `sync` moves it to Archive marked `[expired]`. A one-off with no plan → `done N`; an
+  older entry replaced by an existing newer one → `supersede N --by M`.
+- `add` names active standing rules the new statement overlaps (the `/mb conflicts` measure); it never
+  supersedes by itself. `review` lists candidates (finished scopes, uncited standing rules older than
+  180 days, overlapping pairs); `/mb done` prints one line when there are any. Nothing but finished
+  scoped work retires without the owner's confirmation; the registry stays append-only.
 - Full protocol → this file.
 
 ## Relation to other MB files

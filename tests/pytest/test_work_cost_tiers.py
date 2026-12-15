@@ -55,7 +55,7 @@ def _models(mb: Path, plan: Path, *args: str) -> dict[str, str]:
     return {item["role"]: item["model"], **item["step_models"]}
 
 
-# Stage headings that route to a role (mb-work-plan.sh ROLE_RULES).
+# Stage headings that route to a role (mb_work_models.py ROLE_RULES).
 ARCH = "architecture of the domain model"
 
 

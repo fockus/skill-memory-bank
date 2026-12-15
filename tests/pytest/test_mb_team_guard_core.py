@@ -134,6 +134,12 @@ def test_opt_outs_allow(proj, monkeypatch):
     assert _edit(proj, "src/a.py") == ALLOW
 
 
+@pytest.mark.parametrize("sub", ["status", "commit-check", "tier show", "known-red"])
+def test_a_read_only_team_call_does_not_register_so_an_edit_is_allowed(proj, sub):
+    assert _shell(proj, f"bash mb-team.sh --mb '{proj / '.memory-bank'}' {sub}") == ALLOW
+    assert _edit(proj, "src/a.py") == ALLOW
+
+
 def test_a_command_that_only_mentions_the_team_script_does_not_register(proj):
     assert _shell(proj, "rg -n mb-team.sh commands/team.md") == ALLOW
     assert _edit(proj, "src/a.py") == ALLOW

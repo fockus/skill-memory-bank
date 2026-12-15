@@ -126,7 +126,7 @@ QA is declared when the plan is written, not bolted on afterwards.
 | `/mb plan … --qa` · `--no-qa` | Force it for one plan |
 | `/mb work --qa` | Force it for one run |
 | `qa.cadence` | `stage` every item · `plan` last item · `run` last item of the run |
-| `qa.position` | `before_review` or `after_review` |
+| `qa.position` | `after_review` (default, AGR-139) or `before_review` |
 | `qa.gate` | Max open bugs of the run per severity; default `{critical: 0, major: 0}` |
 | `qa.prepare` | A shell command that refreshes the stand before every QA run |
 

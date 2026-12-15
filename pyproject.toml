@@ -81,6 +81,7 @@ include = [
   "commands/*.md",
   "hooks/*.sh",
   "rules/*.md",
+  "rules/phases/*.md",
   "scripts/*.sh",
   "scripts/*.py",
   "references/**/*.md",

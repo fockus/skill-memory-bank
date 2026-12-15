@@ -412,10 +412,10 @@ JS
   export MB_MANIFEST_PATH="$SANDBOX_HOME/install-manifest.json" MB_SKIP_DEPS_CHECK=1
   mkdir -p "$HOME/.claude"
   echo 'Foreign Claude rules' > "$HOME/.claude/CLAUDE.md"
-  run bash "$REPO_ROOT/scripts/mb-rules.sh" init --scope=user --disable=testing-trophy --custom='Existing custom rule sentinel'
+  run bash "$REPO_ROOT/scripts/mb-rules.sh" init --scope=user --disable=docs-minimal --custom='Existing custom rule sentinel'
   [ "$status" -eq 0 ]
   grep -q 'Existing custom rule sentinel' "$HOME/.claude/memory-bank/rules-profile.json"
-  refute_grep -q 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  refute_grep -q 'No new documents' "$HOME/.claude/CLAUDE.md"
   mkdir -p "$XDG_CONFIG_HOME/opencode"
   echo 'Foreign OpenCode rules' > "$XDG_CONFIG_HOME/opencode/AGENTS.md"
 
@@ -423,7 +423,7 @@ JS
   [ "$status" -eq 0 ]
   local file
   for file in "$XDG_CONFIG_HOME/opencode/AGENTS.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"; do
-    grep -q 'Testing Trophy:' "$file"
+    grep -q 'No new documents' "$file"
     refute_grep -q 'Existing custom rule sentinel' "$file"
     [ "$(grep -c 'mb-key-rules:start' "$file")" -eq 1 ]
   done

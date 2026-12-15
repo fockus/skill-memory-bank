@@ -9,6 +9,8 @@
 #   .git/hooks/post-commit  — auto-capture: append placeholder to progress.md
 #                             (respects .session-lock + MB_AUTO_CAPTURE env)
 #   .git/hooks/pre-commit   — warn (stderr) on <private> blocks in staged changes
+#   .git/hooks/pre-push     — refuse a push without a passing full-suite record (AGR-134,
+#                             hooks/mb-publish-gate.sh; `git push --no-verify` skips it)
 #
 # Chains to existing user hooks via backup+wrap (never overwrites).
 # Idempotent: 2x install does not duplicate chains.
@@ -50,6 +52,11 @@ if [ -f "$MB_SKILL_ROOT_SH" ]; then
   MB_SKILL_ROOT_SH="$(cd "$(dirname "$MB_SKILL_ROOT_SH")" && pwd)/_skill_root.sh"
 fi
 MB_SKILL_ROOT_SH_Q="$(printf '%q' "$MB_SKILL_ROOT_SH")"
+MB_PUBLISH_GATE="$ADAPTER_DIR/../hooks/mb-publish-gate.sh"
+if [ -f "$MB_PUBLISH_GATE" ]; then
+  MB_PUBLISH_GATE="$(cd "$(dirname "$MB_PUBLISH_GATE")" && pwd)/mb-publish-gate.sh"
+fi
+MB_PUBLISH_GATE_Q="$(printf '%q' "$MB_PUBLISH_GATE")"
 
 # Bake a DETERMINISTIC Memory Bank agent at install time. The global-aware
 # resolver (mb_hook_resolve_mb_path) and the firewall both fall back to
@@ -254,8 +261,16 @@ if [ "\${MB_FLOW_CLOSURE:-on}" != "off" ]; then
     fi
   fi
 
-  # Flow-active predicate: only gate when goal.md exists AND the firewall is present.
-  if [ -f "\$_mb_flow_dir/goal.md" ] && [ -f "\$_mb_verify" ]; then
+  # Flow-active predicate: only gate when goal.md exists AND the firewall is present,
+  # and the goal is being driven: like hooks/mb-flow-closure-guard.sh, a goal whose
+  # frontmatter status is not "active" (paused, done) is inert; no status = gate.
+  _mb_goal_status=""
+  if [ -f "\$_mb_flow_dir/goal.md" ]; then
+    _mb_goal_status="\$(sed -n '1,20{/^status:[[:space:]]*/{s/^status:[[:space:]]*//;s/[[:space:]]*\$//;p;q;};}' \\
+      "\$_mb_flow_dir/goal.md" 2>/dev/null || true)"
+  fi
+  if [ -f "\$_mb_flow_dir/goal.md" ] && [ -f "\$_mb_verify" ] &&
+    { [ -z "\$_mb_goal_status" ] || [ "\$_mb_goal_status" = "active" ]; }; then
     bash "\$_mb_verify" "\$_mb_flow_dir" >/dev/null 2>&1
     _mb_fw_rc=\$?
     if [ "\$_mb_fw_rc" -eq 1 ]; then
@@ -275,6 +290,30 @@ if [ "\${MB_FLOW_CLOSURE:-on}" != "off" ]; then
 fi
 
 exit 0
+HOOK_EOF
+}
+
+# ═══ pre-push hook body ═══
+pre_push_body() {
+  cat <<'HOOK_EOF'
+#!/usr/bin/env bash
+# memory-bank: managed hook (do not remove marker line)
+set -u
+
+# git passes the pushed refs on stdin; the chained hook and the gate both read them.
+_mb_refs="$(cat)"
+_mb_backup="$(dirname "$0")/pre-push.pre-mb-backup"
+if [ -x "$_mb_backup" ]; then
+  printf '%s\n' "$_mb_refs" | "$_mb_backup" "$@" || exit $?
+fi
+HOOK_EOF
+  cat <<HOOK_EOF
+# Push gate (AGR-142): the project's publish_gate (unset = block here); a missing gate never blocks.
+_mb_gate=$MB_PUBLISH_GATE_Q
+[ -f "\$_mb_gate" ] || exit 0
+: "\${MB_AGENT:=$MB_AGENT_BAKED_Q}"
+export MB_AGENT
+printf '%s\n' "\$_mb_refs" | bash "\$_mb_gate" --pre-push "\$@"
 HOOK_EOF
 }
 
@@ -308,27 +347,27 @@ install_git_hooks() {
   require_git_repo
   mkdir -p "$HOOKS_DIR"
 
-  local had_user_post=0 had_user_pre=0
-  [ -f "$HOOKS_DIR/post-commit.pre-mb-backup" ] && had_user_post=1
-  [ -f "$HOOKS_DIR/pre-commit.pre-mb-backup" ] && had_user_pre=1
+  local had_user_post=0 had_user_pre=0 had_user_push=0
 
   install_one_hook post-commit post_commit_body
   install_one_hook pre-commit  pre_commit_body
+  install_one_hook pre-push    pre_push_body
 
   # Track backups that now exist (either from this run or previous)
   [ -f "$HOOKS_DIR/post-commit.pre-mb-backup" ] && had_user_post=1
   [ -f "$HOOKS_DIR/pre-commit.pre-mb-backup" ] && had_user_pre=1
+  [ -f "$HOOKS_DIR/pre-push.pre-mb-backup" ] && had_user_push=1
 
   # Manifest
   local files_json
-  files_json=$(printf '%s\n' "$HOOKS_DIR/post-commit" "$HOOKS_DIR/pre-commit" | adapter_json_array_from_lines)
+  files_json=$(printf '%s\n' "$HOOKS_DIR/post-commit" "$HOOKS_DIR/pre-commit" "$HOOKS_DIR/pre-push" | adapter_json_array_from_lines)
 
   adapter_write_manifest \
     "$MANIFEST" \
     "git-hooks-fallback" \
     "$(cat "$(dirname "$0")/../VERSION" 2>/dev/null || echo unknown)" \
     "$files_json" \
-    "{\"had_user_post_commit\": $([ "$had_user_post" -eq 1 ] && printf true || printf false), \"had_user_pre_commit\": $([ "$had_user_pre" -eq 1 ] && printf true || printf false)}"
+    "{\"had_user_post_commit\": $([ "$had_user_post" -eq 1 ] && printf true || printf false), \"had_user_pre_commit\": $([ "$had_user_pre" -eq 1 ] && printf true || printf false), \"had_user_pre_push\": $([ "$had_user_push" -eq 1 ] && printf true || printf false)}"
 
   echo "[git-hooks] installed to $HOOKS_DIR/"
 }
@@ -341,25 +380,17 @@ uninstall_git_hooks() {
   fi
   require_git_repo
 
-  local had_user_post had_user_pre
-  had_user_post=$(jq -r '.had_user_post_commit // false' "$MANIFEST")
-  had_user_pre=$(jq -r '.had_user_pre_commit // false' "$MANIFEST")
-
-  # post-commit: if user had one, restore from backup; else just remove
-  if [ -f "$HOOKS_DIR/post-commit" ] && grep -q "memory-bank: managed hook" "$HOOKS_DIR/post-commit" 2>/dev/null; then
-    rm -f "$HOOKS_DIR/post-commit"
-  fi
-  if [ "$had_user_post" = "true" ] && [ -f "$HOOKS_DIR/post-commit.pre-mb-backup" ]; then
-    mv "$HOOKS_DIR/post-commit.pre-mb-backup" "$HOOKS_DIR/post-commit"
-  fi
-
-  # pre-commit: same pattern
-  if [ -f "$HOOKS_DIR/pre-commit" ] && grep -q "memory-bank: managed hook" "$HOOKS_DIR/pre-commit" 2>/dev/null; then
-    rm -f "$HOOKS_DIR/pre-commit"
-  fi
-  if [ "$had_user_pre" = "true" ] && [ -f "$HOOKS_DIR/pre-commit.pre-mb-backup" ]; then
-    mv "$HOOKS_DIR/pre-commit.pre-mb-backup" "$HOOKS_DIR/pre-commit"
-  fi
+  local name had_user
+  # Each hook: remove ours; if the user had one, restore it from the backup.
+  for name in post-commit pre-commit pre-push; do
+    had_user=$(jq -r ".had_user_${name//-/_} // false" "$MANIFEST")
+    if [ -f "$HOOKS_DIR/$name" ] && grep -q "memory-bank: managed hook" "$HOOKS_DIR/$name" 2>/dev/null; then
+      rm -f "$HOOKS_DIR/$name"
+    fi
+    if [ "$had_user" = "true" ] && [ -f "$HOOKS_DIR/$name.pre-mb-backup" ]; then
+      mv "$HOOKS_DIR/$name.pre-mb-backup" "$HOOKS_DIR/$name"
+    fi
+  done
 
   rm -f "$MANIFEST"
   echo "[git-hooks] uninstalled from $HOOKS_DIR/"

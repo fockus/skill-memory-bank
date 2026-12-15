@@ -5,11 +5,30 @@ Managed by `/mb rules set` (rules profile); text outside this block is yours.
 
 ### Architecture
 
+**modular-monolith** — Modular Monolith: explicit module contracts, no cross-module internal access.
+- [block] explicit-module-boundaries: Each module exposes only its public API (package, index, facade). Other modules import the public API, never internal packages or classes.
+- [block] no-cross-module-internals: Cross-module direct access to internal types or DB tables is forbidden. Cross-module calls go through the module's public interface only.
+- [warn] module-owned-data: Each module owns its data (schema, tables, storage). Other modules query through the module's service API or events, not by joining tables directly.
+- [advisory] bounded-by-domain: Module boundaries follow domain/business cohesion, not technical layers. Prefer modules named after capabilities (billing, inventory) over technical concerns (controllers, services).
+
 **clean** — Clean Architecture: Infra→App→Domain layer direction, pure domain, DIP.
 - [block] layer-direction: Dependency direction: Infrastructure → Application → Domain. Domain layer has zero external (framework/DB/HTTP) imports. Violations are hard architecture errors.
 - [block] domain-pure: Domain entities and use-cases depend only on each other and stdlib. No ORM annotations, HTTP status codes, or framework annotations in domain classes.
 - [warn] dip: High-level modules define interfaces (ports). Low-level modules implement them (adapters). Dependency inversion enables replacing infrastructure without touching domain.
 - [advisory] use-case-per-action: Each use-case class or function represents a single business action. Avoid fat service classes with 10+ methods — split by cohesion.
+
+**fsd** — Feature-Sliced Design: layer direction app→pages→widgets→features→entities→shared, public slice API.
+- [block] import-direction: Imports flow downward only: app→pages→widgets→features→entities→shared. No slice may import from a higher layer. Cross-slice imports at the same layer go through widgets/pages.
+- [block] public-slice-api: Each slice exposes its public API through a single index.ts. External code imports only from the index; internal modules are private to the slice.
+- [warn] no-cross-slice-internals: Direct imports of internal slice files (e.g. features/auth/model/store.ts) from other features are forbidden. Use the public index API or lift shared logic to a lower layer.
+- [advisory] shared-layer-generic: The shared layer contains only generic, reusable utilities with no business logic. Business logic belongs in entities, features, or higher layers.
+
+**ddd** — Domain-Driven Design: bounded contexts, aggregates, repositories as interfaces.
+- [warn] bounded-contexts: Each bounded context has its own domain model and ubiquitous language. Do not share domain entities across contexts; translate at the anti-corruption layer.
+- [warn] aggregates: Aggregates enforce consistency within their boundary. External code accesses aggregates only through their root. IDs are the only cross-aggregate references allowed.
+- [warn] repositories-as-interfaces: Repositories are interfaces in the domain layer; infrastructure provides implementations. Repository methods work with aggregate roots, not raw query results.
+- [advisory] ubiquitous-language: Class, method, and variable names must reflect the domain's ubiquitous language. Rename when domain experts use different terms — code and language must match.
+- [advisory] domain-events: Significant state transitions emit domain events. Events are named in past tense (OrderPlaced, PaymentConfirmed). Subscribers handle events without knowing the publisher.
 
 ### Principles
 

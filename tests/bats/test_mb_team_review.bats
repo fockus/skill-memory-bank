@@ -30,7 +30,7 @@ dirty_master() {
   master 1 <<'JSON'
 {"verdict": "CHANGES_REQUESTED", "counts": {"blocker": 0, "major": 1, "medium": 1, "minor": 1},
  "issues": [
-  {"id": "M-1", "severity": "major", "category": "logic", "file": "src/a/x.py", "line": 1, "message": "wrong branch", "owner": "A"},
+  {"id": "M-1", "severity": "major", "category": "logic", "file": "src/a/x.py", "line": 1, "message": "wrong branch", "owner": "A", "evidence": "code: src/a/x.py:1 if x:"},
   {"id": "M-2", "severity": "medium", "category": "tests", "file": "src/b/y.py", "line": 1, "message": "no test"},
   {"id": "M-3", "severity": "minor", "category": "code_rules", "file": "src/b/y.py", "line": 1, "message": "name"}],
  "previous_issues": []}
@@ -158,7 +158,7 @@ JSON
   master 1 <<<'{"verdict": "APPROVED", "counts": '
   run rv gate --cycle 1
   [ "$status" -eq 2 ]
-  master 1 <<<'{"verdict": "CHANGES_REQUESTED", "counts": {"blocker": 0, "major": 1, "minor": 0}, "issues": [{"severity": "major", "category": "x", "file": "a", "line": 1, "message": "no id"}]}'
+  master 1 <<<'{"verdict": "CHANGES_REQUESTED", "counts": {"blocker": 0, "major": 1, "minor": 0}, "issues": [{"severity": "major", "category": "x", "file": "a", "line": 1, "message": "no id", "evidence": "code: a:1 x"}]}'
   run rv gate --cycle 1
   [ "$status" -eq 2 ]
   [[ "$output" == *"issues [0] have no string id"* ]]
@@ -179,7 +179,7 @@ assert g["actions"] == ["stop_human review-cycles"], g["actions"]
 @test "gate: an issue in a file no track owns is listed as unowned" {
   master 1 <<'JSON'
 {"verdict": "CHANGES_REQUESTED", "counts": {"blocker": 1, "major": 0, "minor": 0},
- "issues": [{"id": "M-7", "severity": "blocker", "category": "security", "file": "docs/x.md", "line": 2, "message": "leak"}],
+ "issues": [{"id": "M-7", "severity": "blocker", "category": "security", "file": "docs/x.md", "line": 2, "message": "leak", "evidence": "code: docs/x.md:2 token=abc"}],
  "previous_issues": []}
 JSON
   run rv gate --cycle 1
@@ -212,7 +212,7 @@ assert g["unowned"] == ["M-7"] and g["actions"] == ["stop_human review-unowned"]
   dirty_master
   rv external --name astra --cycle 1 --rev "$REV" >/dev/null
   d="$(ext_dir 1)"
-  echo '[{"id": "A1-1", "severity": "major", "lens": "security", "file": "src/b/y.py", "line": 1, "scenario": "secret logged", "fix": "mask"}]' >"$d/findings.json"
+  echo '[{"id": "A1-1", "severity": "major", "lens": "security", "file": "src/b/y.py", "line": 1, "scenario": "secret logged", "evidence": "code: src/b/y.py:1 log(secret)", "fix": "mask"}]' >"$d/findings.json"
   echo '[]' >"$d/prior-closure.json"
   run rv ingest --name astra --cycle 1
   [ "$status" -eq 0 ]
@@ -231,7 +231,7 @@ assert g["fixes"]["B"] == ["M-2", "A1-1"], g["fixes"]
   [ "$output" = "1" ]
 }
 
-@test "ingest: a finding without file, line or severity is rejected with exit 2" {
+@test "ingest: a finding without file, line, severity or a major's proof is rejected with exit 2" {
   rv external --name astra --cycle 1 --rev "$REV" >/dev/null
   d="$(ext_dir 1)"; echo '[]' >"$d/prior-closure.json"
   for bad in \
@@ -239,6 +239,7 @@ assert g["fixes"]["B"] == ["M-2", "A1-1"], g["fixes"]
     '[{"id": "x", "severity": "major", "lens": "logic", "file": "a", "scenario": "s"}]' \
     '[{"id": "x", "lens": "logic", "file": "a", "line": 1, "scenario": "s"}]' \
     '[{"id": "x", "severity": "low", "lens": "logic", "file": "a", "line": 1, "scenario": "s"}]' \
+    '[{"id": "x", "severity": "major", "lens": "logic", "file": "a", "line": 1, "scenario": "s"}]' \
     '[{"id": "x", "severity": "major"'; do
     echo "$bad" >"$d/findings.json"
     run rv ingest --name astra --cycle 1

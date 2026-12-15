@@ -113,7 +113,8 @@ assert d["verdict"] == "CHANGES_REQUESTED", d
 assert d["counts"] == {"blocker": 1, "major": 0, "medium": 1, "minor": 1}, d
 first = d["issues"][0]
 assert first == {"severity": "blocker", "category": "qa", "file": "login.md", "line": 2,
-                 "message": "BUG-002 Login returns 500", "fix": ""}, first
+                 "message": "BUG-002 Login returns 500", "fix": "",
+                 "evidence": "run: QA login.md, step 2 -> BUG-002 observed"}, first
 assert [i["severity"] for i in d["issues"]] == ["blocker", "medium", "minor"], d
 assert d["issues"][1]["file"] == "qa/bugs.md" and d["issues"][1]["line"] == 0, d'
 }
@@ -149,9 +150,39 @@ assert d["counts"]["major"] == 2 and d["counts"]["blocker"] == 0, d'
 
 # ── gate: one deterministic QA gate for /mb work §5c2 (open bugs of one run vs qa.gate) ──
 
-@test "gate on an empty registry passes" {
+# _report <run> <status>... — qa/runs/<run>/report.md with one Results row per status.
+_report() {
+  local run="$1" st i=0; shift
+  mkdir -p "$MB/qa/runs/$run"
+  {
+    printf '# QA %s\n\n## Results\n| Scenario | Status | Step | Bug | Evidence |\n|---|---|---|---|---|\n' "$run"
+    for st in "$@"; do i=$((i + 1)); printf '| case%s | %s | — | — | — |\n' "$i" "$st"; done
+    printf '\n## Bugs\n- none\n\n## Not verified\n- none\n\n## Cleanup\n- complete\n'
+  } > "$MB/qa/runs/$run/report.md"
+}
+
+@test "gate on an empty registry with an executed report passes" {
+  _report r1 PASS
   run bash "$BUG" --mb "$MB" gate --run r1
   [ "$status" -eq 0 ]
+}
+
+@test "gate on a run that never ran (no report) is not a pass" {
+  run bash "$BUG" --mb "$MB" gate --run never-ran-xyz
+  [ "$status" -eq 2 ]
+  assert_substring "$output" "no QA evidence"
+}
+
+@test "gate refuses a report with a BLOCKED or SKIP row or no executed scenario" {
+  _report r1 PASS BLOCKED
+  run bash "$BUG" --mb "$MB" gate --run r1
+  [ "$status" -eq 2 ]
+  _report r1 SKIP
+  run bash "$BUG" --mb "$MB" gate --run r1
+  [ "$status" -eq 2 ]
+  _report r1
+  run bash "$BUG" --mb "$MB" gate --run r1
+  [ "$status" -eq 2 ]
 }
 
 @test "gate fails on an open critical of that run" {
@@ -163,6 +194,7 @@ assert d["counts"]["major"] == 2 and d["counts"]["blocker"] == 0, d'
 @test "gate passes with only medium and low open by default" {
   _add medium "Slow search" '- Run: r1\n'
   _add low "Footer typo" '- Run: r1\n'
+  _report r1 PASS FAIL
   run bash "$BUG" --mb "$MB" gate --run r1
   [ "$status" -eq 0 ]
 }
@@ -177,6 +209,7 @@ assert d["counts"]["major"] == 2 and d["counts"]["blocker"] == 0, d'
   _add critical "Seen in r2" '- Run: r2\n'
   _add critical "Fixed in r1" '- Run: r1\n'
   bash "$BUG" --mb "$MB" set BUG-002 fixed
+  _report r1 PASS
   run bash "$BUG" --mb "$MB" gate --run r1
   [ "$status" -eq 0 ]
 }

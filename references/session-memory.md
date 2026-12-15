@@ -116,7 +116,8 @@ report rather than being omitted.
   └─► SessionStart event
         ├─► catchup: summarize any stale summarized:false files from prior sessions
         ├─► rebuild _recent.md if stale
-        └─► inject _recent.md content into agent context (size-capped)
+        └─► inject _recent.md as one line per session (≤3; sessions that open with a
+            subagent brief are skipped) and the orchestrator console while it is live
 
 [each turn]
   └─► append turn entry to Live log (idempotent by turn index/sequence)
@@ -179,6 +180,12 @@ report rather than being omitted.
   └─► semantic: optional vector index (requires fastembed venv + mb-reindex.sh)
         └─► when unavailable → silently fall back to lexical
 ```
+
+Lexical recall skips `notes/archive/`. Per-prompt injection (`mb-semantic-recall.sh`) keeps at
+most two hits whose idf-weighted query coverage clears the floor in `hooks/lib/recall_floor.py`
+(method and numbers next to the constant; `MB_RECALL_FLOOR`, 0 = off); none clears it → nothing
+is injected. Agreements retired by `mb-agree.sh` (`[superseded by AGR-N]`, `[rejected]`) are
+labelled and ranked last.
 
 ## Doctor checks
 

@@ -176,12 +176,10 @@ def codex_global_agents(tmp_path_factory: pytest.TempPathFactory) -> str:
 @pytest.mark.parametrize(
     "rule_token",
     [
-        "TDD",
-        "SOLID",
-        "Clean Architecture",
-        "DRY",
-        "KISS",
-        "YAGNI",
+        "Evidence before",
+        "Protected files",
+        "Scoped `git add`",
+        "Fail Fast",
         "[MEMORY BANK: ABSENT]",
     ],
 )
@@ -190,8 +188,8 @@ def test_codex_global_agents_section_embeds_rules_only_baseline(
     rule_token: str,
 ) -> None:
     """`~/.codex/AGENTS.md` is loaded by Codex even without a project
-    `.memory-bank/` — it must carry the always-on quality rules
-    (TDD/SOLID/Clean Architecture/DRY/KISS/YAGNI) and the rules-only marker
+    `.memory-bank/` — it must carry the always-on constraints and outcome rules
+    (method rules such as TDD/SOLID come from a profile) and the rules-only marker
     `[MEMORY BANK: ABSENT]`, so Codex respects the same baseline as
     Claude/Cursor/Pi.
     """

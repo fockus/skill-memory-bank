@@ -29,6 +29,7 @@ LEGACY_KEYS = [
     "kind",
     "covers",
     "discipline",
+    "autonomy",  # calm items carry the autonomy contract (performance-simplification Stage 9)
     "model_source",
     "cost",
     "host",
@@ -37,7 +38,7 @@ LEGACY_KEYS = [
     "final_verify",
 ]
 # Model-routing fields depend on pipeline.default.yaml, not on this stage.
-ROUTING_KEYS = {"model", "thinking", "discipline", "model_source", "cost", "step_models"}
+ROUTING_KEYS = {"model", "thinking", "discipline", "autonomy", "model_source", "cost", "step_models"}
 
 
 def _bank(tmp_path: Path) -> Path:

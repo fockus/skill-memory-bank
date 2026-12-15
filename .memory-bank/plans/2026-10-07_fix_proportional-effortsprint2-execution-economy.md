@@ -126,6 +126,8 @@ best practices для Claude 4.x: агрессивные формулировк�
 <!-- mb-stage:4 -->
 ### Stage 4: Замер на боевых задачах
 
+> The open "After" measurement is filled by Stage 8 of [performance-simplification](2026-12-13_fix_performance-simplification.md) (2026-12-13).
+
 **What to do:**
 - `scripts/mb-effort-report.sh <session-jsonl>…`: из транскриптов Claude Code (usage tokens, длительность) и
   `git diff --stat` диапазона задачи — токены, время, добавленные тесты, новые/изменённые документы.

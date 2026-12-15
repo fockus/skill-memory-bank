@@ -31,11 +31,9 @@
 # a caller pass --run-id for other reasons (budget's existing run_id-mismatch
 # guard, I-093) without accidentally isolating it.
 #
-# The claim index lives at <bank>/.work-state/by-source/<hash-of-source>, a
-# one-line file containing the owning run_id (chosen over a symlink for
-# portability across filesystems that don't support them). All index reads
-# are fail-safe: a missing/unreadable/corrupt entry degrades to "" (treated
-# as "unclaimed"), never an error.
+# by-source/<hash> points to the owner of a legacy source or located item.
+# The mbw_index_* helpers retain the original legacy interface. New admission
+# and release share a lock in mb_work_claims.py.
 
 # shellcheck shell=bash
 
@@ -148,33 +146,12 @@ except Exception:
 ' 2>/dev/null || printf '\n'
 }
 
-# $1 = bank, $2 = state-file path → releases the claim recorded by that
-# state's `source` field, if any. Fail-safe: a missing/empty source (or a
-# read error via mbw_read_field) is a silent no-op; always exit 0.
+# Release only the index entry still owned by this slot, including after takeover.
 mbw_release_claim() {
-  local bank="$1" state="$2" src
-  src=$(mbw_read_field "$state" "source")
-  if [ -n "$src" ]; then
-    mbw_index_del "$bank" "$src"
-  fi
-  return 0
+  python3 "$(dirname "${BASH_SOURCE[0]}")/mb_work_claims.py" release "$1" "$2"
 }
 
-# $1 = bank, $2 = source, $3 = own run_id → echoes the run_id of a live
-# foreign claim on <source> (a different run whose own slot exists and whose
-# phase != done), or "" when unclaimed / self-claimed / the claimant's slot
-# is missing or done. Fail-safe: never errors, always exit 0.
+# Path lookups are advisory. Only atomic admission may start a worker.
 mbw_claim_conflict() {
-  local bank="$1" source="$2" own="$3" claimant claimant_state
-  claimant=$(mbw_index_get "$bank" "$source")
-  if [ -z "$claimant" ] || [ "$claimant" = "$own" ]; then
-    printf '\n'
-    return 0
-  fi
-  claimant_state=$(mbw_state_slot "$bank" "$claimant")
-  if [ -f "$claimant_state" ] && [ "$(mbw_read_field "$claimant_state" "phase")" != "done" ]; then
-    printf '%s\n' "$claimant"
-  else
-    printf '\n'
-  fi
+  python3 "$(dirname "${BASH_SOURCE[0]}")/mb_work_claims.py" lookup "$1" "$2" "$3" || true
 }

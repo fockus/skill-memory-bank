@@ -7,8 +7,14 @@ CLI (invoked by `mb-profile.sh key-rules` and `mb-rules.sh render`):
     python3 -m memory_bank_skill.key_rules resolve [--user=<path>] [--project=<path>]
         [--catalog=<path>] [--json]
     python3 -m memory_bank_skill.key_rules block --pointer=<line> [--base=<resolved.json>] [--stamp=<s>]
+        [--index=<rag status>] [--phases=inline|hook]
         (resolved JSON on stdin; --base = the user-level selection → delta block, AGR-083;
-        --stamp = freshness stamp line after the start marker, project blocks only)
+        --stamp = freshness stamp line after the start marker, project blocks only;
+        --index = the project's `mb-rag.py status`: ready/stale add the code_context line;
+        --phases=hook leaves the build-phase rules to hooks/mb-phase-context.sh)
+    python3 -m memory_bank_skill.key_rules phase build [--no-bank]   (resolved JSON on stdin → the rule lines;
+        --no-bank: a project without a Memory Bank, AGR-138)
+    python3 -m memory_bank_skill.key_rules phase-mode <settings.json>...   (prints hook|inline)
 """
 
 from __future__ import annotations
@@ -32,6 +38,9 @@ BLOCK_START = "<!-- mb-key-rules:start -->"
 BLOCK_END = "<!-- mb-key-rules:end -->"
 STRICT_REPLACES = "targeted-verification"
 STRICT_ID = "strict-discipline"
+# The autonomy contract is for strong models; a strict (small) model follows the method rules.
+STRICT_DROPS = ("autonomy",)
+BUILD_PHASE = "build"
 # Former catalog toggles now set through the profile `architecture` field (AGR-076).
 MOVED_TO_ARCHITECTURE = ("clean-architecture", "fsd", "ddd-folders", "mobile-udf", "backend-macro")
 _SET_HINT = {"architecture": "architecture <name[,name]|custom:text>", "quality.tdd": "tdd on|off|small+",
@@ -84,6 +93,16 @@ def validate_key_rules(value: object, catalog: dict) -> list[ValidationError]:
     return errors
 
 
+def drop_locked_disables(data: dict, catalog: dict) -> dict:
+    """`data` without `key_rules.disabled` ids of locked rules: a rule locked by an upgrade stays on
+    and the rest of an older selection still loads."""
+    disabled = (data.get("key_rules") or {}).get("disabled")
+    if not isinstance(disabled, list):
+        return data
+    locked = {r["id"] for r in catalog["rules"] if r["locked"]}
+    return {**data, "key_rules": {**data["key_rules"], "disabled": [i for i in disabled if i not in locked]}}
+
+
 def profile_layer(data: dict) -> dict:
     """The profile's key_rules buckets with `quality.principles` folded in — the only switch
     for the four principle rules (validation keeps their ids out of the buckets)."""
@@ -107,7 +126,7 @@ def resolve_key_rules(user: dict | None, project: dict | None, catalog: dict) ->
     for layer in (user or {}, project or {}):
         active.update(dict.fromkeys(layer.get("enabled", []), True))
         active.update({i: False for i in layer.get("disabled", []) if i in active})
-    keys = ("id", "group", "text", "locked", "ref", "source", "variants")
+    keys = ("id", "group", "class", "phase", "text", "locked", "ref", "source", "variants")
     rules = [{k: r[k] for k in keys if k in r} for r in catalog["rules"] if active[r["id"]] or r["locked"]]
     custom = [*(user or {}).get("custom", []), *(project or {}).get("custom", [])]
     return {"rules": rules, "custom": custom}
@@ -118,13 +137,21 @@ def _architecture_lines(arch: dict) -> list[str]:
     return lines + ([f"Architecture: {arch['custom']}"] if arch["custom"] else [])
 
 
+# Setting behind each `source` row; a `project` row renders only once a profile sets it.
+_SOURCE_KEY = {"architecture": "architecture", "quality.tdd": "quality.tdd",
+               "quality.testing_trophy": "quality.testing_trophy", "quality.coverage": "quality.coverage.enabled"}
+
+
 def apply_settings(rules: list[dict], settings: dict) -> list[dict]:
     """Expand the `source` rows from the resolved profile settings (`quality.resolve_quality`):
-    architecture → one line per selected preset; tdd/trophy off → no line; coverage → thresholds."""
+    architecture → one line per selected preset; tdd/trophy off → no line; coverage → thresholds.
+    A `project`-class row whose setting is still the built-in default renders nothing."""
     q, out = settings["quality"], []
     for rule in rules:
-        base = {k: v for k, v in rule.items() if k not in ("source", "variants")}
+        base = {k: v for k, v in rule.items() if k not in ("source", "variants", "class")}
         source = rule.get("source")
+        if source and rule.get("class") == "project" and settings["sources"][_SOURCE_KEY[source]] == "default":
+            continue
         if source == "architecture":
             out += [{**base, "text": text} for text in _architecture_lines(settings["architecture"])]
         elif source == "quality.tdd" and q["tdd"] != "off":
@@ -149,12 +176,12 @@ def resolve_effective(user: dict | None, project: dict | None, catalog: dict | N
 
 def _rows(resolved: dict, catalog: dict | None) -> list[tuple[str, str]]:
     """(id, text) per rendered rule line. `discipline: strict` swaps the calm `targeted-verification`
-    line for the catalog `strict_lines` (Iron Law essence); `auto` renders calm — the host's main
-    model is unknown here."""
+    line for the catalog `strict_lines` (Iron Law essence) and drops the autonomy contract; `auto`
+    renders calm — the host's main model is unknown here."""
     rules = resolved["rules"]
     if resolved.get("discipline") != "strict":
         return [(r["id"], r["text"]) for r in rules]
-    rows = [(r["id"], r["text"]) for r in rules if r["id"] != STRICT_REPLACES]
+    rows = [(r["id"], r["text"]) for r in rules if r["id"] != STRICT_REPLACES and r["id"] not in STRICT_DROPS]
     return rows + [(STRICT_ID, line) for line in (catalog or load_catalog())["strict_lines"]]
 
 
@@ -179,14 +206,70 @@ def _delta_lines(resolved: dict, base: dict, catalog: dict | None) -> list[str]:
     return lines
 
 
+INDEX_READY = ("ready", "stale")
+
+
+def without_phase(resolved: dict, phase: str = BUILD_PHASE) -> dict:
+    """`resolved` minus the rules a phase hook delivers when that phase starts."""
+    return {**resolved, "rules": [r for r in resolved["rules"] if r.get("phase") != phase]}
+
+
+def phase_lines(resolved: dict, phase: str = BUILD_PHASE, bank: bool = True) -> list[str]:
+    """The effective rule lines of one phase, as `hooks/mb-phase-context.sh` shows them.
+
+    Without a Memory Bank (AGR-138) no architecture or test-style default applies: the four
+    principles, the locked lines, and "match the conventions already in the code"."""
+    rules = [r for r in resolved["rules"] if r.get("phase") == phase]
+    if not bank:
+        rules = [r for r in rules if r["id"] in PRINCIPLE_IDS or r.get("locked")]
+        rules.append({"text": load_architecture_preset("existing")["one_liner"]})
+    return [f"- {r['text']}" for r in rules]
+
+
+PHASE_HOOK = "mb-phase-context.sh"
+
+
+def _settings(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def phase_mode(settings_paths: list[Path]) -> str:
+    """`hook` when the Claude Code settings that apply register `mb-phase-context.sh` for file
+    edits (AGR-137), else `inline`. The first path is the user settings.json (its unreadable or
+    missing state is unknown → inline); later paths (project settings) may add the hook or switch
+    every hook off with `disableAllHooks`. A user who removed the hook gets the rules inline."""
+    layers = [_settings(p) for p in settings_paths]
+    if layers[0] is None or any((d or {}).get("disableAllHooks") is True for d in layers):
+        return "inline"
+    for data in filter(None, layers):
+        for entry in ((data.get("hooks") or {}).get("PreToolUse") or []):
+            if not isinstance(entry, dict) or "Edit" not in str(entry.get("matcher") or "").split("|"):
+                continue
+            if any(isinstance(h, dict) and PHASE_HOOK in str(h.get("command", "")) for h in entry.get("hooks") or []):
+                return "hook"
+    return "inline"
+
+
 def render_block(resolved: dict, pointer: str, catalog: dict | None = None, base: dict | None = None,
-                 stamp: str | None = None) -> str:
+                 stamp: str | None = None, index: str | None = None, phases: str = "inline") -> str:
     """The managed Key rules block, then the pointer line.
 
     Full (base None): one line per rule, custom last. Delta (`base` = the user-level selection,
     AGR-083): only the project's differences — hosts with a global instructions file already load
     the full block there; no differences → one line saying the global Key rules apply.
+    `index` = the project's `mb-rag.py status`; the `code_context` line appears only for a built index.
+    `phases="hook"` (Claude Code files): the build-phase rules arrive with the first file edit instead.
     """
+    if phases == "hook":
+        resolved = without_phase(resolved)
+        base = without_phase(base) if base is not None else None
+    if index in INDEX_READY:
+        line = {"id": "code-context", "text": (catalog or load_catalog())["index_line"]}
+        resolved = {**resolved, "rules": [*resolved["rules"], line]}
     if base is None:
         lines = [f"- {text}" for _, text in _rows(resolved, catalog)]
         lines += [f"- {c} (your rule)" for c in resolved["custom"]]
@@ -203,7 +286,7 @@ def _read_layer(path: str | None, catalog: dict) -> tuple[dict | None, list[Vali
     """The profile at `path` (None when absent or invalid) and its key_rules/quality errors."""
     if not path or not Path(path).is_file():
         return None, []
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = drop_locked_disables(json.loads(Path(path).read_text(encoding="utf-8")), catalog)
     errors = validate_key_rules(data.get("key_rules", {}), catalog) + validate_settings(data)
     return (None if errors else data), errors
 
@@ -213,7 +296,14 @@ def _cli_main(argv: list[str]) -> int:
         opts = dict(a[2:].split("=", 1) for a in argv[1:] if a.startswith("--") and "=" in a)
         base = json.loads(Path(opts["base"]).read_text(encoding="utf-8")) if "base" in opts else None
         sys.stdout.write(render_block(json.load(sys.stdin), opts.get("pointer", ""), base=base,
-                                      stamp=opts.get("stamp")))
+                                      stamp=opts.get("stamp"), index=opts.get("index"),
+                                      phases=opts.get("phases", "inline")))
+        return 0
+    if argv and argv[0] == "phase-mode":
+        print(phase_mode([Path(a) for a in argv[1:]]) if len(argv) > 1 else "inline")
+        return 0
+    if len(argv) >= 2 and argv[0] == "phase":
+        print("\n".join(phase_lines(json.load(sys.stdin), argv[1], bank="--no-bank" not in argv)))
         return 0
     if not argv or argv[0] != "resolve":
         print("Usage: key_rules.py resolve [--user=<p>] [--project=<p>] [--catalog=<p>] [--json]", file=sys.stderr)

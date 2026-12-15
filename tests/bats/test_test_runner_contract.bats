@@ -86,9 +86,11 @@ setup() {
   grep -Fq 'duration_ms' "$PROMPT"
 }
 
-@test "plan-verifier.md Step 3.5 runs mb-test-run.sh itself (it has no Agent tool to delegate)" {
+@test "plan-verifier.md Step 3.5 runs the tests itself (it has no Agent tool to delegate)" {
   [ -f "$PV" ]
-  grep -Fq 'mb-test-run.sh" --dir . --out json' "$PV"
+  grep -Fq 'mb-test-run.sh" --files <Item files> --out json' "$PV"
+  # The full suite goes through the evidence store, which runs mb-test-run.sh --dir <repo>.
+  grep -Fq 'mb-evidence.py" test --full' "$PV"
   run grep -E '^tools:.*\bAgent\b' "$PV"
   [ "$status" -ne 0 ]
 }

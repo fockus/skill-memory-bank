@@ -1,0 +1,21 @@
+{
+  "preset_version": 1,
+  "kind": "architecture",
+  "name": "existing",
+  "description": "Existing codebase: the conventions already in the code win over the skill defaults.",
+  "one_liner": "Existing code: match its conventions (naming, layering, test style); they win over skill defaults",
+  "mechanical": false,
+  "rules": [
+    {
+      "rule_id": "architecture.existing.match-surrounding-code",
+      "severity": "warn",
+      "guidance": "An edit follows the naming, layering, error handling and test style of the code around it. A structure finding cites that convention (file:line), not a skill default."
+    },
+    {
+      "rule_id": "architecture.existing.new-modules",
+      "severity": "advisory",
+      "guidance": "A new module follows the pattern of its closest sibling module; where none exists, the base rules (SOLID, DRY, KISS, YAGNI) decide."
+    }
+  ],
+  "see_also": []
+}

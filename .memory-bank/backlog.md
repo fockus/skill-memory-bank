@@ -1216,6 +1216,7 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-309 — mb-done-gates: default to scope=touched or a quick subset locally; local scope=full takes >45 min on macOS (no timeout binary), CI sharding is the fast path [LOW, NEW, 2026-11-20]
 **Type:** IDEA
 
+
 ### I-310 — memory-bank Hermes SOUL sync: make a leftover swap temp after a second-exchange failure or crash discoverable on next sync (warn, never delete); treat as retryable [LOW, NEW, 2026-11-20]
 **Type:** IDEA
 
@@ -1242,3 +1243,73 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 
 ### I-316 — tests: 0444 SOUL test fails under root (CAP_DAC_OVERRIDE); first-start concurrency test does not exercise the race [LOW, NEW, 2026-11-20]
 **Type:** IDEA
+
+
+### I-317 — test_project_blocks_freshness.bats #48: $((10#$t)) breaks when the shell prints time with a decimal comma (ru locale); force LC_ALL=C for the timing [LOW, NEW, 2026-11-20]
+**Type:** IDEA
+
+
+### I-318 — Flaky bats: update-notify warm cache renders the notice in well under 100ms — падает под параллельной нагрузкой (полный набор -j 8), отдельно проходит (2/3) [LOW, NEW, 2026-12-07]
+**Type:** IDEA
+
+## Archived plans
+
+- 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)
+- 2026-11-20: Plan: feature — mb-research-tooling-core → archived (was: plans/done/2026-06-09_feature_mb-research-tooling-core.md)
+- 2026-11-20: Plan: feature — Handoff 2.0 (S3 of harness-upgrade) → archived (was: plans/done/2026-05-23_feature_handoff-v2.md)
+- 2026-11-20: Plan: refactor — v4-audit-remediation → archived (was: plans/done/2026-04-25_refactor_v4-audit-remediation.md)
+- 2026-11-20: I-004 — Auto-commit hook после `/mb done` → archived (was: plans/done/2026-04-25_feature_i004-auto-commit.md)
+- 2026-11-20: Feature: Phase 3 Sprint 2 — `/mb work` execution engine + 9 role-agents → archived (was: plans/done/2026-04-25_feature_phase3-sprint2-work-engine.md)
+- 2026-11-20: Plan: refactor — core-files-v3-1 → archived (was: plans/done/2026-04-21_refactor_core-files-v3-1.md)
+- 2026-11-20: Feature: Phase 4 Sprint 1 — 4 critical hooks → archived (was: plans/done/2026-04-25_feature_phase4-sprint1-critical-hooks.md)
+- 2026-11-20: Plan: Session-memory + code-graph hardening → archived (was: plans/done/2026-07-15_feature_session-memory-graph-hardening.md)
+- 2026-11-20: Feature: Phase 3 Sprint 3 — review-loop ядро → archived (was: plans/done/2026-04-25_feature_phase3-sprint3-review-loop.md)
+- 2026-11-20: Plan: feature — global-storage-core → archived (was: plans/done/2026-05-21_feature_global-storage.md)
+- 2026-11-20: Plan: feature — Work loop 2.0 (S2 of harness-upgrade) → archived (was: plans/done/2026-05-23_feature_work-loop-v2.md)
+- 2026-11-20: Plan: refactor — agents-quality → archived (was: plans/done/2026-04-21_refactor_agents-quality.md)
+- 2026-11-20: Fix: Logic Correctness & Portability → archived (was: plans/done/2026-06-23_fix_logic-correctness-portability.md)
+- 2026-11-20: Fix: /mb work engine resilience (durable loop-state · deterministic checkbox flip · lenient external review · codex preflight) → archived (was: plans/done/2026-07-04_fix_mb-work-resilience.md)
+- 2026-11-20: Docs site (MkDocs Material) + landing refresh → archived (was: plans/done/2026-07-15_feature_docs-site-and-landing-refresh.md)
+- 2026-11-20: Plan: refactor — rules-context-economy → archived (was: plans/done/2026-06-07_refactor_rules-context-economy.md)
+- 2026-11-20: Feature: Code-Graph Activation (Path A — all four steps) → archived (was: plans/done/2026-07-04_feature_code-graph-activation.md)
+- 2026-11-20: Plan: feature — Reviewer 2.0 (S1 of harness-upgrade) → archived (was: plans/done/2026-05-23_feature_reviewer-v2.md)
+- 2026-11-20: Cursor Global Parity — план → archived (was: plans/done/2026-04-20_feature_cursor-global-parity.md)
+- 2026-11-20: Plan: refactor — docs-codebase-folder → archived (was: plans/done/2026-04-21_refactor_docs-codebase-folder.md)
+- 2026-11-20: Fix: Verification Gates Fail-Closed → archived (was: plans/done/2026-06-23_fix_verification-gates.md)
+- 2026-11-20: Plan: fix — mb-work-cost-diet · Sprint 1 «context-diet + измерение» → archived (was: plans/done/2026-09-05_fix_mb-work-cost-diet-sprint1.md)
+- 2026-11-20: План: refactor — skill-v2 → archived (was: plans/done/2026-04-19_refactor_skill-v2.md)
+- 2026-11-20: Feature: Phase 4 Sprint 2 — `--slim`/`--full` end-to-end + sprint_context_guard → archived (was: plans/done/2026-04-25_feature_phase4-sprint2-slim-and-context-guard.md)
+- 2026-11-20: Feature — Code-graph analytics layer (ports from graphify) → archived (was: plans/done/2026-06-06_feature_codegraph-analytics.md)
+- 2026-11-20: Plan: architecture — graph-rag-lite-code-context → archived (was: plans/done/2026-05-21_architecture_graph-rag-lite-code-context.md)
+- 2026-11-20: Plan: refactor — sdd-traceability-docs → archived (was: plans/done/2026-05-21_refactor_sdd-traceability-docs.md)
+- 2026-11-20: Skill v2 — Phase 1 Sprint 1: Rename Migration (v1 → v2) → archived (was: plans/done/2026-04-22_refactor_skill-v2-phase1-sprint1-rename.md)
+- 2026-11-20: Fix: Security Hardening → archived (was: plans/done/2026-06-23_fix_security-hardening.md)
+- 2026-11-20: Feature: Phase 3 Sprint 1 — `/mb config` + `pipeline.yaml` → archived (was: plans/done/2026-04-25_feature_phase3-sprint1-config-pipeline.md)
+- 2026-11-20: Update notification + cross-install upgrade → archived (was: plans/done/2026-07-13_feature_update-notify.md)
+- 2026-11-20: Plan: feature — session-memory & MB hygiene gaps (A1–A6) → archived (was: plans/done/2026-06-08_feature_session-memory-gaps.md)
+- 2026-11-20: Feature: Phase 2 Sprint 1 — `/mb discuss` + EARS validator + `context/<topic>.md` → archived (was: plans/done/2026-04-25_feature_phase2-sprint1-discuss-ears.md)
+- 2026-11-20: Plan: feature — rule-profiles-and-stack-presets → archived (was: plans/done/2026-05-21_feature_rule-profiles-and-stack-presets.md)
+- 2026-11-20: Install Idempotency Fix — `3.0.0-rc3` → archived (was: plans/done/2026-04-20_bugfix_install-idempotency.md)
+- 2026-11-20: Plan: feature — global-storage-agent-support → archived (was: plans/done/2026-05-21_feature_global-storage-agent-support.md)
+- 2026-11-20: Plan: refactor — commands-audit-fixes → archived (was: plans/done/2026-04-21_refactor_commands-audit-fixes.md)
+- 2026-11-20: Fix: Install reliability + cross-agent parity → archived (was: plans/done/2026-07-04_fix_install-and-cross-agent-parity.md)
+- 2026-11-20: Refactor: Sprint 3 — Multi-Active Plan Checklist Collision Fix (I-028) → archived (was: plans/done/2026-04-25_refactor_sprint3-multi-active-fix.md)
+- 2026-11-20: Fix: Session-capture correctness + Memory-Bank drift hygiene → archived (was: plans/done/2026-07-04_fix_session-capture-and-mb-hygiene.md)
+- 2026-11-20: Fix: safe PARALLEL `/mb work` runs (per-run state+budget · claim-on-resolve · baseline-scoped diffs · concurrent core-file writes · Parallel-runs doc) → archived (was: plans/done/2026-07-04_fix_mb-work-parallel-runs.md)
+- 2026-11-20: Plan: fix — spec-group-round3-remediation → archived (was: plans/done/2026-07-18_fix_spec-group-round3-remediation.md)
+- 2026-11-20: Plan: refactor — sdd-task-model → archived (was: plans/done/2026-05-21_refactor_sdd-task-model.md)
+- 2026-11-20: I-033 — `mb-checklist-prune.sh` + checklist hard-cap enforcement → archived (was: plans/done/2026-04-25_refactor_checklist-prune-i033.md)
+- 2026-11-20: Review Findings Hardening and Installer Boundary Refactor → archived (was: plans/done/2026-04-21_refactor_review-hardening-installer-boundaries.md)
+- 2026-11-20: Skill v2 — Phase 1 Sprint 2: Roadmap Autosync + Traceability + Phase/Sprint/Task Parser → archived (was: plans/done/2026-04-22_refactor_skill-v2-phase1-sprint2-autosync.md)
+- 2026-11-20: Feature: Phase 2 Sprint 2 — `/mb sdd` + SDD-lite в `/mb plan` → archived (was: plans/done/2026-04-25_feature_phase2-sprint2-sdd-and-plan-lite.md)
+- 2026-11-20: План: refactor — skill v2.1 → v2.2 → v3.0 (путь к public-ready product) → archived (was: plans/done/2026-04-20_refactor_skill-v2.1.md)
+- 2026-11-20: Plan: refactor — sdd-work-engine → archived (was: plans/done/2026-05-21_refactor_sdd-work-engine.md)
+- 2026-11-20: Code graph — git co-change edges + module decomposition → archived (was: plans/done/2026-06-06_feature_codegraph-cochange.md)
+- 2026-11-20: Plan: refactor — Subagent strengthening (engineering-core composition) → archived (was: plans/done/2026-06-02_refactor_subagent-strengthening.md)
+- 2026-11-20: Plan: feature — landing-website → archived (was: plans/done/2026-04-21_feature_landing-website.md)
+- 2026-11-20: Sprint 1 — Skill audit: data safety → archived (was: plans/done/2026-09-13_fix_skill-audit-data-safety.md)
+- 2026-11-20: Code graph — opt-in LLM wiki + surprising connections + semantic search + suggested questions → archived (was: plans/done/2026-06-06_feature_graph-wiki-semantic.md)
+- 2026-11-20: Sprint 2 — Skill audit: runtime and command contracts → archived (was: plans/done/2026-09-13_fix_skill-audit-runtime.md)
+- 2026-11-20: Plan: fix — CI baseline (Wave 0 before Wave 1) → archived (was: plans/done/2026-05-24_fix_ci-baseline-wave-0.md)
+- 2026-11-20: Plan: fix — mb-work-cost-diet · Sprint 2 «work-loop-diet» → archived (was: plans/2026-09-05_fix_mb-work-cost-diet-sprint2.md)
+- 2026-11-20: Plan: fix — mb-work-cost-diet · Sprint 3 «instruction-diet + гигиена» → archived (was: plans/2026-09-05_fix_mb-work-cost-diet-sprint3.md)

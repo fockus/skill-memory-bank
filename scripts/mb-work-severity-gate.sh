@@ -9,6 +9,8 @@
 #   {"blocker":0,"major":0,"minor":0}
 # or normalized reviewer JSON from mb-work-review-parse.sh:
 #   {"verdict":"APPROVED","counts":{"blocker":0,"major":0,"minor":0},"issues":[]}
+# With an issues list, each count is raised to the number of listed issues of
+# that severity (never lowered).
 #
 # Resolves the severity gate from the opt-in `review:` block ▸ legacy
 # stage_pipeline[step=review] ▸ active workflow loop.severity_gate. When no
@@ -279,6 +281,21 @@ else:
 if not isinstance(counts, dict):
     sys.stderr.write("[severity-gate] counts must be an object\n")
     sys.exit(2)
+
+# Reviewer JSON carries its issues: a count is never lower than the issues of
+# that severity, so counts.blocker=0 cannot hide a listed blocker.
+issues = payload.get("issues") if "counts" in payload else None
+if isinstance(issues, list):
+    counts = dict(counts)
+    listed = {}
+    for item in issues:
+        sev = item.get("severity") if isinstance(item, dict) else None
+        if sev in ("blocker", "major", "medium", "minor"):
+            listed[sev] = listed.get(sev, 0) + 1
+    for sev, n in listed.items():
+        current = counts.get(sev, 0)
+        if isinstance(current, int) and not isinstance(current, bool) and current < n:
+            counts[sev] = n
 
 ignore_approval = os.environ.get("IGNORE_APPROVAL") == "1"
 

@@ -231,6 +231,7 @@ if _env_roots:
     ]
 else:
     test_roots = [mb.parent / "tests", mb / "tests"]
+ambiguous_tests: list[str] = []
 for root in test_roots:
     if not root.is_dir():
         continue
@@ -257,9 +258,22 @@ for root in test_roots:
             except ValueError:
                 rel = tf.as_posix()
         for req in hits:
-            for key in _targets_for_ref(req):
+            targets = _targets_for_ref(req)
+            if len(targets) > 1:
+                # A bare REQ-NNN that several specs define names one of them: keep the specs the
+                # test names (path or text); naming none, it proves no spec rather than every spec.
+                targets = [k for k in targets if re.search(rf"(?<![\w-]){re.escape(k[0])}(?![\w-])", rel + "\n" + content)]
+                if not targets:
+                    ambiguous_tests.append(f"{rel}: {req}")
+            for key in targets:
                 existing = reqs[key]["tests"]
                 reqs[key]["tests"] = (existing + " " if existing else "") + rel
+
+if ambiguous_tests:
+    sys.stderr.write(
+        f"[traceability-gen] {len(ambiguous_tests)} test reference(s) match a REQ of several specs and name none "
+        f"of them, not counted (name the spec, e.g. spec-name:REQ-NNN): {', '.join(ambiguous_tests[:5])}\n"
+    )
 
 # Compose output
 total = len(reqs)

@@ -83,6 +83,7 @@ def test_named_pipeline_dispatch_and_durable_outputs(tmp_path, named, steps, exp
     assert states[0]["source_path"] == str(source)
     assert states[0]["item_no"] == 1 and states[0]["source_topic"] == "feature_sample"
     assert states[0].get("eval_gate") != "verified:red_green"
+    assert "- [x] observable outcome" in source.read_text()  # flipped by mb-work-checkbox.sh after done
 
 
 @pytest.mark.parametrize(
@@ -182,6 +183,86 @@ def test_exhausted_fix_cycles_stay_open(tmp_path):
     assert evidence(mb)[0]["phase"] != "done"
     assert evidence(mb)[0]["cycle"] >= 2
     assert sum(r["key"].startswith("fix-") for r in result["launches"]) == 2
+    assert "- [ ] observable outcome" in source.read_text()
+
+
+def add_second_stage(source):
+    source.write_text(
+        source.read_text()
+        + "\n<!-- mb-stage:2 -->\n## Stage 2: Second\n\n**Role:** developer\n**Status:** pending\n\n- [ ] second outcome\n"
+    )
+
+
+def test_medium_plan_cadence_verifies_once_after_the_last_item(tmp_path):
+    mb, source = project(tmp_path, steps="implement, verify, done")
+    add_second_stage(source)
+    result = host(tmp_path, tmp_path, args="work sample")
+    assert not result.get("error"), result
+    assert [r["key"] for r in result["launches"]] == [
+        "implement-1-0",
+        "implement-2-0",
+        "verify-2-0",
+    ]
+    assert "self-check" in result["launches"][0]["task"]
+    assert "- [x] observable outcome" in source.read_text()
+    assert "- [x] second outcome" in source.read_text()
+
+
+def test_verify_fail_redispatches_the_implementer_then_closes(tmp_path):
+    mb, source = project(tmp_path, steps="implement, verify, done")
+    result = host(
+        tmp_path,
+        tmp_path,
+        args="work sample --range 1",
+        negative={"step": "verify", "verdict": "FAIL", "cycle": 0},
+    )
+    assert not result.get("error"), result
+    assert [r["key"] for r in result["launches"]] == [
+        "implement-1-0",
+        "verify-1-0",
+        "fix-1-1",
+        "verify-1-1",
+    ]
+    assert result["launches"][2]["agent"] == "mb-developer"
+    assert evidence(mb)[0]["phase"] == "done" and "verify_fail" in evidence(mb)[0]["steps"]
+    assert "- [x] observable outcome" in source.read_text()
+
+
+def test_review_changes_requested_enters_the_fix_loop(tmp_path):
+    mb, source = project(tmp_path, steps="implement, verify, review, fix, done")
+    result = host(
+        tmp_path,
+        tmp_path,
+        args="work sample --range 1",
+        negative={"step": "review", "verdict": "CHANGES_REQUESTED", "cycle": 0},
+    )
+    assert not result.get("error"), result
+    assert [r["key"] for r in result["launches"]] == [
+        "implement-1-0",
+        "verify-1-0",
+        "review-1-0",
+        "fix-1-1",
+        "verify-1-1",
+        "review-1-1",
+    ]
+    assert evidence(mb)[0]["phase"] == "done"
+
+
+def test_enabled_qa_refuses_instead_of_being_skipped(tmp_path):
+    mb, source = project(tmp_path)
+    pipeline = mb / "pipeline.yaml"
+    pipeline.write_text(pipeline.read_text() + "qa: {enabled: true}\n")
+    result = host(tmp_path, tmp_path, args="work sample --range 1")
+    assert result.get("error") and "QA" in result["error"], result
+    assert not result["launches"]
+
+
+def test_implementer_escalation_halts_with_the_item_open(tmp_path):
+    mb, source = project(tmp_path)
+    result = host(tmp_path, tmp_path, args="work sample --range 1", escalate=True)
+    assert result.get("error") and "escalat" in result["error"].lower(), result
+    assert [r["agent"] for r in result["launches"]] == ["mb-developer"]
+    assert all(s["phase"] != "done" for s in evidence(mb))
     assert "- [ ] observable outcome" in source.read_text()
 
 

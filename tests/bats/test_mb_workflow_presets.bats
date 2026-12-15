@@ -173,6 +173,11 @@ _count() {  # <needle> → occurrences in $output
   run bash "$WORKFLOW" --mb "$MB" --tier small --json
   assert_substring "$output" '"name": "simple"'
   assert_substring "$output" '"self_verify": true'
+  assert_substring "$output" '"track": "fast"'
+  run bash "$WORKFLOW" --mb "$MB" --tier standard --json
+  assert_substring "$output" '"track": "full"'
+  run bash "$WORKFLOW" --mb "$MB" --workflow medium --json
+  refute_substring "$output" '"track"'
 }
 
 @test "--tier trivial exits 2 with a no-/mb-work hint" {

@@ -28,6 +28,7 @@
 - [Glossary template](#glossary-template)
 - [Interview transcript template](#interview-transcript-template)
 - [Context (`context/<topic>.md`) — `/mb discuss` output (Phase 2 SDD)](#context-contexttopicmd--mb-discuss-output-phase-2-sdd)
+- [Compact spec (`specs/<topic>/tasks.md`, `format: compact`)](#compact-spec-specstopictasksmd-format-compact)
 - [Spec Requirements (`specs/<topic>/requirements.md`) — Phase 2 Sprint 2](#spec-requirements-specstopicrequirementsmd--phase-2-sprint-2)
 - [Spec Design (`specs/<topic>/design.md`) — Phase 2 Sprint 2](#spec-design-specstopicdesignmd--phase-2-sprint-2)
 - [Spec Tasks v2 (`specs/<topic>/tasks.md`) — executable task block](#spec-tasks-v2-specstopictasksmd--executable-task-block)
@@ -168,7 +169,7 @@ Formal 3-level hierarchy for planning. **Choose the level by the shape of the wo
 | Level | Purpose | Guideline |
 |-------|---------|-----------|
 | **Stage** | A boundary inside a plan: dependency, layer/owner change, risky checkpoint, or parallel chunk. Marker `<!-- mb-stage:N -->` + `Files:` line | Not a size unit — no file, test or time limit |
-| **Sprint** | Group of related Stages sharing the same architectural context. = **one plan file** | Roughly up to ~7 stages |
+| **Sprint** | Group of related Stages sharing the same architectural context. = **one plan file** | One shared acceptance decision |
 | **Phase** | Major direction with ≥2 Sprints and dependencies between them | ≥2 Sprints, has roadmap/gates; multiple plan files |
 
 ### When to use which level
@@ -176,16 +177,23 @@ Formal 3-level hierarchy for planning. **Choose the level by the shape of the wo
 | Work shape | Structure | Example |
 |------------|-----------|---------|
 | One coherent change, 1 session | **Plain plan**, usually one stage | Bugfix, small refactor, new endpoint |
-| Several boundaries, several days | One **Sprint** = one plan file | New mid-size feature |
-| ≥ 2 Sprints with dependencies | **Phase** = roadmap + multiple plan files (one per Sprint) | Large initiative |
+| Multiple boundaries, one outcome | One **Sprint** = one plan file | New mid-size feature |
+| Separate deliveries with independent acceptance | **Phase** = roadmap + multiple plan files (one per Sprint) | Large initiative |
+
+Several boundaries can share one Sprint and one Gate. Use multiple Sprint files only for separate
+deliveries with their own acceptance decisions or when requested. In that case, identify the handoffs
+first, then scaffold and sync each file (`mb-plan.sh` once per Sprint, e.g. `<topic>_sprint1`). In
+`roadmap.md` list the Phase goal, ordered Sprint links, statuses, dependencies and one overall Gate.
+Mark future Sprints as queued. Keep their scope concise.
 
 ### When to add a stage
 
 Start from one stage and add another only when one of these holds (AGR-078):
 
 - **dependency boundary** — the next part needs the previous one finished and in place;
-- **layer or owner change** — e.g. domain → infrastructure, or a different role agent takes over;
+- **layer or owner change** — only when another owner needs a handoff or a layer contract must be accepted first;
 - **risky checkpoint** — a point to stop and confirm before going further (a migration, a public contract);
+  mark the stage with a `**Checkpoint:** <why>` line and it keeps its own verifier pass (AGR-134);
 - **parallel chunk** — a piece whose `Files:` are disjoint from the other stages, so `/mb work` can run it in its own wave.
 
 A single-stage plan is valid and preferred for small/standard work (`references/effort-tiers.md`).
@@ -195,14 +203,13 @@ Plan coarse; decompose as needed — ADaPT: only an item that gets stuck is spli
 
 ### DoD and tests — per plan, per stage only at a boundary
 
-The plan states its tests (TDD — written before implementation) and SMART DoD as a whole; each item
-answers «how do we verify?». A stage gets its own Testing/DoD only when it has its own verifiable
-boundary (a contract other stages build on, a risky checkpoint). Verification runs once at the end of
-the plan by default (AGR-075) — a stage does not need an independent check. Each stage still has:
-- **Title** — what is being done
-- **Files:** — the files it edits (parallel waves are computed from these lines)
-- **Actions** — concrete files/functions
-- **Code rules** — one-line reference to principles (TDD/SOLID/DRY/KISS/Clean Arch)
+State shared tests and rules once. Each stage records its title, narrow `**Files:**` edit scope,
+action and observable exit under `**DoD:**` so its status can be tracked. Add local test instructions
+only for distinct behavior or risk. New logic leaves a test that proves it; test-first order is the
+project's choice (`quality.tdd`). The project pipeline determines when verification runs. Keep risk
+and recovery details where they affect the work. **What to do** is a suggested route; the DoD,
+`Files:` and constraints are the contract (AGR-126). Testing, Code rules and Risks sections are
+optional and written only when they say something specific (AGR-131).
 
 ### Required per Sprint — Gate
 
@@ -218,52 +225,31 @@ Use **Phase / Sprint / Stage** exactly. "Этап" is accepted historically in e
 
 Types: `feature`, `fix`, `refactor`, `experiment`
 
+Compact body example. Keep the scaffold's frontmatter, baseline and any QA item.
+
 ```markdown
-# Plan: <type> — <topic>
+# Plan: fix — Preserve the search query on reload
 
 ## Context
 
-**Problem:** <what triggered this plan>
-
-**Expected result:** <what should be achieved>
-
-**Related files:**
-- <links to code, specs, experiments>
-
----
+Reloading a filtered list currently clears the search field and shows all results.
 
 ## Stages
 
-### Stage 1: <name>
+<!-- mb-stage:1 -->
+### Stage 1: Restore search from the URL
 
-<!-- One stage by default. Add a stage only at a dependency, layer/owner, risk or parallel boundary. -->
+**Files:** `src/search.ts`, `tests/search.test.ts`
 
-**Files:** <files this stage edits>
+First reproduce the reset in the reload test. Initialize the field and the filter from the same query value.
 
-**What to do:**
-- <concrete actions>
+**DoD:**
+- [ ] Reloading `?q=blue` keeps “blue” in the field and shows only matching rows. Clearing it restores all rows.
+<!-- /mb-stage:1 -->
 
-**Testing (TDD — tests BEFORE implementation):**
-- <tests for the plan as a whole: behavior, edge cases>
+## Gate
 
-**DoD (Definition of Done):**
-- [ ] <concrete, measurable criterion (SMART)>
-- [ ] tests pass
-- [ ] lint clean
-
-**Code rules:** SOLID, DRY, KISS, YAGNI, Clean Architecture
-
----
-
-## Risks and mitigation
-
-| Risk | Probability | Mitigation |
-|------|-------------|------------|
-| <risk> | H/M/L | <how to prevent it> |
-
-## Gate (plan success criterion)
-
-<When the plan is considered fully complete>
+The reload and clear cases pass in `npm test -- search` along with the required project checks.
 ```
 
 ---
@@ -458,7 +444,7 @@ The path carries the topic and nothing else, so two `/mb discuss` runs on one to
 
 ## Context (`context/<topic>.md`) — `/mb discuss` output (Phase 2 SDD)
 
-Captured by the 5-phase requirements-elicitation interview. Source for `mb-traceability-gen.sh` REQ → Plan → Test matrix.
+Captured by the `/mb discuss` interview. Keep only the sections the task needs; the Research Digest, Decision Log and Functional Requirements are always present. Source for `mb-traceability-gen.sh` REQ → Plan → Test matrix.
 
 ```markdown
 ---
@@ -523,6 +509,59 @@ Deferred or unresolved — `/mb plan` must address or explicitly park each one.
 ```
 
 Validate REQ lines via `bash scripts/mb-ears-validate.sh context/<topic>.md`. Exit 0 = all valid; exit 1 = violations on stderr.
+
+## Compact spec (`specs/<topic>/tasks.md`, `format: compact`)
+
+One file for an ordinary feature instead of the triple; the triple stays for a new subsystem or a
+critical system (`commands/sdd.md` § When to use). `mb-spec-validate.sh <topic>` validates it as
+both `requirements.md` and `tasks.md`; `/mb work <topic>` runs it without a wrapper plan.
+`## Changes` comes last: a task block runs to the next marker or to the end of the file.
+Requirements are written once, as acceptance criteria; tasks cite them by `**Covers:**`.
+
+```markdown
+---
+format: compact
+status: draft | ready
+---
+
+# Spec: <topic>
+
+## Goal
+
+<one or two sentences: who gets what>
+
+## Behavior
+
+- <observable behavior, one bullet each>
+
+## Constraints
+
+- <hard limits and explicit exclusions>
+
+## Acceptance criteria
+
+- **REQ-001**: WHEN <trigger>, THE SYSTEM SHALL <response>.
+- **REQ-002**: IF <unwanted condition>, THEN THE SYSTEM SHALL <response>.
+
+## Checks
+
+- `<test command>` covers REQ-001..REQ-002; the project lint and type-check stay clean.
+
+## Changes
+
+<!-- mb-task:1 -->
+### Task 1: <change>
+
+**Covers:** REQ-001, REQ-002
+**Role:** developer
+
+**What to do:** <files and the concrete change>
+
+**Testing (TDD — tests BEFORE implementation):** <one test per acceptance criterion, written first>
+
+**DoD:**
+- [ ] <observable result>
+```
 
 ## Spec Requirements (`specs/<topic>/requirements.md`) — Phase 2 Sprint 2
 
@@ -723,13 +762,16 @@ tasks: 1-3
 ---
 ```
 
-`linked_spec` — path to the spec directory (relative to `.memory-bank/`).
+`linked_spec` — path to the spec directory (relative to `.memory-bank/`); `/mb work <plan>` loads
+the work items from `<linked_spec>/tasks.md` (`mb_work_items.py`), not from the plan's stages.
 `tasks` — optional range; limits `/mb work` to that task subset for sprint slicing.
 
 `qa:` — the QA declaration (`on` or `off — <reason>`, `references/effort-tiers.md` § QA declaration);
 `mb-plan.sh <type> <topic> --spec <topic> --tier <tier>` creates the wrapper with `linked_spec` and `qa:`.
 
 The plan basename is used for traceability only. Spec tasks remain the source of truth.
+`/mb work <topic>` runs a spec's `tasks.md` directly; write a wrapper only for a QA declaration or a
+sprint slice.
 
 ---
 

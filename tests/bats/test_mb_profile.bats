@@ -272,6 +272,6 @@ with open('$BAD_PROFILE','w') as f:
   printf '{"rules": [{"id": "foreign", "group": "principles", "text": "FOREIGN BUNDLE", "default": true, "locked": false}]}' > "$share/rules/key-rules.json"
   run env MB_PYTHON="$SANDBOX/venv/bin/python3" bash "$PROFILE_CMD" key-rules --json "--project=$PROJECT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'"id": "solid"'* ]]
+  [[ "$output" == *'"id": "fail-fast"'* ]]
   [[ "$output" != *FOREIGN* ]]
 }

@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '77b9654f73160022f0b671208a988a5aee9e9d908dfa851f1dbcf39a7c7da769'
+const SCRIPT_SHA = 'a0982706bfcf866c5ccc46ade920b6e032d226a30956c2653083f197269ea2d8'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -217,7 +217,7 @@ Return {verdict, file, findings} — file is the output path.`, opts(`review-r${
 }
 
 // triage: review findings are triaged here; verifier issues and judge blocking items are all fixed.
-const fixTask = (t, items, tag, triage) => `${triage ? `Triage every finding first under the brief's severity scale: verify it against the code it cites; keep it only when it is real (blocker/major = a realistic scenario) or a cheap one-line item; reject the rest with a reason (backlog material). Then, for each kept finding` : 'For each item (all must be fixed)'}: a failing test first, then the smallest fix. Items:
+const fixTask = (t, items, tag, triage) => `${triage ? `Triage every finding first under the brief's severity scale: verify it against the code it cites; keep it only when it is real (blocker/major = shows in ordinary use and carries its proof: a failing run or a quoted code line) or a cheap one-line item; reject the rest with a reason (backlog material). Then, for each kept finding` : 'For each item (all must be fixed)'}: a failing test first, then the smallest fix. Items:
 ${numbered(items)}
 - Run the track's tests, the linter on changed files, and any contract the prompt names. ${HANDIN(t)}
 - Append a section headed exactly "## Fix ${t.start}-${tag}" to ${t.report} (never rewrite earlier text): per item kept | rejected + reason, red → green per kept item, what was not covered; its last line is STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED.`

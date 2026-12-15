@@ -87,7 +87,7 @@ bash "$SKILL_DIR"/scripts/mb-pipeline.sh validate [file]   [mb_path]
 See spec §9 for the full breakdown. Required top-level keys:
 
 - `version` — currently `1`
-- `roles` — `<name>: { agent: <agent-id>, fallback?: <agent-id>, override_if_skill_present?: ... }`
+- `roles` — `<name>: { agent: <agent-id>, fallback?: <agent-id> }`
 - `workflow` — default workflow name and aliases for `/mb work --workflow`
 - `workflows` — named local workflow modes; each has `steps` and optional `loop` (includes the `full` preset = the whole chain)
 - `review` — opt-in single-reviewer block (`enabled: false` default) carrying `severity_gate` / `max_cycles`; per-stage `discuss`/`sdd`/`plan`/`judge` blocks expose the same `enabled` toggle for composing the pipeline

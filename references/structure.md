@@ -150,7 +150,7 @@ One `<!-- mb-plan:<basename> -->` marker per plan (not per stage), heading = pla
 `status.md` and `checklist.md` are strict registries, not archives (AGR-043): the first holds only
 the current state, the second only the plans in flight. Both carry a hard LINE cap enforced by code —
 `bash scripts/mb-core-cap.sh check --mb <bank>` exits 1 when either is over, and the Stop hook
-`mb-core-cap-guard.sh` says so once per session.
+`mb-core-cap-guard.sh` reports it once per session without blocking the stop.
 
 - **Caps:** `MB_STATUS_MAX_LINES` / `MB_CHECKLIST_MAX_LINES` → `<bank>/.mb-config` `status_max_lines=` /
   `checklist_max_lines=` → **60 / 100**. `MB_CORE_CAP=off` (or `core_cap=off` in `.mb-config`) disables the layer.

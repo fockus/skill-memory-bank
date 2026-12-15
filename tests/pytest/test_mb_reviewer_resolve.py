@@ -2,11 +2,9 @@
 
 Contract:
 - Reads `pipeline.yaml` (project override → references/pipeline.default.yaml).
-- Default output: value of `roles.reviewer.agent` (e.g. `mb-reviewer`).
-- If `roles.reviewer.override_if_skill_present` is set AND the named skill is
-  detected at `<skills-root>/<skill>/` (or env-injected via MB_SKILLS_ROOT),
-  output the override agent name instead.
-- Exit 0 in both cases. Exit non-zero only on malformed pipeline.yaml.
+- Output: value of `roles.reviewer.agent` (e.g. `mb-reviewer`); an installed host
+  skill (e.g. `superpowers`) does not replace it (performance-simplification Stage 3).
+- Exit 0. Exit non-zero only on malformed pipeline.yaml.
 """
 
 from __future__ import annotations
@@ -45,13 +43,13 @@ def test_default_when_no_override_skill_dir(tmp_path: Path) -> None:
     assert r.stdout.strip() == "mb-reviewer"
 
 
-def test_override_when_skill_dir_exists(tmp_path: Path) -> None:
+def test_installed_superpowers_skill_does_not_replace_the_reviewer(tmp_path: Path) -> None:
     mb = _init_mb(tmp_path)
     skills_root = tmp_path / "skills-with-superpowers"
     (skills_root / "superpowers").mkdir(parents=True)
     r = _run(mb, skills_root=skills_root)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "superpowers:requesting-code-review"
+    assert r.stdout.strip() == "mb-reviewer"
 
 
 def test_project_override_takes_precedence(tmp_path: Path) -> None:
@@ -59,7 +57,7 @@ def test_project_override_takes_precedence(tmp_path: Path) -> None:
     project_pipeline = mb / "pipeline.yaml"
     shutil.copy(DEFAULT_PIPELINE, project_pipeline)
     text = project_pipeline.read_text(encoding="utf-8")
-    text = text.replace("agent: mb-reviewer\n", "agent: my-custom-reviewer\n", 1)
+    text = text.replace("{ agent: mb-reviewer }", "{ agent: my-custom-reviewer }", 1)
     project_pipeline.write_text(text, encoding="utf-8")
     skills_root = tmp_path / "skills-empty"
     skills_root.mkdir()
@@ -85,21 +83,3 @@ def test_help_flag(tmp_path: Path) -> None:
     )
     assert r.returncode == 0
     assert "reviewer" in (r.stdout + r.stderr).lower()
-
-def test_override_from_cursor_skills_root_without_mb_skills_root(tmp_path: Path) -> None:
-    mb = _init_mb(tmp_path)
-    fake_home = tmp_path / "home"
-    (fake_home / ".cursor" / "skills" / "superpowers").mkdir(parents=True)
-    env = {
-        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
-        "HOME": str(fake_home),
-    }
-    r = subprocess.run(
-        ["bash", str(SCRIPT), "--mb", str(mb)],
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "superpowers:requesting-code-review"

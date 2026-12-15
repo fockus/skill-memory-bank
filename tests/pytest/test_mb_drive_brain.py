@@ -254,12 +254,24 @@ def test_stall_pivot_then_stop_and_owned_elsewhere_is_no_stall(bank: Path) -> No
     rid = started(bank)
     ret(bank, rid, f"work {a}", "--outcome", "owned-elsewhere")
     assert nxt(bank, rid) == f"work {a}"
-    ret(bank, rid, f"work {a}", "--outcome", "stop_human:claim")
+    ret(bank, rid, f"work {a}")
     assert nxt(bank, rid) == f"pivot {a}"
     ret(bank, rid, f"pivot {a}")
     assert nxt(bank, rid) == f"work {a}"
     ret(bank, rid, f"work {a}")
     assert nxt(bank, rid) == "stop_human stall"
+
+
+def test_stop_human_outcome_stops_the_run_with_its_reason_and_no_pivot(bank: Path) -> None:
+    a = plan(bank, "a", "src/a.py")
+    goal(bank, ("A", [f"plan: {a}"]))
+    rid = started(bank)
+
+    ret(bank, rid, f"work {a}", "--outcome", "stop_human:max-cycle")
+
+    assert nxt(bank, rid) == "stop_human max-cycle"
+    bad = drive(bank, "returned", "--run-id", rid, "--action", f"work {a}", "--outcome", "stop_human:any thing")
+    assert bad.returncode == 2
 
 
 def test_foreign_claim_waits_three_times_then_stops_and_own_claim_is_not_foreign(bank: Path) -> None:
@@ -317,6 +329,9 @@ def test_final_qa_then_firewall_without_acceptance(bank: Path, rc: str, action: 
     goal(bank, ("A", [f"plan: {a}", "check: true"]))
     rid = started(bank)
     assert nxt(bank, rid, FV_RC=rc) == "final_qa"
+    (bank / "qa" / "runs" / f"{rid}-final0").mkdir(parents=True)  # the final QA run's evidence
+    (bank / "qa" / "runs" / f"{rid}-final0" / "report.md").write_text(
+        "## Results\n| Scenario | Status | Step | Bug | Evidence |\n|---|---|---|---|---|\n| a | PASS | — | — | — |\n")
     ret(bank, rid, "final_qa")
     assert nxt(bank, rid, FV_RC=rc) == action
     assert (bank.parent / "fv.log").read_text().split() == [str(bank), "--skip", "acceptance"]

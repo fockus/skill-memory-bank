@@ -128,6 +128,7 @@ class Store:
                 continue
             m = dict(flat_m[int(i)])
             m["score"] = round(sc, 4)
+            m["cosine"] = m["score"]  # tells the recall floor this score is a cosine
             out.append(m)
         return out
 

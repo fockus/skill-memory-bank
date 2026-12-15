@@ -19,7 +19,7 @@ setup() {
   mkdir -p "$BANK/plans"
   printf 'status line\n' > "$BANK/status.md"
   printf 'roadmap line\n' > "$BANK/roadmap.md"
-  printf 'plan body\n' > "$BANK/plans/2026-01-01_feature_x.md"
+  printf -- '---\nstatus: in_progress\n---\nplan body\n' > "$BANK/plans/2026-01-01_feature_x.md"
   MB_DISCUSS_CLAUSES=()
   MB_DISCUSS_CLAUSES+=("rule13-write-immediate|mb_rule|13|record it immediately.*mb-glossary.sh|glossary|s/record it immediately/record it at the end of the interview/|REQ-017")
   MB_DISCUSS_CLAUSES+=("rule13-lazy-create|mb_rule|13|created lazily on the first term|[Tt]he file|s/created lazily on the first term/preexisting/|REQ-017")

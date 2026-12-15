@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
-# mb-core-cap-guard.sh — Stop hook enforcing the core-file line caps (AGR-043).
+# mb-core-cap-guard.sh — Stop hook reporting the core-file line caps (AGR-043).
 #
 # Contract:
-#   Runs `scripts/mb-core-cap.sh fix`. Still over cap → ONE `decision: block`
-#   per session (marker `<bank>/.core-cap.nudged.<session_id>`); the next Stop
-#   of the same session allows. `stop_hook_active: true` always allows (loop
-#   guard). MB_CORE_CAP=off, no bank, no jq and any internal error allow: a cap
-#   guard must never wedge a session.
+#   Runs `scripts/mb-core-cap.sh fix`. Still over cap → ONE `systemMessage`
+#   report per session (marker `<bank>/.core-cap.nudged.<session_id>`), never a
+#   `decision: block`; the next Stop of the same session is silent.
+#   `stop_hook_active: true`, MB_CORE_CAP=off, no bank and any internal error
+#   allow silently.
 
 load '../../tests/bats/lib/assert'
 
@@ -31,14 +31,15 @@ _over_cap_status() {
   } > "$BANK/status.md"
 }
 
-@test "core-cap guard: over cap → one block JSON naming actualize --strict" {
+@test "core-cap guard: over cap → one report naming actualize --strict, never a block" {
   _over_cap_status
   run bash -c "printf '{\"session_id\":\"s1\",\"cwd\":\"$PROJ\",\"stop_hook_active\":false}' | bash '$HOOK'"
   [ "$status" -eq 0 ]
-  assert_substring "$output" '"decision":"block"'
+  refute_substring "$output" '"decision"'
+  assert_substring "$output" '"systemMessage"'
   assert_substring "$output" 'core-cap:'
   assert_substring "$output" 'actualize --strict'
-  run bash -c "printf '%s' '$output' | jq -r '.reason'"
+  run bash -c "printf '%s' '$output' | jq -r '.systemMessage'"
   assert_substring "$output" 'status.md 103/60'
 }
 
@@ -46,16 +47,16 @@ _over_cap_status() {
   _over_cap_status
   run bash -c "printf '{\"session_id\":\"same\",\"cwd\":\"$PROJ\",\"stop_hook_active\":false}' | bash '$HOOK'"
   [ "$status" -eq 0 ]
-  assert_substring "$output" '"decision":"block"'
+  assert_substring "$output" '"systemMessage"'
   [ -f "$BANK/.core-cap.nudged.same" ]
 
   run bash -c "printf '{\"session_id\":\"same\",\"cwd\":\"$PROJ\",\"stop_hook_active\":false}' | bash '$HOOK'"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 
-  # A different session still gets its one block.
+  # A different session still gets its one report.
   run bash -c "printf '{\"session_id\":\"other\",\"cwd\":\"$PROJ\",\"stop_hook_active\":false}' | bash '$HOOK'"
-  assert_substring "$output" '"decision":"block"'
+  assert_substring "$output" '"systemMessage"'
 }
 
 @test "core-cap guard: stop_hook_active=true always allows (loop guard)" {
@@ -106,8 +107,8 @@ _over_cap_status() {
   run env PATH="$TMP/bin" bash -c "printf '{\"session_id\":\"s6\",\"cwd\":\"$PROJ\",\"stop_hook_active\":false}' | bash '$HOOK'"
   [ "$status" -eq 0 ]
   # python3 parses stdin and the hand-rolled JSON emitter still produces a
-  # well-formed block — the jq-less path is a fallback, not a dead branch.
-  assert_substring "$output" '"decision":"block"'
+  # well-formed report — the jq-less path is a fallback, not a dead branch.
+  assert_substring "$output" '"systemMessage"'
   assert_substring "$output" 'status.md 103/60'
 }
 

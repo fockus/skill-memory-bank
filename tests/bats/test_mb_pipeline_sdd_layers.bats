@@ -72,7 +72,7 @@ import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 s = s.replace(
-    "  layers: {contract_first: true, integration_tests: true, e2e_tests: true}",
+    "  layers: {contract_first: false, integration_tests: true, e2e_tests: true}",
     "  layers:\n    contract_first: true\n    integration_tests: true\n    e2e_tests: true")
 open(p, "w", encoding="utf-8").write(s)
 PY
@@ -82,11 +82,11 @@ PY
   assert_substring "$output" "sdd.layers: must be an inline mapping"
 }
 
-@test "pipeline_sdd_layers_default_ships_all_three_enabled" {
-  # REQ-012: defaults come from here, and unset means enabled.
+@test "pipeline_sdd_layers_default_ships_contract_first_off_tests_on" {
+  # REQ-012: defaults come from here; contract_first is opt-in (AGR-147).
   local got
   got="$(parse_layers "$DEFAULT" fallback)"
-  assert_substring "$got" "'contract_first': True"
+  assert_substring "$got" "'contract_first': False"
   assert_substring "$got" "'integration_tests': True"
   assert_substring "$got" "'e2e_tests': True"
 }
@@ -98,7 +98,7 @@ import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 s = s.replace(
-    "layers: {contract_first: true, integration_tests: true, e2e_tests: true}",
+    "layers: {contract_first: false, integration_tests: true, e2e_tests: true}",
     "layers: {contract_first: sometimes, integration_tests: true, e2e_tests: true}")
 open(p, "w", encoding="utf-8").write(s)
 PY
@@ -115,7 +115,7 @@ import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 s = s.replace(
-    "layers: {contract_first: true, integration_tests: true, e2e_tests: true}",
+    "layers: {contract_first: false, integration_tests: true, e2e_tests: true}",
     "layers: {contract_first: true, smoke_tests: true}")
 open(p, "w", encoding="utf-8").write(s)
 PY

@@ -16,6 +16,8 @@ setup() {
   CWD="$(mktemp -d)"
   MB="$CWD/.memory-bank"
   mkdir -p "$MB/codebase" "$MB/.index"
+  # Opt-in since AGR-126: these tests exercise the enabled nudge.
+  export MB_GRAPH_NUDGE=on
 }
 
 teardown() {
@@ -68,6 +70,14 @@ _run_hook() {  # $1 = stdin JSON
   [ "$status" -eq 0 ]
   assert_substring "$output" "stale"
   [[ "$output" == *"graph --apply"* ]]
+}
+
+@test "nudge is silent by default (no MB_GRAPH_NUDGE)" {
+  _fresh
+  run bash -c "printf '%s' '{\"tool_name\":\"Grep\",\"cwd\":\"$CWD\",\"tool_input\":{\"pattern\":\"foo\"}}' | env -u MB_GRAPH_NUDGE PATH=\"$REPO_ROOT/.venv/bin:\$PATH\" bash \"$HOOK\""
+  [ "$status" -eq 0 ]
+  [ "$output" = "{}" ]
+  [ -z "$(ls -A "$MB/.index")" ]
 }
 
 @test "nudge off-switch silences it" {

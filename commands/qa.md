@@ -53,7 +53,7 @@ status: needs_spec     # only when the expected result is not derivable from the
 
 ## Steps
 1. <one user action> → <observable expected result>
-2. <one user action> → <observable expected result>
+2. [irreversible] <an action that cannot be undone or repeated, e.g. a payment> → <observable expected result>
 
 ## Pass criteria
 - <what must be true at the end>
@@ -61,6 +61,9 @@ status: needs_spec     # only when the expected result is not derivable from the
 ## Cleanup
 - <what the scenario created and how to remove it>
 ```
+
+Mark a step `[irreversible]` when running it twice does harm (a charge, a sent message): inside a `/mb work` fix
+cycle the runner does not repeat it once it passed for the item and reports it as `already done`.
 
 A good scenario: one user goal, steps the user would do, expected results a stranger can check on screen or in
 output (text, status, count) in any locale and data state the README pins, no internal API URLs for `browser`
@@ -99,7 +102,8 @@ idea: `mb-idea.sh "[BUG-NNN] <title>" HIGH`.
 ## When to run
 
 After a stand or build update and before calling a feature done. Inside `/mb work` it runs when `pipeline.yaml`
-`qa.enabled: true`, the plan declares `qa: on`, or `/mb work --qa`: `qa.selector` at `qa.cadence`/`qa.position`, open bugs of the run over
+`qa.enabled: true`, the plan declares `qa: on`, or `/mb work --qa`: `qa.selector` at `qa.cadence`/`qa.position` (default `after_review`:
+the test cases are written with the plan, the run comes after the review, AGR-139), open bugs of the run over
 `qa.gate` (default: any `critical` or `major`) send the item back to the implementer (`commands/work.md` § 5c2,
 `docs/pipeline-yaml.md` § qa).
 

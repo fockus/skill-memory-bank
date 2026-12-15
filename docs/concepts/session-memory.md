@@ -145,23 +145,41 @@ far the bank has fallen behind:
 bash scripts/mb-freshness.sh --porcelain     # behind=<N> dirty=<M>
 ```
 
-It is wired into two surfaces, both silent when the bank is fresh: the **Stop hook** prints a
-one-line nudge only when `behind >= MB_DRIFT_WARN_COMMITS` (default 5) or
-`dirty >= MB_DRIFT_WARN_DIRTY_LINES` (default 50), and **SessionStart** prepends a one-line
-banner under the same thresholds (opt-out `MB_FRESHNESS_BANNER=off`).
+The Stop hook and SessionStart banner check `MB_DRIFT_WARN_COMMITS` (default 5)
+and `MB_DRIFT_WARN_DIRTY_LINES` (default 50 changed files). The same unresolved
+Stop notice appears once per branch and reason. A successful retry clears it.
 
-**Auto-commit — `mb-auto-commit.sh`** (opt-in). Enable it and every `/mb done` commits the
-bank:
+### Personal automation
 
-```bash
-export MB_AUTO_COMMIT=1                       # or, per-invocation:
-bash scripts/mb-auto-commit.sh --force
-```
+For all local projects on this machine, create `~/.config/memory-bank/automation`
+containing the single word `on`. Change it to `off` to disable both defaults.
+Explicit environment settings take precedence for each feature.
 
-Semantics: it stages and commits **only** `.memory-bank/`, and **skips** (warns, exits 0) when
-source files outside the bank are dirty, mid-rebase/merge/cherry-pick, or on a detached HEAD.
-It **never pushes**. `/mb done` already calls this path; `mb-freshness.sh` is the alarm that
-tells you when you forgot.
+- `MB_AUTO_REFRESH=on` refreshes stale managed instructions at SessionStart.
+  Set it to `off` to keep the manual hint.
+- `MB_AUTO_COMMIT=1` enables local checkpoints at `/mb done` and through the
+  root Stop hook on hosts running `mb-freshness.sh --stop-nudge`. Set it to
+  `0` to disable automatic commits. For a manual checkpoint run
+  `bash scripts/mb-auto-commit.sh --force`.
+- Stop saves changes to progress, status, checklist, notes, lessons or
+  contract evidence and batches session-only updates until a drift threshold is
+  reached. It refreshes the
+  notes index when needed and rebuilds recent sessions. Verification and task
+  acceptance remain part of the agent workflow. A checkpoint never marks tasks done.
+- At a checkpoint the ten newest handoffs stay in the top-level archive.
+  Older ones move into monthly folders. Summarized sessions older than
+  `MB_SESSION_AGE_DAYS` (default 30) move to `session/archive/`, except active
+  or recent sessions. No history is deleted.
+
+Only a local, previously tracked `.memory-bank/` is eligible for automatic
+commits. A staged change inside the bank, conflicts, a busy index, detached
+HEAD or an ongoing Git operation causes a skip. Unrelated edits and staged
+source remain intact. Git hooks run normally. The checkpoint disables the
+Memory Bank post-commit capture fallback for its own commit. Nothing is pushed.
+Review what you store in the bank. Session notes and handoffs can contain
+private conversations and are included unless ignored by Git. Local Codex
+runtime locks, dotenv files, PEM and key files are excluded. Contract files
+ending in `.lock.json` contain verification evidence and are versioned.
 
 **Governed `/mb work` actualization.** A governed run commits code per stage but does not
 actualize the bank. Add an actualization + auto-commit step so stage commits carry the

@@ -59,3 +59,10 @@ def test_router_and_docs_list_qa():
     assert re.search(r"^\| `qa ", (REPO / "commands" / "mb.md").read_text(encoding="utf-8"), re.M)
     assert "| `/qa` |" in (REPO / "README.md").read_text(encoding="utf-8")
     assert "`mb-qa-runner`" in (REPO / "references" / "agents.md").read_text(encoding="utf-8")
+
+
+def test_irreversible_step_is_not_repeated_in_a_fix_cycle_rerun():
+    body = AGENT.read_text(encoding="utf-8")
+    assert "[irreversible]" in (REPO / "commands" / "qa.md").read_text(encoding="utf-8")
+    assert "irreversible-done.txt" in body and "-qa<n>" in body
+    assert "already done (<earlier run id>)" in body

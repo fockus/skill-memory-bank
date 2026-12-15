@@ -104,7 +104,6 @@ def test_dirty_placeholders_report_exact_sites(script, tmp_path):
     assert _pairs(script, proc) == [
         (2, "..."),
         (5, "return ..."),
-        (8, 'message = "..."'),
         (11, "def voorbeeld(x: tuple[int, ...]): ..."),
         (13, "def marker(x: tuple[int, ...]): return x  # TODO ..."),
     ]
@@ -136,14 +135,14 @@ def test_hack_is_only_a_default_no_todo_marker(tmp_path):
 
 
 @pytest.mark.parametrize("script", RUNNERS)
-def test_standalone_git_ref_after_statement_is_reported(script, tmp_path):
+def test_standalone_string_literal_after_statement_is_not_a_placeholder(script, tmp_path):
     source = '''def example():
     marker = 1
     "refs/heads/..."
     return marker
 '''
     proc = _run(script, tmp_path, "app.py", source)
-    assert _pairs(script, proc) == [(3, '"refs/heads/..."')]
+    assert _pairs(script, proc) == []
 
 
 @pytest.mark.parametrize('runner', RUNNERS)
@@ -175,8 +174,9 @@ def test_placeholder_resolution(runner, tmp_path, source, expected):
 @pytest.mark.parametrize(
     ('deny', 'expected'),
     [
-        (r': \.\.\.$', [(3, 'def run(self): ...')]),
-        (r':[[:blank:]]{4}$', []),
+        # A project deny list keeps the Protocol-stub masking of the Python helper.
+        (r': \.\.\.$', []),
+        ('TODO,\\.\\.\\.', []),
     ],
 )
 def test_placeholder_custom_deny(monkeypatch, runner, tmp_path, deny, expected):

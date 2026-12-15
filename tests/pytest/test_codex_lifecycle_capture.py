@@ -114,6 +114,31 @@ class CodexLifecycleTests(unittest.TestCase):
         self.assertFalse(marker.exists())
         self.assertFalse((self.bank/'session').exists())
 
+    def test_root_stop_checkpoints_once_and_updates_notes(self):
+        def git(*args):
+            return subprocess.run(['git', *args], cwd=self.cwd, capture_output=True,
+                                  env=self.env, text=True, check=True).stdout.strip()
+
+        git('init', '-q')
+        git('config', 'user.email', 'test@example.com')
+        git('config', 'user.name', 'Test')
+        (self.bank/'status.md').write_text('Before')
+        git('add', '.memory-bank')
+        git('commit', '-qm', 'init')
+        self.env.update(MB_AUTO_COMMIT='1', MB_SESSION_CAPTURE='off')
+        (self.bank/'status.md').write_text('After')
+        (self.bank/'notes').mkdir()
+        (self.bank/'notes/check.md').write_text('# Note\\n')
+        for flags in ({'agent_id': 'child'}, {'stop_hook_active': True}):
+            self.hook('Stop', **flags)
+            self.assertEqual(git('rev-list', '--count', 'HEAD'), '1')
+        for _ in range(2):
+            r = self.hook('Stop')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn('drift:', r.stdout)
+            self.assertEqual(git('rev-list', '--count', 'HEAD'), '2')
+        self.assertIn('notes/check.md', git('show', 'HEAD:.memory-bank/index.json'))
+
     def test_stop_surfaces_only_freshness_nudge(self):
         subprocess.run(['git', 'init', str(self.cwd)], check=True, capture_output=True)
         (self.bank/'status.md').write_text('Pending milestone.\n')

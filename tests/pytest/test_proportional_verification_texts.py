@@ -1,7 +1,9 @@
-"""proportional-effort Sprint 2 Stage 2 — targeted tests per item, the full suite once (AGR-071).
+"""Tests run once (AGR-134, replaces the testing half of AGR-071).
 
-The implementer and the per-item verifier run tests for the changed files only; the full suite runs
-once — on the final item of a `/mb work` run, in `/mb verify` of the whole plan, and before a commit.
+The implementer records the affected tests of its change; the plan-end verifier reuses those records
+and reruns only what has none for the current tree; the full suite runs once, before the first push
+or PR as the project's `publish_gate` decides (AGR-142; in `/mb done` only without a remote). A
+commit is not a publication.
 """
 
 from __future__ import annotations
@@ -36,12 +38,13 @@ def test_core_runs_targeted_tests_for_changed_files() -> None:
     assert "full suite" in core
 
 
-def test_verifier_uses_changed_since_for_one_item_and_full_for_the_plan() -> None:
+def test_verifier_reuses_recorded_affected_tests_and_leaves_the_full_suite_to_publication() -> None:
     step = _section(_read("agents/plan-verifier.md"), "### Step 3.5", r"\n### ")
     assert "--changed-since" in step
     assert "Verify only item" in step, "the verifier must say how it recognises a per-item run"
     assert "Final item: yes" in step
-    assert re.search(r"mb-test-run\.sh\"? --dir \. --out json", step), "full-suite command kept for the plan"
+    assert 'mb-evidence.py" test --changed-since <Baseline ref>' in step
+    assert "AGR-142" in step and "before a push or PR" in step
 
 
 def test_work_verify_dispatch_carries_baseline_and_final_flag() -> None:
@@ -57,7 +60,12 @@ def test_work_cost_ladder_reports_targeted_runs_per_item() -> None:
     assert "~28" not in ladder
 
 
-def test_commit_runs_full_suite_unless_already_green_on_this_tree() -> None:
+def test_commit_runs_affected_tests_and_the_push_runs_the_full_suite() -> None:
     commit = " ".join(_read("commands/commit.md").split())
     assert "mb-test-run.sh" in commit
     assert "same tree" in commit
+    assert "before a push or PR" in commit and "publish_gate" in commit
+    publish = " ".join(_read("rules/phases/publish.md").split())
+    assert 'mb-evidence.py test --full' in publish
+    assert "not the full suite" in publish
+    assert all(mode in publish for mode in ("`block` (default)", "`warn`", "`block-without-ci`"))

@@ -264,6 +264,28 @@ def test_duplicate_req_across_specs_kept_per_spec(tmp_path: Path) -> None:
     }, f"each REQ-001 row must name its own spec, got: {specs_in_rows}"
 
 
+def test_test_ref_shared_by_two_specs_counts_only_for_the_spec_it_names(tmp_path: Path) -> None:
+    mb = _init_mb(tmp_path)
+    (mb / "specs" / "other").mkdir()
+    (mb / "specs" / "other" / "requirements.md").write_text("- REQ-001: Other.\n", encoding="utf-8")
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_named.py").write_text('def test_x():\n    """demo REQ-001."""\n', encoding="utf-8")
+    (tests / "test_bare.py").write_text('def test_req_002_and_001():\n    """REQ-001."""\n', encoding="utf-8")
+
+    result = _run(mb)
+
+    assert result.returncode == 0, result.stderr
+    rows = {
+        tuple(c.strip() for c in line.strip("|").split("|")[:2]): line
+        for line in (mb / "traceability.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("| REQ-001 |")
+    }
+    assert "tests/test_named.py" in rows[("REQ-001", "specs/demo/requirements.md")]
+    assert "tests/test_" not in rows[("REQ-001", "specs/other/requirements.md")]
+    assert "test_bare.py: REQ-001" in result.stderr
+
+
 def test_plan_coverage_scoped_to_declared_spec(tmp_path: Path) -> None:
     """A plan that declares its spec (topic / linked_spec) scopes a bare REQ-NNN to
     that spec. A same-numbered REQ in another spec must NOT be falsely marked planned.

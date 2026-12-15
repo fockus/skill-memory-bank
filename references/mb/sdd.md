@@ -4,13 +4,15 @@ Loaded by `commands/mb.md` when the first word of `$ARGUMENTS` routes here. `$SK
 
 ## Router entries
 
-- `sdd <topic> [--force]` — Create Kiro-style spec triple `specs/<topic>/{requirements,design,tasks}.md`. If `context/<topic>.md` exists, EARS section copied verbatim into `requirements.md`. `--force` overwrites.
+- `sdd <topic> [--force]` — Create a compact spec (one `specs/<topic>/tasks.md` with `format: compact`) for an ordinary feature, or the Kiro-style spec triple `specs/<topic>/{requirements,design,tasks}.md` for a new subsystem or a critical system. If `context/<topic>.md` exists, EARS section copied verbatim into `requirements.md`. `--force` overwrites.
 
 ### sdd <topic> [--force]
 
 Create the Kiro-style spec triple `specs/<topic>/{requirements,design,tasks}.md`. Each file owns one concern: requirements (EARS-only), design (architecture + interfaces + decisions), tasks (numbered checkboxes).
 
 **Alias** for `/sdd` — dispatch to `commands/sdd.md` for the canonical workflow.
+
+**Compact spec:** goal, behavior, constraints, EARS acceptance criteria, checks and `<!-- mb-task:N -->` changes in one `tasks.md`; `mb-spec-validate.sh` validates it as requirements and tasks, and `/mb work <topic>` runs it without a wrapper plan. Template: `references/templates.md` (`## Compact spec`). The behavior below describes the triple.
 
 **Behavior:**
 

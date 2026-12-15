@@ -189,7 +189,9 @@ run id from `workflow-args`. Returns per track `{decision, commit_paths, blockin
 reviews, unreviewed_fix, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
 refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
 `script_sha` in the args returns `STALE_SCRIPT` and spawns nothing: relaunch the current workflow. If
-Workflow refuses the path, Read the script once first. You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later
+Workflow refuses the path, Read the script once first. Cross-model rounds rate findings by reach — blocker/major only for
+a defect in ordinary use, each with its proof (a failing run or a quoted code line); a contrived setup is minor
+(`workflows/mb-team-track.review.md`, `agents/mb-reviewer.md` § Proof and severity by reach). You never edit code yourself: in an orchestrator session the `mb-team-guard.py` hook denies it — a later
 fix is a `--followup` track. Other hosts run the same stages by hand.
 
 Run `next` after every track return and every board change you are told about; execute **all** printed actions,

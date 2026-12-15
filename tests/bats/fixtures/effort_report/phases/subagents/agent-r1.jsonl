@@ -1,0 +1,4 @@
+{"type": "user", "timestamp": "2026-12-01T10:04:01Z", "message": {"role": "user", "content": "review it"}}
+{"type": "assistant", "timestamp": "2026-12-01T10:04:11Z", "message": {"id": "m14", "role": "assistant", "content": [{"type": "tool_use", "id": "sr1", "name": "Read", "input": {"file_path": "/p/src/b.py"}}], "usage": {"input_tokens": 1, "output_tokens": 10}}}
+{"type": "user", "timestamp": "2026-12-01T10:04:13Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "sr1", "content": "x"}]}}
+{"type": "assistant", "timestamp": "2026-12-01T10:04:23Z", "message": {"id": "m15", "role": "assistant", "content": [{"type": "text", "text": "ok"}], "usage": {"input_tokens": 1, "output_tokens": 10}}}

@@ -4,10 +4,10 @@ Loaded by `commands/mb.md` when the first word of `$ARGUMENTS` routes here. `$SK
 
 ## Router entries
 
-- `plan <type> <topic>` — Create a plan
+- `plan [type] <topic>` — Create or revise a plan
 
 ### plan
 
-**Alias** for `/plan` — dispatch to `commands/plan.md`. The canonical planning command lives there: mb-plan.sh scaffold → fill with `<!-- mb-stage:N -->` markers + SMART DoD + TDD per stage → mb-plan-sync.sh to reconcile with `checklist.md` + `roadmap.md`.
-
-Allowed `type` values: `feature`, `fix`, `refactor`, `experiment`. If `type` is missing, ask the user.
+Dispatch to `commands/plan.md`. Infer an omitted type from the request. Ask only when the goal
+is unclear or the answer materially changes the work. Start with one executable plan and split
+at real boundaries (`references/templates.md`). Follow the canonical command for DoD and sync.

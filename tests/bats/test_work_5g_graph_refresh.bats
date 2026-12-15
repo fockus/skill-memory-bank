@@ -7,12 +7,20 @@
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   WORK_MD="$REPO_ROOT/commands/work.md"
+  LOOP_REF="$REPO_ROOT/references/work-loop-reference.md"
 }
 
 _5g_region() {
-  # From the "### 5g. Item done" heading up to (not including) the next
-  # top-level "6." section heading.
-  awk '/^   ### 5g\. Item done/{flag=1} flag{print} /^6\. \*\*End-of-run summary/{exit}' "$WORK_MD"
+  # Stage 7: work.md 5g calls `mb-work-state.sh close`; the sequence it runs
+  # (done, flip, graph catch-up) moved verbatim to the loop reference's 5g section.
+  awk '/^### 5g\. Item done/{flag=1; print; next} flag && /^##/{exit} flag{print}' "$LOOP_REF"
+}
+
+@test "5g in work.md closes the item through mb-work-state.sh close and links the sequence" {
+  region="$(awk '/^   ### 5g\. Item done/{flag=1} flag{print} /^6\. \*\*End-of-run summary/{exit}' "$WORK_MD")"
+  echo "$region" | grep -q 'mb-work-state.sh close <item_no>'
+  echo "$region" | grep -q 'graph catch-up'
+  echo "$region" | grep -q 'references/work-loop-reference.md` § 5g'
 }
 
 @test "5g routes the graph refresh through the bounded catchup CLI" {

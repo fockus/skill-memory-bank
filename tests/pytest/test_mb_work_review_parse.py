@@ -37,6 +37,7 @@ def _changes(issues: list | None = None, counts: dict | None = None) -> dict:
             "line": 10,
             "message": "bad",
             "fix": "fix it",
+            "evidence": "code: foo.py:10 return None",
         }
     ]
     return {
@@ -222,7 +223,14 @@ def test_require_tests_blocker_restores_missing_finding_external() -> None:
         "status": "OK",
         "verdict": "CHANGES_REQUESTED",
         "issues": [
-            {"severity": "major", "category": "logic", "file": "x.py", "line": 1, "message": "bad"}
+            {
+                "severity": "major",
+                "category": "logic",
+                "file": "x.py",
+                "line": 1,
+                "message": "bad",
+                "evidence": "code: x.py:1 x = None",
+            }
         ],
         "counts": {"blocker": 0, "major": 1, "minor": 0},
     }
@@ -248,6 +256,7 @@ def test_require_tests_blocker_idempotent_when_already_present() -> None:
                 "file": "y.py",
                 "line": 5,
                 "message": "2 failing tests",
+                "evidence": "run: pytest y.py -> 2 failed",
             }
         ],
         "counts": {"blocker": 1, "major": 0, "minor": 0},
@@ -406,9 +415,9 @@ def test_require_tests_blocker_strict_mode_count_lie_fails_severity_gate_end_to_
     assert gated.returncode != 0, gated.stdout + gated.stderr
 
 
-def test_require_tests_blocker_strict_mode_no_flag_still_trusts_self_reported_counts() -> None:
-    """Without the flag, strict mode's self-reported counts.blocker=0 (even
-    with a real tests/blocker issue present) stay authoritative -- REQ-105."""
+def test_strict_mode_without_flag_recomputes_counts_from_issues() -> None:
+    """Without the flag, strict mode no longer trusts self-reported
+    counts.blocker=0 when a real blocker issue is listed: counts come from issues."""
     payload = {
         "verdict": "CHANGES_REQUESTED",
         "counts": {"blocker": 0, "major": 0, "minor": 0},
@@ -419,13 +428,14 @@ def test_require_tests_blocker_strict_mode_no_flag_still_trusts_self_reported_co
                 "file": "t.py",
                 "line": 1,
                 "message": "x",
+                "evidence": "run: pytest t.py -> 1 failed",
             }
         ],
     }
     r = _run(json.dumps(payload))
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert out["counts"]["blocker"] == 0
+    assert out["counts"]["blocker"] == 1
 
 
 def test_require_tests_blocker_strict_mode_fully_omitted_finding_is_restored_not_rejected() -> None:
@@ -482,3 +492,61 @@ def test_require_tests_blocker_absent_fully_omitted_finding_still_rejected() -> 
     }
     r_ext = _run(json.dumps(payload_ext), "--external")
     assert r_ext.returncode == 1
+
+
+# ── proof rule (performance-simplification Stage 10, AGR-124) ─────────────
+# A blocker or major carries its proof: `run: <command> -> <output>` or
+# `code: <file>:<line> <quoted line>`. Without it the report goes back to the
+# reviewer (exit 1, the loop's one retry), never to the implementer.
+
+
+def _one(severity: str, **extra) -> dict:
+    issue = {"severity": severity, "category": "logic", "file": "a.py", "line": 3, "message": "m"}
+    issue.update(extra)
+    return {
+        "verdict": "CHANGES_REQUESTED",
+        "counts": {"blocker": 0, "major": 0, "minor": 0},
+        "issues": [issue],
+    }
+
+
+def test_blocker_without_proof_is_rejected_back_to_the_reviewer() -> None:
+    r = _run(json.dumps(_one("blocker")))
+    assert r.returncode == 1
+    assert "issues[0].evidence" in r.stderr
+
+
+def test_major_with_an_unknown_proof_form_is_rejected() -> None:
+    r = _run(json.dumps(_one("major", evidence="I am sure it breaks")))
+    assert r.returncode == 1
+    assert "run:" in r.stderr and "code:" in r.stderr
+
+
+def test_external_blocker_without_proof_is_rejected() -> None:
+    report = {"verdict": "CHANGES_REQUESTED", "issues": [{"severity": "blocker", "description": "d"}]}
+    r = _run(json.dumps(report), "--external")
+    assert r.returncode == 1
+    assert "evidence" in r.stderr
+
+
+def test_proven_blocker_is_kept_with_its_evidence() -> None:
+    proof = "code: a.py:3 os.remove(path)  # runs before the copy finished"
+    r = _run(json.dumps(_one("blocker", evidence=proof)))
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["counts"]["blocker"] == 1
+    assert out["issues"][0]["evidence"] == proof
+
+
+def test_minor_needs_no_proof() -> None:
+    r = _run(json.dumps(_one("minor")))
+    assert r.returncode == 0, r.stderr
+
+
+def test_disputed_finding_keeps_the_implementer_reason_for_the_judge() -> None:
+    report = _one("major", evidence="run: pytest -k x -> 1 failed", dispute="the spec allows it: REQ-004")
+    r = _run(json.dumps(report))
+    assert r.returncode == 0, r.stderr
+    issue = json.loads(r.stdout)["issues"][0]
+    assert issue["dispute"] == "the spec allows it: REQ-004"
+    assert json.loads(r.stdout)["counts"]["major"] == 1

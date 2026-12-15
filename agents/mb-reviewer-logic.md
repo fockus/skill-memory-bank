@@ -30,6 +30,10 @@ The orchestrator provides: plan/spec paths, DoD, verifier report, diff, optional
 - `minor`: non-blocking edge case, naming, small cleanup.
 - `medium` (only when the review brief's gate declares it): a real defect that does not break acceptance; fixed before the gate passes.
 
+Proof and reach follow `agents/mb-reviewer.md` § Proof and severity by reach: `blocker`/`major` only for a
+defect in ordinary use, each with `evidence` — `run: <command> -> <observed output>` or
+`code: <file>:<line> <quoted line>`; a defect that needs a contrived setup is `minor` at most.
+
 ## Output
 
 Strict JSON only:
@@ -41,7 +45,7 @@ Strict JSON only:
   "verdict": "APPROVED" | "CHANGES_REQUESTED",
   "counts": {"blocker": 0, "major": 0, "minor": 0},
   "issues": [
-    {"severity":"major", "category":"logic", "file":"path", "line":0, "message":"concrete issue", "fix":"concrete fix"}
+    {"severity":"major", "category":"logic", "file":"path", "line":0, "message":"what breaks and when", "fix":"concrete fix", "evidence":"code: path:12 <quoted line>"}
   ]
 }
 ```

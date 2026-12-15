@@ -260,6 +260,10 @@ def test_REQ_032__final_qa_and_the_firewall_gate_success(bank: Path) -> None:
         rid = started(bank, "--goal", str(goal(bank, ("A", [f"plan: {a}"]), name=f"g{n}.md")))
         assert nxt(bank, rid, FV_RC=rc) == "final_qa"
         assert not log.exists() or len(log.read_text().splitlines()) == n  # no firewall before the final QA
+        (bank / "qa" / "runs" / f"{rid}-final0").mkdir(parents=True)
+        (bank / "qa" / "runs" / f"{rid}-final0" / "report.md").write_text(
+            "# QA\n\n## Results\n| Scenario | Status | Step | Bug | Evidence |\n|---|---|---|---|---|\n"
+            "| pay | PASS | — | — | pay-final.png |\n")
         ret(bank, rid, "final_qa", "--tokens", "1")
         assert nxt(bank, rid, FV_RC=rc) == action
         assert log.read_text().splitlines()[n].split() == [str(bank), "--skip", "acceptance"]

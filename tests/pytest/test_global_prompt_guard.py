@@ -98,7 +98,7 @@ def test_pi_install_embeds_guard_into_global_agents_prompt(tmp_path: Path) -> No
     # The Key rules block (mb-rules.sh sync --scope=user) is the first section.
     assert agents.startswith("<!-- mb-key-rules:start -->")
     assert agents.index("<!-- mb-key-rules:end -->") < agents.index("<!-- memory-bank-pi:start -->")
-    assert "- TDD: new logic" in agents
+    assert "- Evidence before \"done\"" in agents
     claude = (tmp_path / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
     assert claude.startswith("<!-- mb-key-rules:start -->")
     assert "Details: `~/.claude/RULES.md`." in claude
@@ -190,6 +190,22 @@ def test_global_host_files_keep_one_kb_headroom(installed_global_prompts: dict[s
     # I-249: keep 1 KB free after combining each host's header, Key rules and global core.
     sizes = {rel: path.stat().st_size for rel, path in installed_global_prompts.items()}
     assert max(sizes.values()) <= GLOBAL_FILE_LIMIT - GLOBAL_FILE_HEADROOM, sizes
+
+
+def test_claude_global_file_fits_two_and_a_half_kb(installed_global_prompts: dict[str, Path]) -> None:
+    # performance-simplification Stage 3 set 3 KB; Stage 9: 2.5 KB, the build-phase rules (code
+    # criteria, AGR-133) arrive with the first file edit (hooks/mb-phase-context.sh) instead.
+    claude = installed_global_prompts[".claude/CLAUDE.md"]
+    assert claude.stat().st_size <= 2560
+    text = claude.read_text(encoding="utf-8")
+    assert "Testing Trophy:" not in text and "DDD folders:" not in text
+    assert "the method is yours" in text
+
+
+def test_hookless_global_hosts_keep_the_build_rules_inline(installed_global_prompts: dict[str, Path]) -> None:
+    for rel in (".codex/AGENTS.md", ".pi/agent/AGENTS.md", ".config/opencode/AGENTS.md", ".cursor/AGENTS.md"):
+        text = installed_global_prompts[rel].read_text(encoding="utf-8")
+        assert all(line in text for line in ("SOLID:", "Testing Trophy:", "DDD folders:", "Modular monolith:")), rel
 
 
 def test_global_install_delivers_discovery_outside_configured_projects(

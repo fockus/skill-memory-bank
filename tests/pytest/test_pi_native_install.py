@@ -1339,7 +1339,7 @@ def test_full_uninstall_after_native_upgrade_restores_only_missing_pi_aliases(bo
     prompts = agent / "prompts"
     prompts.mkdir()
     edited, recreated, absent, unrelated = (
-        prompts / name for name in ("start.md", "mb.md", "work.md", "plan.md")
+        prompts / f"{name}.md" for name in ("start", "mb", "work", "plan")
     )
     preimages = {
         prompt: f"My original /{prompt.stem} prompt\n".encode()

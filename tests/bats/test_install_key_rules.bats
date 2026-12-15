@@ -61,6 +61,10 @@ install_quiet() {
   run bash "$INSTALL" --clients claude-code --language en "$@" </dev/null
 }
 
+# The build-phase lines the phase hook shows at the first file edit (CLAUDE.md leaves them out).
+# A project with a Memory Bank: without one the phase shows no architecture line (AGR-138).
+build_rules() { mkdir -p "$SANDBOX/bank"; bash "$REPO_ROOT/scripts/mb-rules.sh" render --phase=build --mb="$SANDBOX/bank"; }
+
 # First line of ~/.claude/CLAUDE.md after an optional mb-language block.
 first_section_line() {
   awk '/<!-- mb-language:start -->/ { skip = 1 } skip { if (/<!-- mb-language:end -->/) skip = 0; next } NF { print; exit }' \
@@ -74,10 +78,12 @@ first_section_line() {
   assert_substring "$output" "[x]  3. kiss"
   assert_substring "$output" "[*]  5. fail-fast"
   assert_substring "$output" "Your own rules"
+  # 19 toggles the default-on Testing Trophy off (AGR-133).
   assert_grep -qF '"testing_trophy": "off"' "$PROFILE"
   assert_grep -qF 'prefer composition over inheritance' "$PROFILE"
   [ "$(first_section_line)" = "$START" ]
-  refute_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  refute_substring "$(build_rules)" 'Testing Trophy:'
+  assert_substring "$(build_rules)" 'KISS:'
   assert_grep -qF 'prefer composition over inheritance (your rule)' "$HOME/.claude/CLAUDE.md"
   assert_grep -qF '# [MEMORY-BANK-SKILL]' "$HOME/.claude/CLAUDE.md"
 }
@@ -87,8 +93,9 @@ first_section_line() {
   [ "$status" -eq 0 ]
   refute_substring "$output" "Your own rules"
   [ "$(first_section_line)" = "$START" ]
-  assert_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'TDD: new logic' "$HOME/.claude/CLAUDE.md"
+  refute_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  refute_grep -qF 'TDD: new logic' "$HOME/.claude/CLAUDE.md"
+  assert_grep -qF 'Evidence before' "$HOME/.claude/CLAUDE.md"
   refute_file "$PROFILE"
   [ "$(grep -cF "$START" "$HOME/.claude/CLAUDE.md")" -eq 1 ]
   assert_grep -qF "$START" "$HOME/.codex/AGENTS.md"
@@ -101,12 +108,12 @@ first_section_line() {
   install_quiet --non-interactive
   [ "$status" -eq 0 ]
   assert_unchanged "$PROFILE" "$SANDBOX/prof"
-  refute_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  refute_substring "$(build_rules)" 'Testing Trophy:'
   assert_grep -qF 'my own rule (your rule)' "$HOME/.claude/CLAUDE.md"
   [ "$(grep -cF "$START" "$HOME/.claude/CLAUDE.md")" -eq 1 ]
   install_quiet --non-interactive --key-rules=default
   [ "$status" -eq 0 ]
-  assert_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  assert_substring "$(build_rules)" 'Testing Trophy:'
   refute_grep -qF 'my own rule' "$HOME/.claude/CLAUDE.md"
 }
 
@@ -133,11 +140,12 @@ assert p["architecture"] == ["hexagonal", "modular-monolith"], p
 assert p["quality"]["tdd"] == "off", p
 assert p["quality"]["coverage"] == {"enabled": True, "overall": 80, "core": 95, "infra": 70}, p
 PY
-  assert_grep -qF 'Hexagonal:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'Modular monolith:' "$HOME/.claude/CLAUDE.md"
+  assert_substring "$(build_rules)" 'Hexagonal:'
+  assert_substring "$(build_rules)" 'Modular monolith:'
   assert_grep -qF 'Coverage: overall 80%+' "$HOME/.claude/CLAUDE.md"
   refute_grep -qF 'TDD: new logic' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
+  assert_substring "$(build_rules)" 'Testing Trophy:'
+  refute_grep -qF 'Hexagonal:' "$HOME/.claude/CLAUDE.md"
 }
 
 @test "re-install on a TTY shows current Quality values; Enter keeps them" {
@@ -159,7 +167,7 @@ PY
   [ "$status" -eq 0 ]
   refute_substring "$output" "Quality settings"
   refute_grep -qF 'Coverage:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'Clean Architecture' "$HOME/.claude/CLAUDE.md"
+  refute_grep -qF 'Clean Architecture' "$HOME/.claude/CLAUDE.md"
 }
 
 @test "install on a TTY with --key-rules=keep skips the prompt" {

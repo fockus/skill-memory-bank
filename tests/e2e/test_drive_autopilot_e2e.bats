@@ -304,6 +304,9 @@ executing() {
   [ ! -e "$FV_LOG" ]
   run python3 "$REPO/scripts/mb_drive_qa.py" selection --bank "$BANK" --run-id "$RID"
   [ "$output" = "$RID-final0 @checkout" ]
+  mkdir -p "$BANK/qa/runs/$RID-final0"
+  printf '## Results\n| Scenario | Status | Step | Bug | Evidence |\n|---|---|---|---|---|\n| pay | PASS | — | — | — |\n' \
+    >"$BANK/qa/runs/$RID-final0/report.md"
   drive returned --run-id "$RID" --action final_qa --tokens 10
   [ "$(field "$RID" final_qa)" = pass ]
   run env FV_RC=1 bash "$REPO/scripts/mb-drive.sh" next --run-id "$RID" --bank "$BANK"

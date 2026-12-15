@@ -34,8 +34,9 @@ DEFAULT_QUALITY = {
     "coverage": {"enabled": False, "overall": 85, "core": 95, "infra": 70},
     "principles": dict.fromkeys(PRINCIPLE_IDS, "on"),
 }
-# The three architecture lines the Key rules carried by default before AGR-076.
-DEFAULT_ARCHITECTURE = ["clean", "fsd", "ddd"]
+# Default architecture (AGR-133): modular monolith with Clean Architecture inside each module
+# for backend code, FSD for frontend code, DDD grouping by bounded context.
+DEFAULT_ARCHITECTURE = ["modular-monolith", "clean", "fsd", "ddd"]
 DEFAULT_DELIVERY = "tdd"
 DEFAULT_DISCIPLINE = "auto"
 

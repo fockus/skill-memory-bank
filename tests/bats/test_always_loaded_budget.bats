@@ -190,7 +190,7 @@ EOF
     else
       # No global instructions file on these hosts: the full block (AGR-083).
       assert_substring "$(cat "$f")" "$KR_START"
-      assert_substring "$(cat "$f")" 'TDD: new logic'
+      assert_substring "$(cat "$f")" 'Evidence before'
       refute_substring "$(cat "$f")" 'Global Key rules apply'
     fi
     # These hosts load no skill — the detailed rules are read by absolute path.

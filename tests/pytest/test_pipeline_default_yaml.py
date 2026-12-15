@@ -124,11 +124,10 @@ def test_per_stage_opt_in_block_present(cfg: dict, stage: str) -> None:
     assert block["enabled"] is False, f"{stage}.enabled must default to false"
 
 
-def test_verify_step_has_checks(cfg: dict) -> None:
+def test_verify_step_carries_no_unread_checks_list(cfg: dict) -> None:
+    # performance-simplification Stage 3: nothing read `stage_pipeline[verify].checks`.
     verify = next(s for s in cfg["stage_pipeline"] if s["step"] == "verify")
-    assert "checks" in verify
-    assert isinstance(verify["checks"], list)
-    assert len(verify["checks"]) >= 5
+    assert "checks" not in verify
 
 
 def test_sprint_context_guard_thresholds(cfg: dict) -> None:

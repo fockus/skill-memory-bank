@@ -36,30 +36,31 @@ teardown() {
 rules() { run bash "$SCRIPT" "$@"; }
 
 @test "disable --scope=project: project files lose the rule, global files untouched" {
-  bash "$SCRIPT" sync --scope=user >/dev/null
+  bash "$SCRIPT" enable testing-trophy --scope=user >/dev/null
   snapshot "$HOME/.claude/CLAUDE.md" "$TMPROOT/g1"
   snapshot "$HOME/.codex/AGENTS.md" "$TMPROOT/g2"
   rules disable testing-trophy --scope=project
   [ "$status" -eq 0 ]
   refute_grep -qF 'Testing Trophy:' "$PROJECT/CLAUDE.md"
   refute_grep -qF 'Testing Trophy:' "$PROJECT/AGENTS.md"
+  # No settings.json registers mb-phase-context.sh in this sandbox: CLAUDE.md keeps the build
+  # rules inline too (AGR-137).
   assert_grep -qF -- '- Off in this project: `testing-trophy`.' "$PROJECT/CLAUDE.md"
   assert_grep -qF -- '- Off in this project: `testing-trophy`.' "$PROJECT/AGENTS.md"
   assert_unchanged "$HOME/.claude/CLAUDE.md" "$TMPROOT/g1"
   assert_unchanged "$HOME/.codex/AGENTS.md" "$TMPROOT/g2"
   assert_grep -qF '"testing_trophy": "off"' "$BANK/rules-profile.json"
-  refute_file "$USER_PROFILE"
 }
 
 @test "disable --scope=user: global files lose the rule, project files untouched" {
   bash "$SCRIPT" sync --scope=project >/dev/null
   snapshot "$PROJECT/CLAUDE.md" "$TMPROOT/p1"
   snapshot "$PROJECT/AGENTS.md" "$TMPROOT/p2"
-  rules disable testing-trophy --scope=user
+  rules disable docs-minimal --scope=user
   [ "$status" -eq 0 ]
-  refute_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
-  refute_grep -qF 'Testing Trophy:' "$HOME/.codex/AGENTS.md"
-  assert_grep -qF 'TDD: new logic' "$HOME/.claude/CLAUDE.md"
+  refute_grep -qF 'No new documents' "$HOME/.claude/CLAUDE.md"
+  refute_grep -qF 'No new documents' "$HOME/.codex/AGENTS.md"
+  assert_grep -qF 'Evidence before' "$HOME/.claude/CLAUDE.md"
   assert_unchanged "$PROJECT/CLAUDE.md" "$TMPROOT/p1"
   assert_unchanged "$PROJECT/AGENTS.md" "$TMPROOT/p2"
   refute_file "$BANK/rules-profile.json"
@@ -74,18 +75,17 @@ rules() { run bash "$SCRIPT" "$@"; }
   assert_unchanged "$PROJECT/CLAUDE.md" "$TMPROOT/p1"
 }
 
-@test "disable a principle: stored in quality.principles, KISS line gone, enable restores" {
+@test "disable a principle (default-on, AGR-133): stored in quality.principles, enable restores" {
   rules disable kiss --scope=project
   [ "$status" -eq 0 ]
-  refute_grep -qF 'KISS:' "$PROJECT/CLAUDE.md"
-  assert_grep -qF -- '- Off in this project: `kiss`.' "$PROJECT/CLAUDE.md"
+  assert_grep -qF -- '- Off in this project: `kiss`.' "$PROJECT/AGENTS.md"
   run jq -c '[.quality.principles, (.key_rules.disabled // [])]' "$BANK/rules-profile.json"
   [ "$output" = '[{"kiss":"off"},[]]' ]
   run bash "$REPO_ROOT/scripts/mb-profile.sh" validate "$BANK/rules-profile.json"
   [ "$status" -eq 0 ]
   rules enable kiss --scope=project
   [ "$status" -eq 0 ]
-  assert_grep -qF 'Global Key rules apply; this project has no overrides.' "$PROJECT/CLAUDE.md"
+  assert_grep -qF 'Global Key rules apply; this project has no overrides.' "$PROJECT/AGENTS.md"
   refute_grep -qF '"kiss"' "$BANK/rules-profile.json"
 }
 
@@ -108,11 +108,11 @@ rules() { run bash "$SCRIPT" "$@"; }
 }
 
 @test "enable after disable restores the rule and leaves an empty selection" {
-  bash "$SCRIPT" disable testing-trophy --scope=project >/dev/null
-  rules enable testing-trophy --scope=project
+  bash "$SCRIPT" disable docs-minimal --scope=project >/dev/null
+  rules enable docs-minimal --scope=project
   [ "$status" -eq 0 ]
   assert_grep -qF 'Global Key rules apply; this project has no overrides.' "$PROJECT/CLAUDE.md"
-  refute_grep -qF 'testing' "$BANK/rules-profile.json"
+  refute_grep -qF 'docs-minimal' "$BANK/rules-profile.json"
 }
 
 @test "enable a default-off rule, project scope only" {
@@ -142,16 +142,18 @@ rules() { run bash "$SCRIPT" "$@"; }
 }
 
 @test "list: numbered by group with [x] / [ ] / [*] marks" {
-  bash "$SCRIPT" disable testing-trophy --scope=user >/dev/null
+  bash "$SCRIPT" disable kiss --scope=user >/dev/null
   rules list --scope=user
   [ "$status" -eq 0 ]
   assert_substring "$output" "Principles"
-  assert_substring "$output" "[x]  3. kiss"
+  assert_substring "$output" "[ ]  3. kiss"
+  assert_substring "$output" "[x]  1. solid"
   assert_substring "$output" "[*]  5. fail-fast"
-  assert_substring "$output" "[ ] 19. testing-trophy"
-  assert_substring "$output" "[x] 17. tdd"
+  assert_substring "$output" "[x] 19. testing-trophy"
+  assert_substring "$output" "[ ] 17. tdd"
   assert_substring "$output" "[ ] 21. coverage"
-  assert_substring "$output" "[x] 16. architecture — Clean Architecture"
+  assert_substring "$output" "[x] 24. docs-minimal"
+  assert_substring "$output" "[*] 26. scoped-git"
 }
 
 @test "default scope: project when a bank resolves, user otherwise" {
@@ -211,8 +213,10 @@ EOF
   [ "$status" -eq 0 ]
   assert_substring "$output" "locked"
   assert_substring "$output" "Your own rules"
-  refute_grep -qF 'Testing Trophy:' "$HOME/.claude/CLAUDE.md"
-  assert_grep -qF 'KISS:' "$HOME/.claude/CLAUDE.md"
+  # 19 toggles the default-on Testing Trophy off; build rules show inline on hookless hosts (Codex).
+  refute_grep -qF 'Testing Trophy:' "$HOME/.codex/AGENTS.md"
+  assert_grep -qF 'KISS:' "$HOME/.codex/AGENTS.md"
+  assert_grep -qF 'KISS:' "$HOME/.claude/CLAUDE.md"  # phase hook not registered here (AGR-137)
   assert_grep -qF 'Coverage:' "$HOME/.claude/CLAUDE.md"
   assert_grep -qF 'prefer composition over inheritance (your rule)' "$HOME/.claude/CLAUDE.md"
 }

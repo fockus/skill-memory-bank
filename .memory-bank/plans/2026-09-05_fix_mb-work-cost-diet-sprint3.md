@@ -3,13 +3,16 @@ type: fix
 topic: mb-work-cost-diet-sprint3
 phase: mb-work-cost-diet
 sprint: 3
-status: queued
+status: paused
 depends_on: [2026-09-05_fix_mb-work-cost-diet-sprint2.md]
 parallel_safe: false
 linked_specs: []
 created: 2026-09-05
 ---
 # Plan: fix — mb-work-cost-diet · Sprint 3 «instruction-diet + гигиена»
+
+> **Absorbed 2026-12-13** by [performance-simplification](2026-12-13_fix_performance-simplification.md) — see its *Absorbs* table for where each stage went. Do not execute this file.
+
 
 **Baseline commit:** 364164a928a8691d5582c228747c3e528c047726 (переснять при старте спринта)
 

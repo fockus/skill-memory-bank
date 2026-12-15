@@ -45,8 +45,17 @@ def cmd_search(args) -> int:
 
         backend = resolve_backend()
         index_dir = _index_dir(_mb_root())
-        timer = _arm_deadline(args.timeout, backend)  # covers catch-up + search
-        _catchup(index_dir, backend)
+        auto = not os.environ.get("MB_SEMANTIC_BACKEND")
+        if auto and backend == "embeddings" and _needs_full_encode(index_dir):
+            # The auto-picked backend (AGR-148) never re-encodes the whole corpus inside
+            # a prompt (AGR-114): answer from the existing index with BM25 and let the
+            # rebuild run detached. An explicit choice keeps its own behaviour.
+            _rebuild_in_background(index_dir)
+            backend = "bm25"
+            timer = _arm_deadline(args.timeout, backend)
+        else:
+            timer = _arm_deadline(args.timeout, backend)  # covers catch-up + search
+            _catchup(index_dir, backend)
         out = run_search(
             index_dir,
             args.query,
@@ -83,6 +92,55 @@ def _catchup(index_dir, backend: str) -> int:
     except Exception:
         _debug("catchup")
     return 0
+
+
+REBUILD_MARK = ".rebuild-requested"
+
+
+def _needs_full_encode(index_dir) -> bool:
+    """The index holds no vectors for the current embeddings model (missing, BM25-built or
+    another model): bringing it to embeddings means encoding the whole corpus."""
+    from searcher import DEFAULT_MODEL
+
+    idx = Path(index_dir)
+    try:
+        model = (idx / "model.txt").read_text().strip()
+    except OSError:
+        return True
+    want = os.environ.get("MB_SEMANTIC_MODEL") or DEFAULT_MODEL
+    return model != want or not (idx / "vectors.npy").exists()
+
+
+def _rebuild_in_background(index_dir) -> None:
+    """Start `reindex --full` on the embeddings backend detached, at most once per
+    maintenance window: the mark stops every following prompt from starting another
+    while one runs; the indexer's write lock still guards against a concurrent writer.
+    ponytail: a failed rebuild is retried only after the window (MAINTENANCE_TIMEOUT)."""
+    import subprocess
+    import time
+
+    idx = Path(index_dir)
+    mark = idx / REBUILD_MARK
+    window = float(os.environ.get("MB_SEMANTIC_MAINTENANCE_TIMEOUT", "300")) + 60
+    try:
+        if time.time() - mark.stat().st_mtime < window:
+            return
+    except OSError:
+        pass
+    try:
+        idx.mkdir(parents=True, exist_ok=True)
+        mark.write_text(str(os.getpid()))
+        script = os.environ.get("MB_SEMANTIC_REBUILD_BIN") or str(Path(__file__).resolve())
+        subprocess.Popen(
+            [sys.executable, script, "reindex", "--full"],
+            env={**os.environ, "MB_ROOT": str(_mb_root()), "MB_SEMANTIC_BACKEND": "embeddings"},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        _debug("rebuild")
 
 
 def _arm_deadline(timeout: float, backend: str):

@@ -38,3 +38,19 @@ def test_transcript_extracts_user_assistant_text_skips_tool_noise():
 def test_empty_inputs_yield_no_chunks():
     assert chunk_markdown("   \n\n  ", source="a.md", kind="note") == []
     assert chunk_transcript("", source="t.jsonl") == []
+
+
+def test_agreements_registry_is_chunked_one_entry_per_chunk_anchored_by_id():
+    text = (
+        "# Agreements\n\n## Active\n\n"
+        "- AGR-131 (2026-12-13, user-confirmed): Plans stay simple\n"
+        "- AGR-144 (2026-12-14, user-confirmed): The pilot uses layout B\n"
+        "  continued on a second line\n\n## Open Questions\n\n- Q-001: Caps for core files?\n"
+    )
+
+    chunks = chunk_markdown(text, source="agreements.md", kind="agreement")
+
+    assert [c["anchor"] for c in chunks] == ["AGR-131", "AGR-144", "Q-001"]
+    assert chunks[1]["text"] == (
+        "- AGR-144 (2026-12-14, user-confirmed): The pilot uses layout B\ncontinued on a second line"
+    )

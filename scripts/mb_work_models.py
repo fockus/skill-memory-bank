@@ -1,6 +1,6 @@
 """Per-role model resolution for /mb work: cost tiers × host profiles (AGR-074).
 
-Used by mb-work-plan.sh (resolution, discipline) and mb_pipeline_validate_core.py
+Used by mb-work-plan.sh (role detection, resolution, discipline) and mb_pipeline_validate_core.py
 (schema). Per role, first match wins:
 
     cli (`--model`, item role only) ▸ roles.<role>.model ▸
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 import sys
 
 TIERS = ("premium", "optimal", "economy")
@@ -33,6 +34,31 @@ _ROLE_CLASS = {
     "judge": "judge",
 }
 STEP_ROLES = ("verifier", "reviewer", "judge")
+
+
+# Role of a plan stage without a **Role:** line: a keyword in its heading (lowercased);
+# first match wins (mb-work-plan.sh).
+ROLE_RULES = [
+    ("ios",       [r"\bios\b", r"\bswift\b", r"\bswiftui\b", r"\bcombine\b", r"\bxcode\b"]),
+    ("android",   [r"\bandroid\b", r"\bkotlin\b", r"\bjetpack\b", r"\bcompose\b"]),
+    ("frontend",  [r"\breact\b", r"\bvue\b", r"\bui component\b", r"\btailwind\b", r"\bcss\b", r"\b ui\b"]),
+    ("backend",   [r"\bapi\b", r"\bfastapi\b", r"\bdjango\b", r"\bpydantic\b", r"\bsqlalchemy\b", r"\bendpoint\b"]),
+    ("devops",    [r"\bdocker\b", r"\bdockerfile\b", r"\bk8s\b", r"\bkubernetes\b", r"\bci\b", r"\bcd\b", r"\binfrastructure\b", r"\bterraform\b"]),
+    ("debugger",  [r"\bbugs?\b", r"\bdebug(ging)?\b", r"\bflaky\b", r"\bcrash(es|ing)?\b", r"\bfix(es)? (a |the )?regression\b", r"\bfix(es)? failing\b", r"\broot cause\b"]),
+    ("qa",        [r"\bred tests\b", r"\bpytest\b", r"\bbats\b", r"\btest cases\b", r"\bcoverage\b", r"\bedge case\b"]),
+    ("architect", [r"\barchitecture\b", r"\badr\b", r"\bdesign doc\b", r"\bdomain model\b", r"\binterfaces\b"]),
+    ("researcher", [r"\bresearch\b", r"\binvestigate\b", r"\bsource extraction\b", r"\bbenchmark\b", r"\bcomparison\b", r"\btrade[- ]off\b", r"\boption matrix\b"]),
+    ("analyst",   [r"\bmetric\b", r"\bsql\b", r"\banalytics\b", r"\bdata pipeline\b", r"\bdashboard\b"]),
+]
+
+
+def detect_role(heading: str) -> str:
+    blob = heading.lower()
+    for role, patterns in ROLE_RULES:
+        for pat in patterns:
+            if re.search(pat, blob):
+                return role
+    return "developer"
 
 
 def role_class(role: str):  # -> str | None (python3.9 hosts: no PEP 604)
@@ -85,6 +111,23 @@ def strict_models(cfg: dict, default_cfg: dict) -> list:
         if isinstance(block.get("strict_models"), list):
             return [str(p).lower() for p in block["strict_models"]]
     return []
+
+
+# Appended to the dispatch prompt of a `calm` item (AGR-126); a `strict` item gets
+# agents/mb-discipline-strict.md instead. Canon: rules/RULES.md § Autonomy.
+AUTONOMY_CONTRACT = (
+    "Autonomy: you are bound by the constraints (data safety, permissions, secrets, scope, honest "
+    "evidence) and by the outcome (the DoD, the Files: you own). The method is yours: order of work, "
+    "decomposition, test first or after, which search tool, and leaving the stage's \"What to do\" "
+    "steps when another route meets the DoD - report the deviation in one line and go on. Stop to ask "
+    "only before an irreversible or outward-facing action, or when two readings of the item lead to "
+    "materially different results."
+)
+
+
+def autonomy_for(discipline: str) -> dict:
+    """The JSON Line field carrying the autonomy contract: only for `calm` items."""
+    return {"autonomy": AUTONOMY_CONTRACT} if discipline == "calm" else {}
 
 
 def discipline_for(model: str, patterns: list) -> str:

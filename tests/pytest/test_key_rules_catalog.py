@@ -28,13 +28,15 @@ def catalog() -> dict:
 
 def test_catalog_schema_valid(catalog: dict) -> None:
     assert catalog["schema_version"] == 1
-    assert set(catalog) == {"schema_version", "groups", "rules", "strict_lines"}
+    assert set(catalog) == {"schema_version", "groups", "rules", "strict_lines", "index_line"}
     assert 3 <= len(catalog["strict_lines"]) <= 5
     group_ids = [g["id"] for g in catalog["groups"]]
     assert all(set(g) == {"id", "title"} and g["title"] for g in catalog["groups"])
     for rule in catalog["rules"]:
-        assert {"id", "group", "text", "default", "locked", "ref"} <= set(rule), rule
-        assert set(rule) <= {"id", "group", "text", "default", "locked", "ref", "source", "variants"}, rule
+        assert {"id", "group", "class", "text", "default", "locked", "ref"} <= set(rule), rule
+        assert set(rule) <= {"id", "group", "class", "phase", "text", "default", "locked", "ref", "source",
+                             "variants"}, rule
+        assert rule.get("phase", "build") == "build", rule["id"]
         assert rule["group"] in group_ids, rule["id"]
         assert isinstance(rule["default"], bool) and isinstance(rule["locked"], bool)
         assert rule["ref"] is None or isinstance(rule["ref"], str)
@@ -64,20 +66,24 @@ def test_catalog_required_groups_present_and_populated(catalog: dict) -> None:
     assert set(REQUIRED_GROUPS) <= used
 
 
-def test_catalog_principles_on_and_locked_set(catalog: dict) -> None:
-    # AGR-077: SOLID/DRY/KISS/YAGNI are on by default but switchable (via quality.principles).
-    principles = [r for r in catalog["rules"] if r["group"] == "principles"]
-    assert principles and all(r["default"] for r in principles)
+def test_catalog_base_criteria_are_default_on_build_rules_and_locked_set(catalog: dict) -> None:
+    # AGR-133: SOLID/DRY/KISS/YAGNI, the architecture lines and the Testing Trophy are default-on
+    # outcomes of the build phase (a profile can still switch them off via quality.principles).
+    rules = {r["id"]: r for r in catalog["rules"]}
+    base = [rules[i] for i in ("solid", "dry", "kiss", "yagni", "architecture", "testing-trophy")]
+    assert all(r["class"] == "outcome" and r["default"] and r.get("phase") == "build" for r in base)
     locked = {r["id"] for r in catalog["rules"] if r["locked"]}
-    assert locked == {"fail-fast", "no-placeholders", "root-cause", "effort-tiers"}
+    assert locked == {"fail-fast", "no-placeholders", "root-cause", "effort-tiers", "never-simplify-safety",
+                      "targeted-verification", "protected-files", "scoped-git"}
 
 
 def test_catalog_proportional_effort_rules_present(catalog: dict) -> None:
     # AGR-067/070/071: tiered effort, behaviour tests, minimal docs, targeted checks.
     rules = {r["id"]: r for r in catalog["rules"]}
     for rid, group in {"effort-tiers": "process", "targeted-verification": "process",
-                       "docs-minimal": "process", "test-behavior": "tests"}.items():
+                       "docs-minimal": "process"}.items():
         assert rules[rid]["group"] == group and rules[rid]["default"], rid
+    assert rules["test-behavior"]["class"] == "outcome" and rules["test-behavior"]["default"]
     assert rules["effort-tiers"]["locked"]
     assert "evidence" in rules["targeted-verification"]["text"].lower()
     assert "mock" in rules["test-behavior"]["text"].lower()
@@ -96,9 +102,15 @@ def test_catalog_architecture_and_quality_lines_come_from_the_profile(catalog: d
     assert not {"clean-architecture", "fsd", "ddd-folders", "mobile-udf", "backend-macro"} & set(sources)
 
 
-def test_catalog_coverage_off_by_default() -> None:
+def test_catalog_quality_rows_render_only_once_a_profile_sets_them() -> None:
+    # Testing Trophy and the architecture lines are default-on since AGR-133; TDD order and
+    # coverage stay project opt-ins.
     ids = [r["id"] for r in resolve_effective(None, None)["rules"]]
-    assert "coverage" not in ids and "tdd" in ids and "testing-trophy" in ids
+    assert not {"coverage", "tdd"} & set(ids)
+    assert {"testing-trophy", "architecture"} <= set(ids)
+    profile = {"quality": {"tdd": "small+", "testing_trophy": "on", "coverage": {"enabled": True}}}
+    ids = [r["id"] for r in resolve_effective(profile, None)["rules"]]
+    assert {"coverage", "tdd", "testing-trophy"} <= set(ids)
 
 
 def test_catalog_has_comments_and_ponytail_ladder_rules(catalog: dict) -> None:
@@ -133,7 +145,8 @@ def test_architecture_presets_have_one_liner_for_key_rules() -> None:
         assert line.strip() and "\n" not in line and len(line) <= 110, name
 
 
-def test_default_architecture_lines_keep_clean_fsd_ddd_folders() -> None:
-    texts = [r["text"] for r in resolve_effective(None, None)["rules"] if r["id"] == "architecture"]
+def test_architecture_lines_keep_clean_fsd_ddd_folders() -> None:
+    profile = {"architecture": ["clean", "fsd", "ddd"]}
+    texts = [r["text"] for r in resolve_effective(profile, None)["rules"] if r["id"] == "architecture"]
     assert [t.split(":", 1)[0] for t in texts] == ["Clean Architecture", "FSD (frontend)", "DDD folders"]
     assert "bounded context in every layer" in texts[2] and "single-file folders" in texts[2]

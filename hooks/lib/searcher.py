@@ -22,12 +22,41 @@ from pathlib import Path
 
 import bm25
 
+DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+
+def model_cache_dir() -> Path:
+    """fastembed model cache — stable, unlike $TMPDIR, which macOS purges."""
+    return Path(os.environ.get("FASTEMBED_CACHE_PATH") or "~/.cache/fastembed").expanduser()
+
+
+def embeddings_installed() -> bool:
+    """fastembed importable and the model's ONNX file already cached (AGR-148).
+
+    Filesystem only: nothing is imported, loaded or downloaded, so the per-prompt
+    hook can afford it."""
+    import importlib.util
+
+    if importlib.util.find_spec("fastembed") is None:
+        return False
+    base = (os.environ.get("MB_SEMANTIC_MODEL") or DEFAULT_MODEL).rsplit("/", 1)[-1]
+    try:
+        for d in model_cache_dir().glob(f"*{base}*"):
+            if any(d.glob("*.onnx")) or any(d.glob("snapshots/*/*.onnx")):
+                return True
+    except OSError:
+        pass
+    return False
+
 
 def resolve_backend(backend=None, embedder=None) -> str:
-    """Explicit embedder (tests) → embeddings; else arg/env; default bm25."""
+    """Explicit embedder (tests) → embeddings; else arg/env; unset → the multilingual
+    embeddings backend when already installed, else bm25. An unknown value → bm25."""
     if embedder is not None:
         return "embeddings"
-    b = backend or os.environ.get("MB_SEMANTIC_BACKEND", "bm25")
+    b = backend or os.environ.get("MB_SEMANTIC_BACKEND")
+    if not b:
+        return "embeddings" if embeddings_installed() else "bm25"
     return b if b in ("bm25", "embeddings") else "bm25"
 
 

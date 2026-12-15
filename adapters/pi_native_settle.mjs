@@ -11,9 +11,12 @@ const MAX_RESUMES = 3;
 const GATE_TIMEOUT_MS = 15000;
 const WORK_FRESH_MS = 6 * 3600 * 1000;
 
+function sessionOf(ctx) {
+  try { return String(ctx.sessionManager?.getSessionId?.() || ''); } catch { return ''; }
+}
+
 async function driveReason(skillDir, ctx, cwd) {
-  let sessionId = '';
-  try { sessionId = String(ctx.sessionManager?.getSessionId?.() || ''); } catch {}
+  const sessionId = sessionOf(ctx);
   const out = await execute('bash', [join(skillDir, 'hooks', 'mb-drive-resume-gate.sh')], cwd, {
     signal: ctx.signal, timeoutMs: GATE_TIMEOUT_MS, stdin: JSON.stringify({ cwd, session_id: sessionId }),
   });
@@ -21,21 +24,17 @@ async function driveReason(skillDir, ctx, cwd) {
   return verdict.decision === 'block' && typeof verdict.reason === 'string' ? verdict.reason : null;
 }
 
-// Run files present now; a /mb work run counts only when it appeared after session_start.
-async function runFiles(bank) {
-  return new Set((await readdir(join(bank, '.work-state')).catch(() => [])).filter(n => n.endsWith('.json')));
-}
-
-// Newest recently-updated `/mb work` run of this session whose phase is not done.
-async function workReason(bank, before) {
+// Newest recently-updated `/mb work` run that recorded this session and is not done. Ownership fails
+// closed: a run without a session, or of another session, is never resumed here.
+async function workReason(bank, sessionId) {
   const dir = join(bank, '.work-state');
   let newest = null;
   for (const name of await readdir(dir).catch(() => [])) {
-    if (!name.endsWith('.json') || before.has(name)) continue;
+    if (!name.endsWith('.json')) continue;
     try {
       const run = JSON.parse(await readFile(join(dir, name), 'utf8'));
       const age = Date.now() - Date.parse(run.updated);
-      if (run.run_id && run.phase && run.phase !== 'done' && age >= 0 && age < WORK_FRESH_MS
+      if (run.run_id && run.session === sessionId && run.phase && run.phase !== 'done' && age >= 0 && age < WORK_FRESH_MS
         && (!newest || Date.parse(run.updated) > Date.parse(newest.updated))) newest = run;
     } catch {}
   }
@@ -47,12 +46,10 @@ async function workReason(bank, before) {
 
 export function registerSettleGate(pi, { skillDir, projectRoot = '' }) {
   let resumes = 0;
-  const preexisting = new Map(); // bank -> run files that predate this session (owned by others)
-  pi.on('session_start', async (_event, ctx) => {
-    try {
-      const bank = await findBank(skillDir, projectRoot || ctx.cwd, { timeoutMs: GATE_TIMEOUT_MS });
-      if (bank) preexisting.set(bank, await runFiles(bank));
-    } catch {}
+  // Runs started from this session's shell record it (mb-work-state.sh, mb_drive_state.py read MB_SESSION_ID).
+  pi.on('session_start', (_event, ctx) => {
+    const sessionId = sessionOf(ctx);
+    if (sessionId) process.env.MB_SESSION_ID = sessionId;
   });
   pi.on('agent_settled', () => { resumes = 0; });
   pi.on('agent_before_settle', async (event, ctx) => {
@@ -61,9 +58,10 @@ export function registerSettleGate(pi, { skillDir, projectRoot = '' }) {
       if (resumes >= MAX_RESUMES) return;
       const cwd = projectRoot || ctx.cwd;
       const reason = await driveReason(skillDir, ctx, cwd) || await (async () => {
+        const sessionId = sessionOf(ctx);
+        if (!sessionId) return null;
         const bank = await findBank(skillDir, cwd, { timeoutMs: GATE_TIMEOUT_MS, signal: ctx.signal });
-        const before = bank && preexisting.get(bank);
-        return before ? workReason(bank, before) : null;
+        return bank ? workReason(bank, sessionId) : null;
       })();
       if (!reason) return;
       resumes += 1;

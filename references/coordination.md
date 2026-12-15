@@ -129,7 +129,7 @@ Locked (owner-token `mkdir` lock) and atomic (temp file + `mv`), so two sessions
 
 1. **No `git add -A` / `git add .`** — scoped file lists only. The tree always contains someone else's uncommitted diff.
 2. **Commit only your own work.** For interleaved shared files, agree ordering on the board: one session commits first, the other re-diffs against the new HEAD so its remainder becomes cleanly its own.
-3. **Full test suite green before your commit** — including the other session's tests. You are committing on top of their uncommitted work.
+3. **Affected tests green before your commit** — yours and those of the other session's files your change touches: you commit on top of their uncommitted work. The full suite runs once, before the first push or PR (AGR-134).
 4. **Surprise foreign diff** in a file you own → board entry (ESCALATION or QUESTION) + stop touching shared files until answered. Do not "fix" or revert foreign hunks unilaterally.
 5. **Plans carry a ⚠️ pointer to the board** (one line in each affected plan). Plans survive compaction; chat context does not.
 6. **API/contract freezes are explicit.** When another session consumes your in-flight interface (a signature, a schema), publish its final form on the board with a FREEZE entry; change it later only with a new entry.
@@ -159,7 +159,7 @@ The board only works if every session knows about it. Two mechanisms:
 
 - Entries `## <TYPE> · YYYY-MM-DD · <scope>` (`FREEZE` / `LIFT` / `HANDOVER` / `ACK` / `STATUS`), never edited after append (same invariant as `progress.md`); a LIFT cancels an earlier FREEZE with the same scope, an ACK cancels an earlier HANDOVER. Untagged legacy headings read as STATUS.
 - Checkpoints — every session reads the board: at session start (`/mb start` / `/mb context` surface it when present), before starting a stage/plan item, before ANY commit, before editing a shared-watchlist file; and appends a COMMIT entry (hash + scoped file list) after committing.
-- Shared-tree hard rules: never `git add -A`; commit only your own work with ordering for interleaved files agreed on the board; full suite green before commit; surprise foreign diffs escalate on the board instead of being reverted; affected plans carry a ⚠️ pointer to the board (compaction-proof).
+- Shared-tree hard rules: never `git add -A`; commit only your own work with ordering for interleaved files agreed on the board; affected tests green before commit, the full suite once before the first push or PR; surprise foreign diffs escalate on the board instead of being reverted; affected plans carry a ⚠️ pointer to the board (compaction-proof).
 
 ---
 

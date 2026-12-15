@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -373,11 +374,10 @@ def test_overlap_not_reported_as_dry_violation() -> None:
 
 
 def _work_section(text: str, heading: str) -> str:
-    """One `### 5x.` step of commands/work.md, up to the next step heading."""
-    assert heading in text, "commands/work.md has no %s" % heading
+    """One `### 5x.` step, up to the next step heading (indented in work.md, not in the reference)."""
+    assert heading in text, "the /mb work docs have no %s" % heading
     body = text.split(heading, 1)[1]
-    marker = "\n   ### "
-    return body.split(marker, 1)[0] if marker in body else body
+    return re.split(r"\n *#{2,3} ", body, maxsplit=1)[0]
 
 
 def test_work_md_delivers_the_same_file_to_implementer_and_judge() -> None:
@@ -390,16 +390,18 @@ def test_work_md_delivers_the_same_file_to_implementer_and_judge() -> None:
     lost its copy, so each step is now checked where that step lives.
     """
     work = (REPO_ROOT / "commands" / "work.md").read_text(encoding="utf-8")
+    # Stage 7: the 5a0b, 5d and 5e bodies moved verbatim to the loop reference.
+    ref = (REPO_ROOT / "references" / "work-loop-reference.md").read_text(encoding="utf-8")
 
-    render = _work_section(work, "### 5a0b.")
+    render = _work_section(ref, "### 5a0b.")
     assert "mb-quality-dod.sh" in render, "the block is never rendered"
     assert "$QUALITY_DOD" in render
 
-    reviewer = _work_section(work, "### 5d.")
+    reviewer = _work_section(ref, "### 5d.")
     assert '--quality-dod "$QUALITY_DOD"' in reviewer, "the reviewer's copy is not passed"
     assert "--rules-check-json" in reviewer
 
-    judge = _work_section(work, "### 5e.")
+    judge = _work_section(ref, "### 5e.")
     assert "$QUALITY_DOD" in judge, "the judge step never receives the block:\n%s" % judge
 
     implementer = _work_section(work, "### 5a.")

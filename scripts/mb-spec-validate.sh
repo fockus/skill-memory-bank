@@ -5,7 +5,8 @@
 #   - requirements.md  (EARS REQ list)
 #   - design.md        (architecture / interfaces / decisions / risks)
 #   - tasks.md         (numbered tasks with <!-- mb-task:N --> markers)
-#
+# Compact form: a lone tasks.md whose frontmatter says `format: compact` carries
+# the EARS criteria too, so it is validated as both requirements.md and tasks.md.
 # Checks performed (each violation → one entry on stderr / JSON list):
 #   1. requirements.md exists and passes `mb-ears-validate.sh`.
 #   2. tasks.md exists and `mb_work_items.parse_work_items()` returns ≥ 1 item.
@@ -112,6 +113,8 @@ fi
 
 REQ_FILE="$SPEC_DIR/requirements.md"
 TASKS_FILE="$SPEC_DIR/tasks.md"
+if [ ! -f "$REQ_FILE" ] && [ -f "$TASKS_FILE" ] && sed -n '1{/^---$/!q;};2,/^---$/p' "$TASKS_FILE" |
+  grep -qE '^format:[[:space:]]*compact[[:space:]]*$'; then REQ_FILE="$TASKS_FILE"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Collect violations into a temp file so we can both print them and emit JSON.
@@ -191,12 +194,9 @@ else
     if [ "$TASK_COUNT" -eq 0 ]; then
       record_violation "tasks.md contains no <!-- mb-task:N --> markers"
     fi
-  else
-    # Empty stdout from parser is legitimate only when tasks.md is empty.
-    # Treat that as "no tasks" violation too.
-    if [ -f "$TASKS_FILE" ]; then
-      record_violation "tasks.md contains no <!-- mb-task:N --> markers"
-    fi
+  elif [ -f "$TASKS_FILE" ]; then
+    # Empty parser stdout (an empty tasks.md) is a "no tasks" violation too.
+    record_violation "tasks.md contains no <!-- mb-task:N --> markers"
   fi
 fi
 

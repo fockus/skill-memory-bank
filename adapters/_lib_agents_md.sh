@@ -217,11 +217,11 @@ _agents_md_mb_body() {
   # shellcheck disable=SC2016
   echo '- `/mb drive`: mb-drive.sh start (mb-goal-validate.sh refuses invalid goals); plan together. Loop mb-drive.sh next, /mb work|/mb team, returned. stop_success|stop_human|stop_budget: mb-drive-stop.sh record. Need mb-goal-acceptance.sh + firewall.'
   # shellcheck disable=SC2016
-  printf '%s%q%s\n' '- Git once/session: `' "$skill_dir/scripts/mb-rag.py" ' status --auto-refresh`. If unconfigured offer Qwen3 (recommended)/Perplexity; skip ineligible/declined. Use ready index; stale: fallback now. Ask before setup, broken-asset repair or reported `memory-bank rag update`.'
+  printf '%s%q%s\n' '- Git once/session: `' "$skill_dir/scripts/mb-rag.py" ' status --auto-refresh`. Unconfigured: offer `memory-bank rag init` (Qwen3 recommended/Perplexity) once; skip ineligible/declined. stale: fallback now. Ask before setup, broken-asset repair or reported `rag update`.'
   # shellcheck disable=SC2016
   printf '%s%q%s\n' '- Hookless root once: `MB_AUTO_UPDATE=off bash ' "$skill_dir/hooks/mb-update-notify.sh" '`. Next reply: versions, command, upgrade offer.'
   # shellcheck disable=SC2016
-  printf '%s%q%s\n' '- Before edits/guesses: code_context or `' "$skill_dir/scripts/mb-code-context.py" ' --query "$original" --search-query "$english"`; English keeps symbols/errors. --source-only for impl.'
+  printf '%s%q%s\n' '- Index ready: prefer code_context or `' "$skill_dir/scripts/mb-code-context.py" ' --query "$original" --search-query "$english"`; English keeps symbols/errors. --source-only for impl.'
   # shellcheck disable=SC2016
   printf '%s%q%s\n' '- graph_neighbors/graph_impact/graph_tests or `' "$skill_dir/scripts/mb-graph.sh" '` who-calls/impact/tests. Read hit; cite path:line. Else grep/read.'
   if [ "$include_ext_nudge" = "1" ]; then

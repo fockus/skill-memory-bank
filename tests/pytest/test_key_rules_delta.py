@@ -47,7 +47,8 @@ def test_delta_added_rule_carries_its_full_text_only() -> None:
 
 
 def test_delta_disabled_rule_listed_by_id_without_its_text() -> None:
-    block = _delta({"quality": {"testing_trophy": "off", "principles": {"kiss": "off"}}})
+    user = {"quality": {"testing_trophy": "on", "principles": {"kiss": "on"}}}
+    block = _delta({"quality": {"testing_trophy": "off", "principles": {"kiss": "off"}}}, user)
     assert "- Off in this project: `kiss`, `testing-trophy`." in block
     assert "Testing Trophy:" not in block and "KISS:" not in block
 
@@ -69,7 +70,8 @@ def test_delta_custom_rules_only_the_project_ones() -> None:
 )
 def test_delta_changed_quality_setting_renders_new_text_and_names_the_replaced_line(
         project: dict, present: str, absent: str, replaced: str | None) -> None:
-    block = _delta(project)
+    # Project-class rows render once a profile sets them: the user level holds the former defaults.
+    block = _delta(project, {"quality": {"tdd": "small+"}, "architecture": ["clean", "fsd", "ddd"]})
     assert present in block and absent not in block
     if replaced:
         assert f"- Replaces the global line: `{replaced}`." in block
@@ -103,6 +105,6 @@ def test_delta_two_overrides_stays_small() -> None:
 
 
 def test_full_mode_unchanged_when_no_base() -> None:
-    block = render_block(resolve_effective(None, {"quality": {"testing_trophy": "off"}}), POINTER)
+    block = render_block(resolve_effective(None, {"quality": {"tdd": "small+", "testing_trophy": "off"}}), POINTER)
     assert "TDD: new logic" in block and "Testing Trophy:" not in block
     assert "Off in this project" not in block and "Global Key rules apply" not in block

@@ -32,12 +32,13 @@ if [ ! -x "$VENV/bin/python" ]; then
   command -v "$PY" >/dev/null 2>&1 || { echo "no python3"; exit 0; }
   "$PY" -m venv "$VENV" 2>/dev/null || { echo "venv create failed"; exit 0; }
 fi
-"$VENV/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1
+# --timeout bounds each network read; a stalled index never hangs the caller.
+"$VENV/bin/python" -m pip install --quiet --timeout 60 --upgrade pip >/dev/null 2>&1
 # One resolve on the happy path; package by package when it fails, so one
 # unavailable wheel does not cost the others.
-if ! "$VENV/bin/python" -m pip install --quiet "${PKGS[@]}" >/dev/null 2>&1; then
+if ! "$VENV/bin/python" -m pip install --quiet --timeout 60 "${PKGS[@]}" >/dev/null 2>&1; then
   for pkg in "${PKGS[@]}"; do
-    "$VENV/bin/python" -m pip install --quiet "$pkg" >/dev/null 2>&1
+    "$VENV/bin/python" -m pip install --quiet --timeout 60 "$pkg" >/dev/null 2>&1
   done
 fi
 missing="$(unmet_mods)"

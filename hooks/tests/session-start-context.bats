@@ -15,12 +15,11 @@ _ctx() {
     | jq -r '.hookSpecificOutput.additionalContext // empty'
 }
 
-@test "A5: bloated _recent.md injection is byte-capped + truncation marker" {
+@test "A5: bloated _recent.md is injected as one bounded line" {
   head -c 20000 /dev/zero | tr '\0' 'x' > "$PROJ/.memory-bank/session/_recent.md"
   ctx="$(_ctx)"
-  printf '%s' "$ctx" | grep -q '…\[recent truncated\]…'
-  # bounded: 4000 cap + header + marker stays well under 4200 bytes
-  [ "$(printf '%s' "$ctx" | wc -c)" -le 4200 ]
+  # one line per session, each capped: far below the 4000-byte block cap
+  [ "$(printf '%s' "$ctx" | wc -c)" -le 400 ]
 }
 
 @test "A5: small _recent.md injected verbatim, no marker" {

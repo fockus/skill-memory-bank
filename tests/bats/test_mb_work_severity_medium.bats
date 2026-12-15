@@ -46,11 +46,15 @@ setup() {
   git -C "$REPO_ROOT" cat-file -e "$BASELINE^{commit}" 2>/dev/null || skip "baseline commit unavailable"
   OLD="$BATS_TEST_TMPDIR/old-parse.sh"
   git -C "$REPO_ROOT" show "$BASELINE:scripts/mb-work-review-parse.sh" > "$OLD"
+  # Stage 10 (AGR-124) changed two outputs on purpose, so they left this
+  # comparison: a blocker/major without `evidence` is now rejected, and the
+  # restored tests blocker of --require-tests-blocker carries its run as
+  # evidence. Reports with no blocker/major keep the baseline bytes.
   for report in \
     '{"verdict":"APPROVED","counts":{"blocker":0,"major":0,"minor":0},"issues":[]}' \
-    '{"verdict":"CHANGES_REQUESTED","counts":{"blocker":1,"major":0,"minor":2},"issues":[{"severity":"blocker","category":"tests","file":"t.py","line":1,"message":"m"}]}' \
+    '{"verdict":"CHANGES_REQUESTED","counts":{"blocker":0,"major":0,"minor":1},"issues":[{"severity":"minor","category":"tests","file":"t.py","line":1,"message":"m"}]}' \
     '{"verdict":"APPROVED","issues":[{"severity":"info","description":"d"}]}'; do
-    for mode in "" "--external" "--require-tests-blocker"; do
+    for mode in "" "--external"; do
       # shellcheck disable=SC2086
       new=$(bash "$PARSE" $mode <<<"$report" 2>&1; echo "rc=$?")
       # shellcheck disable=SC2086

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # mb-semantic-recall.sh — UserPromptSubmit: inject semantically relevant past-chat snippets.
 # Injects the COMPACT recall form (id · age · summary · source) — the ~10× token saving over
-# full chunk bodies. Fail-safe: any problem → print {} and exit 0; never block the prompt.
+# full chunk bodies — for at most two hits that clear the relevance floor
+# (hooks/lib/recall_floor.py); none clears it → nothing is injected.
+# Fail-safe: any problem → print {} and exit 0; never block the prompt.
 set -u
 exec 2>/dev/null
 [ -n "${MB_CAPTURE_SUBPROCESS:-}" ] && { printf '{}\n'; exit 0; }
@@ -41,7 +43,7 @@ command -v "$PY" >/dev/null 2>&1 || { printf '{}\n'; exit 0; }
 # Time budget is enforced inside the CLI (portable; GNU timeout/gtimeout absent on macOS).
 # CLI lives beside this hook ($HOOK_DIR); MB_ROOT points it at this project's data.
 RESULT="$(MB_ROOT="$MB" "$PY" "$HOOK_DIR/mb-semantic.py" search "$QUERY" \
-          --top-k "${MB_SEMANTIC_TOPK:-3}" --min-score "${MB_SEMANTIC_MIN_SCORE:-0.35}" \
+          --top-k "${MB_SEMANTIC_TOPK:-5}" --min-score "${MB_SEMANTIC_MIN_SCORE:-0.35}" \
           --timeout "${MB_SEMANTIC_TIMEOUT:-3}" --json 2>/dev/null || true)"
 [ -n "$RESULT" ] || { printf '{}\n'; exit 0; }
 printf '%s' "$RESULT" | "$JQ" -e 'type=="array"' >/dev/null 2>&1 || { printf '{}\n'; exit 0; }
@@ -49,10 +51,12 @@ printf '%s' "$RESULT" | "$JQ" -e 'type=="array"' >/dev/null 2>&1 || { printf '{}
 COUNT="$(printf '%s' "$RESULT" | "$JQ" 'length' 2>/dev/null || echo 0)"
 [ "$COUNT" -gt 0 ] 2>/dev/null || { printf '{}\n'; exit 0; }
 
-# Render the COMPACT index via the shared recall-index bridge (token-economical).
-# shellcheck disable=SC2016 # $mb/$sem are jq variables bound via --arg/--argjson.
-REQ="$("$JQ" -n --arg mb "$MB" --argjson sem "$RESULT" \
-       '{mb:$mb, mode:"inject", limit:5, semantic:$sem, lexical:[]}' 2>/dev/null)"
+# Render the COMPACT index via the shared recall-index bridge (token-economical); the
+# bridge applies the relevance floor first (query + index_dir).
+# shellcheck disable=SC2016 # $mb/$sem/$q/$idx are jq variables bound via --arg/--argjson.
+REQ="$("$JQ" -n --arg mb "$MB" --argjson sem "$RESULT" --arg q "$QUERY" \
+       --arg idx "${MB_INDEX_DIR:-$MB/.index}" \
+       '{mb:$mb, mode:"inject", limit:2, query:$q, index_dir:$idx, semantic:$sem, lexical:[]}' 2>/dev/null)"
 [ -n "$REQ" ] || { printf '{}\n'; exit 0; }
 CTX="$(printf '%s' "$REQ" | "$PY" "$HOOK_DIR/lib/recall_index.py" 2>/dev/null || true)"
 [ -n "$CTX" ] || { printf '{}\n'; exit 0; }

@@ -45,7 +45,7 @@ _set_qa() { printf 'qa:\n  enabled: %s\n  cadence: plan\n' "$1" > "$MB/pipeline.
   [ "$status" -eq 0 ]
   [ "$(_decl "$output")" = "qa: on" ]
   _has_qa_item "$output"
-  grep -A1 '^- \[ \] lint clean$' "$output" | tail -1 | grep -q 'qa.gate'
+  grep -A1 '^- \[ \] <!-- concrete, measurable criterion' "$output" | tail -1 | grep -q 'qa.gate'
 }
 
 @test "planning_qa: small tier declares off small tier without the QA item" {

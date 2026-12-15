@@ -52,7 +52,7 @@ Memory Bank rules without weakening the immutable safety baseline.
 | `scope` | string | yes | `user`, `project` |
 | `role` | string | yes | `backend`, `frontend`, `mobile` |
 | `stack` | string | yes | `go`, `python`, `javascript`, `typescript`, `java`, `generic` |
-| `architecture` | string or list | no (default `["clean", "fsd", "ddd"]`) | `clean`, `hexagonal`, `modular-monolith`, `microservices`, `ddd`, `fsd`, `mobile-udf`, `event-driven`, or `{"custom": "<text>"}`; a list combines them (see [Quality settings](#quality-settings)) |
+| `architecture` | string or list | no (default `["modular-monolith", "clean", "fsd", "ddd"]`) | `clean`, `hexagonal`, `modular-monolith`, `microservices`, `ddd`, `fsd`, `mobile-udf`, `event-driven`, `existing` (match the conventions already in the code; `/mb init` picks it for a repository with code), or `{"custom": "<text>"}`; a list combines them (see [Quality settings](#quality-settings)) |
 | `delivery` | string | yes | `tdd`, `contract-first`, `api-first`, `sdd`, `legacy-safe`, `exploratory` |
 | `strictness` | string | no (default `warn`) | `advisory`, `warn`, `block` |
 | `extras` | object | no | free-form keys; consumers ignore unknown keys |
@@ -139,7 +139,7 @@ value: a project list replaces the user list whole.
 | `quality.coverage.enabled` | `true`, `false` | `false` |
 | `quality.coverage.overall` / `core` / `infra` | integer 0..100 | `85` / `95` / `70` |
 | `quality.principles.solid` / `dry` / `kiss` / `yagni` | `on`, `off` | `on` |
-| `architecture` | name, `{"custom": "<one line ≤200 chars>"}`, or a non-empty list of both | `["clean", "fsd", "ddd"]` |
+| `architecture` | name, `{"custom": "<one line ≤200 chars>"}`, or a non-empty list of both | `["modular-monolith", "clean", "fsd", "ddd"]` |
 | `discipline` | `auto`, `strict`, `calm` | `auto` |
 
 `discipline: strict` makes `mb-rules.sh render|sync` add the catalog `strict_lines`

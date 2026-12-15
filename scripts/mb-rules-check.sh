@@ -4,7 +4,7 @@
 # Usage:
 #   mb-rules-check.sh --files <csv> [--diff-files <csv>] [--out json|human|both]
 #                     [--srp-threshold <N>] [--profile <path>] [--base <git-ref>]
-#   --base: SRP is CRITICAL only for files this change pushed over the threshold.
+#   --base: the SRP warning names files this change pushed over the threshold.
 #
 # Rules implemented:
 #   - solid/srp

@@ -68,7 +68,8 @@ PLANS_DIR="$MB_U/plans"
 
 # Delegate the heavy lifting to python3 — YAML-ish frontmatter + section composition.
 # --check computes the expected block in memory and exits 1 when stale (no write).
-python3 - "$MB_PATH" "$(cd "$(dirname "$0")" && pwd)" "$MODE" "$MB_U" <<'PY'
+# "In progress" comes from the shared active-plan definition (_lib_plans.sh).
+python3 - "$MB_PATH" "$(cd "$(dirname "$0")" && pwd)" "$MODE" "$MB_U" "$(mb_in_progress_plans "$MB_U")" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -130,7 +131,8 @@ def fmt_plan_line(p: dict[str, object], prefix: str = "- ") -> str:
     return f"{prefix}[{p['topic']}]({p['rel']}) — {p['title']} — {prog}"
 
 
-now_plans = [p for p in plans if p["status"] == "in_progress"]
+in_progress_rels = set(sys.argv[5].split("\n")) if len(sys.argv) > 5 else set()
+now_plans = [p for p in plans if p["rel"] in in_progress_rels]
 queued = [p for p in plans if p["status"] == "queued"]
 
 

@@ -552,10 +552,32 @@
       "summary": "Date: 2026-11-25 18:34 - Added opt-in multilingual project retrieval with Qwen3/QMD and Perplexity ONNX Q4.",
       "has_private": false,
       "archived": false
+    },
+    {
+      "path": "notes/2026-12-14_agreements-triage.md",
+      "type": "note",
+      "tags": [],
+      "importance": null,
+      "summary": "Source: `.memory-bank/agreements.md` § Active (123 entries; `mb-agree.sh list` prints 123). Read-only triage, nothing changed in the repo. Notes on the scope mechanism (`scripts/mb-agree.sh:496-519`): `scope_closed` only looks at `plans/` and `plans/done/` (file stem or `_<topic>` suffix); specs are never matched. So decisions that belong to a spec are scoped to the plan that carries that spec (mostly `2026-11-05_feature_unfinished-work-completion.md`, which links all `svp-*` specs and G-001).",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/archive/2026-05-28_16-56_session-closeout.md",
+      "type": "note",
+      "tags": [
+        "session-closeout",
+        "ci-baseline",
+        "memory-bank"
+      ],
+      "importance": "low",
+      "summary": "<!-- archived on 2026-11-20 — compressed summary below --> - Reconstructed the latest project state for the user: Wave 0 CI baseline is closed, tracked files are clean, and only `.pi-lens/` remains untracked.",
+      "has_private": false,
+      "archived": true
     }
   ],
   "lessons": [],
-  "generated_at": "2026-11-25T15:35:27Z",
+  "generated_at": "2026-12-15T00:26:22Z",
   "progress_chain": {
     "version": 1,
     "tail": [

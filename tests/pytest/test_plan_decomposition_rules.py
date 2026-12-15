@@ -54,3 +54,27 @@ def test_stage_defined_by_boundaries(rel: str) -> None:
     for boundary in ("dependency", "layer", "owner", "risk", "parallel", "disjoint", "files:"):
         assert boundary in text, f"{rel}: boundary-based stage definition lacks {boundary!r}"
     assert "single-stage plan" in text, f"{rel}: a single-stage plan must be stated as valid"
+
+
+@pytest.mark.parametrize("rel", ("commands/plan.md", "references/mb/plan.md"))
+def test_plan_prompt_infers_omitted_type(rel: str) -> None:
+    prompt = (REPO / rel).read_text(encoding="utf-8").lower()
+    assert "infer" in prompt and "type" in prompt
+    assert "if `type` is missing" not in prompt
+
+
+def test_minimal_plan_example_is_executable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(REPO / "scripts"))
+    from mb_work_items import parse_work_items
+
+    text = (REPO / "references/templates.md").read_text(encoding="utf-8")
+    section = text.split("## Plan (`plans/", 1)[1]
+    example = section.split("```markdown\n", 1)[1].split("```", 1)[0]
+    path = tmp_path / "example.md"
+    path.write_text(example, encoding="utf-8")
+
+    item, = parse_work_items(path)
+    assert item.status == "pending"
+    assert item.heading.startswith("Stage 1:")
+    assert "**Files:**" in item.body
+    assert item.dod_lines

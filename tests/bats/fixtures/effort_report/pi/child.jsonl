@@ -1,0 +1,5 @@
+{"type": "session", "version": 3, "id": "c", "cwd": "/p", "timestamp": "2026-12-01T10:00:11Z", "parentSession": "/x/sessions/p/parent.jsonl"}
+{"type": "message", "id": "x11", "timestamp": "2026-12-01T10:00:11Z", "message": {"role": "user", "content": [{"type": "text", "text": "p"}]}}
+{"type": "message", "id": "x21", "timestamp": "2026-12-01T10:00:21Z", "message": {"role": "assistant", "usage": {"input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0}, "content": [{"type": "toolCall", "id": "r1", "name": "codemode", "arguments": {"code": "const r = await tools.read({path:\"a.py\"}); text(r)"}}]}}
+{"type": "message", "id": "x22", "timestamp": "2026-12-01T10:00:22Z", "message": {"role": "toolResult", "toolCallId": "r1", "toolName": "codemode", "content": []}}
+{"type": "message", "id": "x30", "timestamp": "2026-12-01T10:00:30Z", "message": {"role": "assistant", "usage": {"input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0}, "content": [{"type": "text", "text": "ok"}]}}

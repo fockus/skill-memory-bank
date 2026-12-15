@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -41,8 +42,11 @@ ALLOW = {"decision": "allow", "message": ""}
 CMD_START = r"(^|[\n;&|(]\s*)(\w+=\S*\s+)*"  # a command position, after optional VAR=x prefixes
 TEAM_CMD = re.compile(
     CMD_START + r"(((ba|z)?sh\s+(-\S+\s+)*)?(\S*/)?[\"']?mb-team\.sh(?=[\"'\s;&|)]|$)"
-    r"|team\s+(init|track|next|status|plan|collect|commit|close|prompt)\b)"
+    r"|team\s+(?P<alias>init|track|next|status|plan|collect|commit|close|prompt)\b)"
 )
+# Subcommands that start or drive a team; read-only ones (status, commit-check, …) register nothing.
+DRIVING = {"init", "track", "plan", "prompt", "next", "collect", "commit", "checkpoint", "adapt", "verdict",
+           "review", "workflow-args"}
 MB_ARG = re.compile(r"--mb(?:\s+|=)(\"[^\"]*\"|'[^']*'|\S+)")
 GIT_COMMIT = re.compile(
     r"(^|[\n;&|(]\s*)(\S*/)?git((\s+-[Cc]\s+\S+)|(\s+--?[\w-]+(=\S+)?))*\s+commit\b"
@@ -198,6 +202,27 @@ def commit_pointer(st: dict) -> str:
     )
 
 
+def drives_team(cmd: str) -> bool:
+    """True when a team call in `cmd` starts or drives a team (an unparsable call counts as driving)."""
+    for hit in TEAM_CMD.finditer(cmd):
+        if hit["alias"]:  # the `team <sub>` form
+            if hit["alias"] in DRIVING:
+                return True
+            continue
+        # The closing quote of a quoted script path stays after the match (lookahead).
+        rest = re.split(r"[\n;&|)]", cmd[hit.end():], maxsplit=1)[0].removeprefix('"').removeprefix("'")
+        try:
+            words = shlex.split(rest)
+        except ValueError:
+            return True
+        while words[:1] and words[0].split("=", 1)[0] in ("--mb", "--topic"):
+            words = words[1:] if "=" in words[0] else words[2:]
+        sub = words[:2]
+        if sub[:1] and (sub[0] in DRIVING or sub == ["tier", "escalate"]):
+            return True
+    return False
+
+
 def violation(ev: dict, cwd: str, sid: str, st: dict) -> str:
     """The deny message for an edit/write/shell event of an orchestrator session, '' when it may go on."""
     from mb_team_guard_shell import inside, tree_write
@@ -228,7 +253,7 @@ def _decide(ev: dict) -> dict:
         return ALLOW
     sid, cwd = str(ev.get("session_id") or ""), str(ev.get("cwd") or os.getcwd())
     cmd = str(ev.get("command") or "") if tool == "shell" else ""
-    if sid and TEAM_CMD.search(cmd):
+    if sid and drives_team(cmd):
         register(sid, cwd, explicit_bank(cmd, cwd))
     st = orchestrator(sid, cwd)
     if not st:

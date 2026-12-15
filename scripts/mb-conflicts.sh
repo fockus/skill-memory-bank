@@ -68,12 +68,15 @@ MB_PATH="$(mb_resolve_path "$MB_ARG")"
 # the bash judge loop can recover the real text). No LLM, no writes. Unicode-aware
 # tokenization for en+ru markers.
 CANDIDATES_TSV="$(
-  MB_PATH="$MB_PATH" MB_THRESHOLD="$THRESHOLD" python3 - <<'PY'
+  MB_PATH="$MB_PATH" MB_THRESHOLD="$THRESHOLD" MB_SCRIPTS="$(cd "$(dirname "$0")" && pwd)" python3 - <<'PY'
 import base64
 import os
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, os.environ["MB_SCRIPTS"])
+from mb_overlap import jaccard, tokenize  # the shared overlap measure
 
 mb = Path(os.environ["MB_PATH"])
 threshold = float(os.environ.get("MB_THRESHOLD", "0.3"))
@@ -87,21 +90,6 @@ MARKERS = [
     "заменён", "заменен", "устарело", "устарел", "вместо этого",
 ]
 
-# Lightweight stopwords (en + ru) so overlap reflects topical *subject*, not glue
-# or the replacement markers themselves. Marker/glue words (instead, moved,
-# switched, replaced…) are excluded so a paraphrased "X moved to Y instead of Z"
-# overlaps its predecessor on the shared subject (X/Z), not on the verb of change.
-STOP = {
-    "the", "a", "an", "to", "of", "for", "and", "or", "in", "on", "at", "is",
-    "are", "was", "were", "be", "with", "by", "from", "as", "it", "this", "that",
-    "we", "now", "use", "uses", "used", "service", "than", "rather",
-    "instead", "moved", "switched", "replaced", "replaces", "supersedes",
-    "superseded", "deprecated", "longer",
-    "и", "в", "на", "с", "по", "для", "не", "что", "это", "к", "о", "из",
-    "вместо", "перешли", "перешёл", "перешел", "заменили", "заменён", "заменен",
-}
-
-WORD_RE = re.compile(r"[0-9A-Za-zЀ-ӿ]+", re.UNICODE)
 FM_RE = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
@@ -110,32 +98,12 @@ def strip_frontmatter(text: str) -> str:
     return FM_RE.sub("", text, count=1)
 
 
-def tokenize(text: str) -> set:
-    toks = set()
-    for m in WORD_RE.finditer(text.lower()):
-        w = m.group(0)
-        if len(w) < 3 or w in STOP:
-            continue
-        if w.isdigit():
-            continue  # drop pure-numeric noise (dates, counts) — never topical
-        toks.add(w)
-    return toks
-
-
 def find_marker(text: str):
     low = text.lower()
     for mk in MARKERS:
         if mk in low:
             return mk.strip()
     return None
-
-
-def jaccard(a: set, b: set) -> float:
-    if not a or not b:
-        return 0.0
-    inter = len(a & b)
-    union = len(a | b)
-    return inter / union if union else 0.0
 
 
 def date_from_frontmatter(raw: str):

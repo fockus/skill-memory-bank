@@ -1,0 +1,89 @@
+{
+  "source": "rhiever/superpowers-benchmark@1cc0a573e4700533eeca04646363320146aaa9bd data/tasks.json (Longtail-SWE v1.2 hard)",
+  "tasks": [
+    {
+      "id": "coder__claudecode.nvim-290",
+      "language": "Lua",
+      "repo": "https://github.com/coder/claudecode.nvim.git",
+      "base_commit": "bcb3fe205efe88771e8801d0a99b6fcb0a982bbb",
+      "statement": "statements/coder__claudecode.nvim-290.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/coder__claudecode.nvim-290@sha256:e09cd75d494c2568399a3a0acd42121074bf0abbbf5da8e14ee22d29a8c45d04",
+        "workdir": "/claudecode.nvim",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "86a3521b96a247ce5b1bd4d531b13fcffb412119747253a1cf23720405f222f1",
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "ark-ecs__ark.jl-625",
+      "language": "Julia",
+      "repo": "https://github.com/ark-ecs/ark.jl.git",
+      "base_commit": "c7ab14faddb3460c4e943ec9b4c1da49c9681bbf",
+      "statement": "statements/ark-ecs__ark.jl-625.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/ark-ecs__ark.jl-625@sha256:b9019b137e65e4149d1bebd4912db3e18df07135d8797201526c3d43e511125d",
+        "workdir": "/Ark.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "3516daeaa0feeffacc641fbd7640072c2f5d12aebce579d9bd5eff52ce845d2a",
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "kuhumcst__dannet-199",
+      "language": "Clojure",
+      "repo": "https://github.com/kuhumcst/dannet.git",
+      "base_commit": "ab6a034c67f6b822f2a96c66ff153bbb27ae40a1",
+      "statement": "statements/kuhumcst__dannet-199.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/kuhumcst__dannet-199@sha256:29835b5fffff29020917a4835633fe5d2fda7ce62ff469929333d8435d5419c5",
+        "workdir": "/DanNet",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "e768bc8acaa8e6f5525911f1f2df7a563e138ba0fbfbd5b4f78cd49023b0b94e",
+        "source_license": "MIT"
+      }
+    }
+  ]
+}

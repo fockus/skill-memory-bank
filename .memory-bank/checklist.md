@@ -19,19 +19,11 @@ Plan: [plans/2026-07-05_SEQUENCE_long-running-sessions.md](plans/2026-07-05_SEQU
 
 ## ⏭ Queued waves
 
-- ⬜ **mb-work-cost-diet** — `graph-semantic-adoption` ✅ (2026-11-19) → [Sprint 2](plans/2026-09-05_fix_mb-work-cost-diet-sprint2.md) → [Sprint 3](plans/2026-09-05_fix_mb-work-cost-diet-sprint3.md)
+- ⏸ **mb-work-cost-diet** Sprint 2 and Sprint 3 — absorbed 2026-12-13 by [performance-simplification](plans/2026-12-13_fix_performance-simplification.md) (Stages 5 and 7)
 - ⏸ **Group `sdd-vision-pipeline`** (G-001, paused): S7/S8/S4/S5 → master-completion Track F; S1/S2/S3/S6/S9 + umbrella stay in [unfinished-work-completion](plans/2026-11-05_feature_unfinished-work-completion.md); live counters — `roadmap.md` § Group
 - ⬜ I-084 — [dispatcher-wiring-transports](plans/2026-06-23_feature_dispatcher-wiring-transports.md) (after I-086) · W1 docs — [skill-improvements-anthropic-audit](plans/2026-05-23_feature_skill-improvements-anthropic-audit.md)
 
 Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-061, harness chain I-095…I-102). See also `roadmap.md`, `status.md`, `traceability.md`, `progress.md`.
-
-<!-- mb-plan:2026-10-05_feature_pi-native-integration.md -->
-## Pi native Memory Bank integration — Implementation Plan — 4/5
-- ✅ Stage 1 — Native commands and governed pi-subagents bridge
-- ✅ Stage 2 — Project-isolated capture, restore and compaction
-- ✅ Stage 3 — Native GraphRAG, vector cache and graph lifecycle
-- ✅ Stage 4 — Native guard hooks and synchronization
-- ⬜ Stage 5 — Safe installation and real Pi acceptance
 
 <!-- mb-plan:2026-10-07_fix_proportional-effortsprint2-execution-economy.md -->
 ## proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер» — 3/4
@@ -46,3 +38,23 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 - ✅ Stage 2 — Preserve graph file identity
 - ⬜ Stage 3 — Native child context and bounded lifecycle wiring
 - ⬜ Stage 4 — Native proof, review and documentation
+
+<!-- mb-plan:2026-12-13_fix_performance-simplification.md -->
+## performance-simplification — 13/16
+- ✅ Stage 1 — No data loss and no false "done"
+- ⬜ Stage 2 — Measure where the time goes and what the skill costs
+- ✅ Stage 3 — Rules and prompts fit the model
+- ✅ Stage 4 — Context and memory hold only what is current and relevant
+- ✅ Stage 5 — Orchestration does what its contract says
+- ✅ Stage 6 — Agreeing on requirements takes one to three rounds
+- ✅ Stage 7 — Fast track and tool-recorded evidence
+- ⬜ Stage 8 — Compare and switch the defaults
+- ✅ Stage 9 — A strong model decides how; rules arrive when their phase starts
+- ✅ Stage 10 — Review is strong on the full track and never slow for nothing
+- ✅ Stage 11 — The Pi runner follows the shared work contract
+- ✅ Stage 12 — Tests run once
+- ✅ Stage 13 — Base rules apply where they belong
+- ✅ Stage 14 — Agreements have a lifetime
+- ✅ Stage 15 — Recall finds the agreement that answers the question
+- ⬜ Stage 16 — A pilot that measures the skill's effect
+

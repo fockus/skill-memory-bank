@@ -144,8 +144,27 @@ def _strip_frontmatter(text: str) -> str:
     return text
 
 
+# A registry entry line: `- AGR-144 (…): …` or `- Q-005: …` (agreements.md).
+_ENTRY_RE = re.compile(r"^- ((?:AGR|Q)-\d+)\b")
+
+
+def _chunk_entries(body: str, source: str, kind: str) -> list[dict]:
+    """One chunk per registry entry, anchored by its id: a packed 1600-char chunk
+    mixes ten decisions, so the one that answers a question never ranks or shows."""
+    out: list[dict] = []
+    for line in body.splitlines():
+        m = _ENTRY_RE.match(line)
+        if m:
+            out.append({"text": line.strip(), "source": source, "kind": kind, "anchor": m.group(1)})
+        elif out and line.strip() and not line.startswith("#"):
+            out[-1]["text"] += "\n" + line.strip()  # continuation of the entry above
+    return out
+
+
 def chunk_markdown(text: str, source: str, kind: str) -> list[dict]:
     body = _sanitize(_strip_frontmatter(text))
+    if kind == "agreement":
+        return _chunk_entries(body, source, kind)
     if _is_bullet_structured(body):
         packed = _pack(_split_bullets(body), bullet_aware=True)
     else:
