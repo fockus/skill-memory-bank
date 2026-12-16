@@ -70,6 +70,7 @@ A criterion may carry indented link sub-bullets; checkbox counting ignores them:
 - A linked criterion is met only from that evidence; a hand tick `[x]` without that evidence does not count and is listed under `unbacked`.
 - In a goal with links, a criterion without one is unmet (`no evidence link`). A goal without any
   link keeps plain checkbox counting.
+- `/mb drive` needs a `check:` on every criterion: its planning gate refuses one linked by `plan:` alone.
 
 `scripts/mb-goal-acceptance.sh <goal> <bank>` reports it; `--tick` also writes each linked box to its
 result, `--ticks-only` counts boxes without reading plans or running checks.

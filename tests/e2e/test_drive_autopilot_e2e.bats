@@ -55,7 +55,10 @@ mkgoal() {
   printf -- '---\nid: G-001\nstatus: active\nmode: static\nprogress_source: checklist\nprogress_target: 100\n---\n# Goal: g\n\n## Acceptance criteria\n\n' >"$out"
   for crit in "$@"; do
     printf -- '- [ ] %s\n' "${crit%%|*}" >>"$out"
-    [ "$crit" = "${crit#*|}" ] || tr '|' '\n' <<<"${crit#*|}" | sed 's/^/  - /' >>"$out"
+    [ "$crit" != "${crit#*|}" ] || continue
+    # Drive refuses a criterion without a check: (AGR-157): a linked fixture gets a passing one.
+    case "$crit" in *'|check: '*) ;; *) crit="$crit|check: true" ;; esac
+    tr '|' '\n' <<<"${crit#*|}" | sed 's/^/  - /' >>"$out"
   done
 }
 

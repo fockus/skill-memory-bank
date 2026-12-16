@@ -5,7 +5,8 @@
 # Usage:
 #   mb-drive.sh start    [--bank B] [--goal PATH] [--budget TOK] [--serial] [--host-serial] [--session ID]
 #                        → prints the run id (phase planning)
-#   mb-drive.sh resume   [--bank B] [--run-id R]   → run_id=<id> goal=<path> phase=<phase>
+#   mb-drive.sh resume   [--bank B] [--run-id R] [--session ID]
+#                        → run_id=<id> goal=<path> phase=<phase>; the run now belongs to this session
 #   mb-drive.sh phase execution [--bank B] [--run-id R] [--approve t1,t2]
 #                        → exit 0, or exit 1 with one stderr line per planning gap
 #   mb-drive.sh next     [--bank B] [--run-id R]   → ONE action line
@@ -32,7 +33,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_lib.sh"
 
 usage() {
-  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 if [ "$#" -lt 1 ]; then

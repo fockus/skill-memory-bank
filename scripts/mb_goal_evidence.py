@@ -156,6 +156,11 @@ def project_root(bank: pathlib.Path) -> pathlib.Path:
     return pathlib.Path(top) if res.returncode == 0 and top else bank.resolve().parent
 
 
+def backed(crit: dict) -> bool:
+    """A criterion can be met only from evidence: at least one link and none malformed."""
+    return bool(crit["links"]) and not crit["bad"]
+
+
 def evaluate(crit: dict, bank: pathlib.Path, root: pathlib.Path) -> tuple[dict, list[str]]:
     label = crit["label"]
     problems = [f"{label}: malformed link: {b}" for b in crit["bad"]]
@@ -170,12 +175,7 @@ def evaluate(crit: dict, bank: pathlib.Path, root: pathlib.Path) -> tuple[dict, 
     for kind, value in crit["links"]:
         if kind == "check":
             checks.append({"cmd": value, "exit": run_check(value, root) if closed_all else None})
-    met = (
-        bool(crit["links"])
-        and not crit["bad"]
-        and closed_all
-        and all(c["exit"] == 0 for c in checks)
-    )
+    met = backed(crit) and closed_all and all(c["exit"] == 0 for c in checks)
     if not crit["links"] and not crit["bad"]:
         problems.append(f"{label} — no evidence link")
     elif not met and not problems:

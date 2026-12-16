@@ -89,6 +89,7 @@ ZONE_FILES = [
     "scripts/mb_drive_state.py",
     "scripts/mb_drive_decide.py",
     "tests/pytest/test_mb_drive_brain.py",
+    "tests/pytest/test_mb_drive_guards.py",
     # drive-autopilot Task 4: the final QA fix cycle (REQ-053).
     "scripts/mb_drive_qa.py",
     "scripts/mb_goal_evidence.py",

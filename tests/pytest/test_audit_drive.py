@@ -28,7 +28,7 @@ def drive(tmp_path: Path) -> Drive:
         "---\nid: G-900\nstatus: active\nmode: static\n"
         "progress_source: checklist\nprogress_target: 100\n---\n"
         "# Goal\n## Description\nProduce a documented result.\n"
-        f"## Acceptance criteria\n- [ ] Result file delivered\n  - plan: {PLAN}\n"
+        f"## Acceptance criteria\n- [ ] Result file delivered\n  - plan: {PLAN}\n  - check: true\n"
     )
     (bank / PLAN).write_text(
         "---\ntopic: result\nqa: off — no QA target\n---\n# Plan: result\n\n"

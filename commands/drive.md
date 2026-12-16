@@ -57,7 +57,8 @@ hints, or resume the named run) and run `/mb drive` again. `start` records the h
 `CLAUDE_CODE_SESSION_ID` or `MB_SESSION_ID` (or `--session ID`), which the Stop-hook gate uses (§8).
 
 `/mb drive --resume [RUN_ID]` runs `bash "$SKILL_DIR/scripts/mb-drive.sh" resume --bank "$BANK" [--run-id <id>]`
-instead; it prints `run_id=<id> goal=<path> phase=<phase>`, and you continue in that phase (§2 or §3).
+instead; it prints `run_id=<id> goal=<path> phase=<phase>`, binds the run to this session, and you continue in that
+phase (§2 or §3).
 
 ## 2. Planning phase
 
@@ -70,8 +71,9 @@ goal file:
    - work that is already planned: link the existing plan or spec wrapper.
 2. QA: when `<bank>/qa/README.md` is absent, ask the user for the QA target; without one, plans declare `qa: off — no QA target`. Every linked plan must carry a `qa:` line.
 3. Link the evidence under each criterion (grammar: `commands/goal.md` § Evidence links) — `plan: <path>` for a plan
-   or a spec wrapper (never `spec:`), `check: <command>` for a command that proves the criterion. Plans that must
-   wait for each other say so with `depends_on:` in their frontmatter.
+   or a spec wrapper (never `spec:`), and on every criterion a `check: <command>` that fails until the criterion is
+   true (a test file, a probe of the result): closed plans alone prove nothing. Plans that must wait for each other
+   say so with `depends_on:` in their frontmatter.
 4. Ask for the approval of every large or extra spec in one batch, then open the execution phase with the approved
    topics:
 
@@ -79,7 +81,7 @@ goal file:
 bash "$SKILL_DIR/scripts/mb-drive.sh" phase execution --bank "$BANK" --run-id <id> --approve <topic>,<topic>
 ```
 
-The gate exits 1 with one line per gap (a criterion without a link, a missing plan, a plan without `qa:`, a spec that
+The gate exits 1 with one line per gap (a criterion without a `check:`, a missing plan, a plan without `qa:`, a spec that
 is neither `status: ready` nor approved, a `depends_on:` outside the goal, a `spec:` link). Fix each gap and run it
 again; exit 0 starts execution. From here on nothing waits for the user until a `stop_*`.
 
@@ -109,7 +111,8 @@ Drive runs no verify, review or judge of its own: every gate of an item runs ins
 `stop_success`. Your own sense that the work looks finished is never a stop: only `stop_success` means done.
 
 `bash "$SKILL_DIR/scripts/mb-drive.sh" status --bank "$BANK" --run-id <id>` prints the run as JSON — items with their
-first pending heading, `files`, `work_runs`, stalls and QA state, criteria with `waiting_qa`, unbacked ticks — without
+first pending heading, `files`, `work_runs`, stalls, claim refusals and QA state, criteria with `waiting_qa`, unbacked
+ticks (a tick on a criterion that lost its link is one, and never counts as met) — without
 running a check or the firewall.
 
 ## 4. Executing an action
@@ -121,6 +124,7 @@ running a check or the firewall.
 - If `status` lists a live work run of this plan among the item's `work_runs`, continue that run (`--run-id` of it)
   instead of minting a new one.
 - On a claim refusal, exit 4 from `mb-work-state.sh init`, stop and report `--outcome owned-elsewhere`: another run owns the plan.
+  The third refusal of one plan ends the run with `owned-elsewhere:<run>` (`unlisted` when no live claim is listed).
 - never pass `--takeover`; `next` waits and then stops with `owned-elsewhere:<run>`.
 
 **`team <plan> <plan>…`.** One `/mb team` (`commands/team.md`) runs the plans as tracks:
@@ -182,7 +186,8 @@ with reason `host`, one notice line says so, and every item goes through `/mb wo
 - Several drives share a bank on distinct goal files: a second drive takes `--goal <path>` (scaffold it from
   `templates/goal.md`). A start on a goal that a live run drives is refused with that run's id.
 - The Stop-hook gate `hooks/mb-drive-resume-gate.sh` blocks ending the session while this session's run is in
-  execution and its goal is not met; a recorded stop releases it.
+  execution and its goal is not met; a recorded stop releases it. The run belongs to the session that started it,
+  resumed it or last reported an action with `returned`.
 
 ## Exit codes
 

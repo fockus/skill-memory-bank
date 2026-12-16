@@ -86,7 +86,7 @@ Evidence links are indented sub-bullets under a criterion:
 
 </div>
 
-The gate into execution exits 1 with one line per gap — a criterion without a link, a missing
+The gate into execution exits 1 with one line per gap — a criterion without a `check:`, a missing
 plan, a plan without `qa:`, an unapproved spec, a `depends_on:` outside the goal. Fix each gap and
 run it again. From there nothing waits for you until a `stop_*`.
 

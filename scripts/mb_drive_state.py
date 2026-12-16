@@ -37,8 +37,8 @@ HOST_NOTICE = "[drive] this host runs one dispatch at a time — items run seria
 
 
 def item_record() -> dict:
-    return {"stalls": 0, "pivoted": False, "qa_blocked": 0, "deferred": False, "qa_retried": False,
-            "qa_reason": "", "work_runs": [], "fix": False, "stop_human": ""}
+    return {"stalls": 0, "refused": 0, "pivoted": False, "qa_blocked": 0, "deferred": False,
+            "qa_retried": False, "qa_reason": "", "work_runs": [], "fix": False, "stop_human": ""}
 
 
 def die(msg: str, code: int = 1) -> NoReturn:
@@ -131,6 +131,12 @@ def budget_of(st: dict) -> dict | None:
     return {"total": int(m[1]), "spent": int(m[2]), "exceeded": check == 2}
 
 
+def host_session(a: argparse.Namespace) -> str | None:
+    """The host session that calls: the Stop gate holds a run only in the session recorded on it."""
+    return (getattr(a, "session", None) or os.environ.get("CLAUDE_CODE_SESSION_ID")
+            or os.environ.get("MB_SESSION_ID") or None)
+
+
 def cmd_start(a: argparse.Namespace, bank: pathlib.Path) -> None:
     if a.goal:
         goal = pathlib.Path(a.goal) if os.path.isabs(a.goal) else bank / a.goal
@@ -167,8 +173,7 @@ def cmd_start(a: argparse.Namespace, bank: pathlib.Path) -> None:
         if res.returncode != 0:
             die(f"budget init failed: {res.stderr.strip()}")
     now = datetime.datetime.now(datetime.UTC).isoformat()
-    session = a.session or os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("MB_SESSION_ID") or None
-    save({"run_id": run_id, "bank": str(bank), "goal": str(goal), "session": session, "phase": "planning",
+    save({"run_id": run_id, "bank": str(bank), "goal": str(goal), "session": host_session(a), "phase": "planning",
           "parallel": parallel, "parallel_reason": reason, "approved": [], "steps": 0, "waits": 0, "items": {},
           "final_qa": "pending", "final_qa_blocked": 0, "final_qa_cycle": 0, "stop_reason": "",
           "started": now})
@@ -182,7 +187,7 @@ def account(rec: dict, outcome: str, kind: str, closed: bool) -> None:
     elif outcome.startswith("stop_human:"):
         rec["stop_human"] = outcome.split(":", 1)[1]  # a hard stop of /mb work: stop the run, not a stall
     elif outcome == "owned-elsewhere":
-        return
+        rec["refused"] += 1  # bounded like waits: mb_drive_decide.TRIES refusals of one plan stop the run
     elif outcome.startswith("qa-blocked:"):
         rec["qa_blocked"] += 1
         rec["qa_reason"] = outcome.split(":", 1)[1]
@@ -228,6 +233,7 @@ def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
             print(f"[drive] budget add failed: {res.stderr.strip()}", file=sys.stderr)
     st["steps"] += 1
     st["waits"] = st["waits"] + 1 if kind == "wait" else 0
+    st["session"] = host_session(a) or st.get("session")  # whoever reports an action drives the run
     for path in paths:
         rec = {**item_record(), **st["items"].get(path, {})}
         rec["work_runs"] = rec["work_runs"] + [w for w in a.work_run if w not in rec["work_runs"]]
@@ -265,6 +271,7 @@ def main(argv: list[str]) -> int:
     stop = sub.add_parser("stop")
     stop.add_argument("--reason", required=True)
     resume = sub.add_parser("resume")
+    resume.add_argument("--session")
     for p in (start, ret, stop, resume):
         p.add_argument("--bank", required=True)
         if p is not start:
@@ -284,6 +291,10 @@ def main(argv: list[str]) -> int:
             save(st)
             print(run_file(bank, st["run_id"]))
         else:
+            session = host_session(a)
+            if session and session != st.get("session"):  # the resuming session drives the run from here
+                st["session"] = session
+                save(st)
             print(f"run_id={st['run_id']} goal={st['goal']} phase={st['phase']}")
     return 0
 

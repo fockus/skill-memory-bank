@@ -28,7 +28,8 @@ from mb_work_plan_wrapper import fm_value, frontmatter  # noqa: E402
 from mb_work_waves import assign_waves, declared_files  # noqa: E402
 
 STATUS_ITEM_KEYS = ("path", "heading", "closed", "deps", "files", "owned_by", "work_runs", "stalls",
-                    "pivoted", "qa_blocked", "deferred", "fix")
+                    "refused", "pivoted", "qa_blocked", "deferred", "fix")
+TRIES = 3  # waits on a foreign claim, and claim refusals of one plan, before the run asks a human
 
 
 def goal_plans(goal: pathlib.Path) -> dict[str, int]:
@@ -66,8 +67,8 @@ def planning_gaps(st: dict, bank: pathlib.Path) -> list[str]:
     lines = pathlib.Path(st["goal"]).read_text(encoding="utf-8").splitlines()
     gaps = [f"`{ln.strip()[2:]}` — link the spec through its wrapper plan (plan: plans/<wrapper>.md)"
             for ln in lines if re.match(r"^\s+-\s+spec:", ln)]
-    gaps += [f"criterion {n} '{c['label']}' has no plan: or check: link"
-             for n, c in enumerate(ev.parse_goal(lines), 1) if not c["links"]]
+    gaps += [f"criterion {n} '{c['label']}' has no check: link — add a command that proves it"
+             for n, c in enumerate(ev.parse_goal(lines), 1) if not has_check(c)]
     plans = goal_plans(pathlib.Path(st["goal"]))
     for rel in plans:
         path = plan_file(bank, rel)
@@ -136,7 +137,8 @@ def mark_owned(bank: pathlib.Path, items: list[dict]) -> None:
 
 def first_unmet(crits: list[dict], bank: pathlib.Path) -> int | None:
     root = ev.project_root(bank)
-    return next((n for n, c in enumerate(crits, 1) if not ev.evaluate(c, bank, root)[0]["met"]), None)
+    return next((n for n, c in enumerate(crits, 1)
+                 if not (provable(c) and ev.evaluate(c, bank, root)[0]["met"])), None)
 
 
 def firewall(bank: pathlib.Path) -> tuple[int, str]:
@@ -181,7 +183,7 @@ def gather(st: dict, cheap: bool) -> dict:
     except ValueError:
         return {**f, "broken": "budget"}
     f["qa_on"] = any(i["qa_on"] for i in f["items"]) and (bank / "qa" / "README.md").is_file()
-    f["unmet"] = lambda: next((n for n, c in enumerate(f["crits"], 1) if not c["ticked"]), None)
+    f["unmet"] = lambda: next((n for n, c in enumerate(f["crits"], 1) if not ticked_met(c)), None)
     if not cheap:
         f["firewall"] = lambda: firewall(bank)
         if st.get("ticked_sha") != hashlib.sha256(raw).hexdigest():  # ticks of the last `returned` are stale
@@ -189,10 +191,29 @@ def gather(st: dict, cheap: bool) -> dict:
     return f
 
 
+def has_check(crit: dict) -> bool:
+    return any(kind == "check" for kind, _ in crit["links"])
+
+
+def provable(crit: dict) -> bool:
+    """Drive counts a criterion only when a command proves it (AGR-157): a plan's DoD boxes can be
+    ticked without the work being observed."""
+    return ev.backed(crit) and has_check(crit)
+
+
+def ticked_met(crit: dict) -> bool:
+    """A box counts only on a provable criterion: `--tick` never rewrites an unlinked one."""
+    return crit["ticked"] and provable(crit)
+
+
+def refused_out(item: dict) -> bool:
+    return item.get("refused", 0) >= TRIES
+
+
 def ready_items(items: list[dict]) -> list[dict]:
     closed = {i["path"] for i in items if i["closed"]}
     return [i for i in items if not i["closed"] and not i["deferred"] and not i["owned_by"]
-            and all(d in closed for d in i["deps"])]
+            and not refused_out(i) and all(d in closed for d in i["deps"])]
 
 
 def decide(f: dict) -> tuple[str, int]:
@@ -225,11 +246,12 @@ def decide(f: dict) -> tuple[str, int]:
     if ready:
         return f"work {ready[0]['path']}", 0
     still_open = [i for i in items if not i["closed"]]
-    owned = [i for i in still_open if i["owned_by"]]
+    owned = [i for i in still_open if i["owned_by"] or refused_out(i)]
     if owned:
-        if f["waits"] < 3:
+        stuck = next((i for i in owned if refused_out(i)), None)  # refused TRIES times: waiting adds nothing
+        if not stuck and f["waits"] < TRIES:
             return "wait " + " ".join(i["path"] for i in owned), 0
-        return f"stop_human owned-elsewhere:{owned[0]['owned_by']}", 0
+        return f"stop_human owned-elsewhere:{(stuck or owned[0])['owned_by'] or 'unlisted'}", 0
     deferred = [i for i in still_open if i["deferred"]]
     retry = [i for i in deferred if not i["qa_retried"]]
     if retry:
@@ -267,9 +289,10 @@ def status(st: dict) -> dict:
                                    "steps", "waits", "final_qa", "final_qa_cycle")}
     out["budget"] = {k: f["budget"][k] for k in ("total", "spent")} if f["budget"] else None
     out["items"] = [{**{k: i[k] for k in STATUS_ITEM_KEYS}, "ready": i["path"] in ready} for i in f["items"]]
-    out["criteria"] = [{"n": n, "label": c["label"], "met": c["ticked"],
+    out["criteria"] = [{"n": n, "label": c["label"], "met": ticked_met(c),
                         "waiting_qa": any(p in deferred for p in plans(c))} for n, c in enumerate(f["crits"], 1)]
-    out["unbacked"] = [c["label"] for c in f["crits"] if c["ticked"] and not all(closed.get(p, True) for p in plans(c))]
+    out["unbacked"] = [c["label"] for c in f["crits"]
+                       if c["ticked"] and not (provable(c) and all(closed.get(p, True) for p in plans(c)))]
     out["action"] = decide(f)[0]
     return out
 

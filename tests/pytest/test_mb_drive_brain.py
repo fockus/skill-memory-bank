@@ -135,7 +135,11 @@ def close(bank: Path, rel: str) -> None:
     p.write_text(p.read_text().replace("- [ ]", "- [x]"))
 
 
-def goal(bank: Path, *crits: tuple[str, list[str]], name: str = "goal.md") -> Path:
+def goal(bank: Path, *crits: tuple[str, list[str]], name: str = "goal.md", bare: bool = False) -> Path:
+    # Drive refuses a criterion without a check: (AGR-157); linked fixtures get a passing one unless `bare`.
+    if not bare:
+        crits = tuple((label, links + ["check: true"] if links and not any(ln.startswith("check:") for ln in links)
+                       else links) for label, links in crits)
     body = "".join(f"- [ ] {label}\n" + "".join(f"  - {link}\n" for link in links) for label, links in crits)
     path = bank / name
     path.write_text("---\nid: G-001\nstatus: active\nmode: static\nprogress_source: checklist\n"
@@ -272,26 +276,6 @@ def test_stop_human_outcome_stops_the_run_with_its_reason_and_no_pivot(bank: Pat
     assert nxt(bank, rid) == "stop_human max-cycle"
     bad = drive(bank, "returned", "--run-id", rid, "--action", f"work {a}", "--outcome", "stop_human:any thing")
     assert bad.returncode == 2
-
-
-@pytest.mark.parametrize("why", ["fix-cycles:T1", "review-cycles", "blocked:dep-cancelled:T2",
-                                 "shared-foundation:a/x.py"])
-def test_hard_stop_outside_the_vocabulary_is_kept_as_halted_and_recorded(bank: Path, why: str) -> None:
-    a = plan(bank, "a", "src/a.py")
-    goal(bank, ("A", [f"plan: {a}"]))
-    rid = started(bank)
-
-    ret(bank, rid, f"work {a}", "--outcome", f"stop_human:{why}")
-
-    assert nxt(bank, rid) == f"stop_human halted:{why}"
-    stop = ["bash", str(SCRIPTS / "mb-drive-stop.sh")]
-    flags = ["--bank", str(bank), "--run-id", rid]
-    recorded = subprocess.run([*stop, "record", *flags, "--action", f"stop_human halted:{why}"],
-                              cwd=bank.parent, env=env_for(bank), capture_output=True, text=True, check=False)
-    assert recorded.returncode == 0, recorded.stderr
-    run_file = subprocess.run([*stop, "path", *flags], cwd=bank.parent, env=env_for(bank),
-                              capture_output=True, text=True, check=False).stdout.strip()
-    assert json.loads(Path(run_file).read_text())["stop_reason"] == f"human:halted:{why}"
 
 
 def test_foreign_claim_waits_three_times_then_stops_and_own_claim_is_not_foreign(bank: Path) -> None:
