@@ -14,19 +14,19 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 364 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 366 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
 - L149–L162 · 3. Plan and confirm — `plan`
-- L163–L213 · 4. The loop — `next`
-- L214–L246 · 5. Track returns — `track set`
-- L247–L261 · 6. Resources — `mb-lock.sh`
-- L262–L292 · 7. Collect, checkpoint, commit, known red, close
-- L293–L307 · 8. Team review cycles — `review`
-- L308–L323 · 9. Hosts
-- L324–L338 · 10. Safety
-- L339–L364 · Reference
+- L163–L215 · 4. The loop — `next`
+- L216–L248 · 5. Track returns — `track set`
+- L249–L263 · 6. Resources — `mb-lock.sh`
+- L264–L294 · 7. Collect, checkpoint, commit, known red, close
+- L295–L309 · 8. Team review cycles — `review`
+- L310–L325 · 9. Hosts
+- L326–L340 · 10. Safety
+- L341–L366 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents

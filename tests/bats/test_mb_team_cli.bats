@@ -186,7 +186,7 @@ PY
   mkdir -p "$BANK/reports/demo/review/cycle-1"
   cat >"$BANK/reports/demo/review/cycle-1/master.json" <<'JSON'
 {"verdict": "CHANGES_REQUESTED", "counts": {"blocker": 0, "major": 1, "minor": 0},
- "issues": [{"id": "M-1", "severity": "major", "category": "logic", "file": "a/x.txt", "line": 1, "message": "wrong", "owner": "A"}],
+ "issues": [{"id": "M-1", "severity": "major", "category": "logic", "file": "a/x.txt", "line": 1, "message": "wrong", "owner": "A", "evidence": "code: a/x.txt:1 wrong"}],
  "previous_issues": []}
 JSON
   run team review gate --cycle 1

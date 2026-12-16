@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 import secrets
 import shutil
 import subprocess
@@ -74,7 +75,7 @@ def _start(args: list[str], ready: Path, **kw) -> tuple[subprocess.Popen, int]:
     proc = subprocess.Popen(
         [sys.executable, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw
     )
-    for _ in range(100):
+    for _ in range(600):  # up to 30 s: a loaded CI runner starts Python slowly
         if ready.is_file() and ready.read_text().strip():
             return proc, int(ready.read_text())
         if proc.poll() is not None:
@@ -315,6 +316,10 @@ def _docker_ready() -> bool:
 def test_stub_mode_agent_container_holds_no_credential_and_reaches_only_the_proxy():
     if not _docker_ready():
         pytest.skip("requires docker and Pi on the host (the pilot's own prerequisites)")
+    baseline = re.search(r'BASELINE_REF="\$\{BASELINE_REF:-([0-9a-f]{40})\}"', (PILOT / "pilot.sh").read_text())
+    if baseline is None or subprocess.run(["git", "-C", str(PILOT), "cat-file", "-e", baseline[1] + "^{commit}"],
+                                          capture_output=True).returncode != 0:  # fmt: skip
+        pytest.skip("requires the baseline commit in the clone (a shallow CI checkout has no history)")
     # The Docker VM mounts only $HOME, so the output dir lives in the repo, not the system temp dir.
     out = Path(BENCH / f".isolation-{secrets.token_hex(4)}")
     try:

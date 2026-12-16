@@ -367,7 +367,7 @@ def test_rule_links_resolve_from_the_bound_profile_even_in_the_sync_thread(tmp_p
     plugin = load_plugin(tmp_path, monkeypatch, pin=False)
     in_context(bound, home, registered, plugin, tmp_path)
     for text in ((home / "SOUL.md").read_text(), in_context(bound, home, plugin.render_soul_brick)):
-        targets = re.findall(r"Details: `([^`]+)`", text)
+        targets = re.findall(r"[Dd]etails:? `([^`]+)`", text)
         assert len(targets) == 2
         for target in targets:
             assert not Path(target).is_absolute()
@@ -383,7 +383,7 @@ def test_brick_uses_the_profile_local_alias_when_it_points_to_the_installed_rule
     alias = home / "external-skills/memory-bank/rules"
     alias.parent.mkdir(parents=True)
     alias.symlink_to(REPO / "rules", target_is_directory=True)
-    refs = re.findall(r"Details: `([^`]+)`", plugin.render_soul_brick())
+    refs = re.findall(r"[Dd]etails:? `([^`]+)`", plugin.render_soul_brick())
     assert refs == ["external-skills/memory-bank/rules/RULES.md"] * 2
 
 

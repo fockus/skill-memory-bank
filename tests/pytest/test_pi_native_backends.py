@@ -25,7 +25,9 @@ def test_selected_engine_runs_common_native_pipeline(tmp_path, backend, named):
 @pytest.mark.parametrize("backend", ["nico", "tintin"])
 @pytest.mark.parametrize(
     "step,verdict,count",
-    [("verify", "FAIL", 2), ("review", "CHANGES_REQUESTED", 3), ("judge", "NO_GO", 4)],
+    # A verify FAIL goes back to the implementer: implement + verify, then fix + verify for each
+    # of the 2 default cycles. Review and judge stop at once: this workflow selects no `fix`.
+    [("verify", "FAIL", 6), ("review", "CHANGES_REQUESTED", 3), ("judge", "NO_GO", 4)],
 )
 def test_both_engines_enforce_negative_gates(tmp_path, backend, step, verdict, count):
     mb, source = project(tmp_path)

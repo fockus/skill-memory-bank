@@ -647,7 +647,7 @@ the judge with its reason; the payload contains the checklist and no dropped rub
 
 - Backend (AGR-148): recall uses the embeddings backend when its model is already on the machine,
   BM25 otherwise (`hooks/lib/searcher.py` `resolve_backend`); a backend switch never re-encodes the
-  corpus inside the prompt hook — it answers with BM25 and rebuilds in the background
+  corpus inside the prompt hook — it answers with BM25 and re-encodes later, outside the hook
   (`hooks/mb-semantic.py`).
 - Result 2026-12-14, real bank, default resolution (embeddings present): `/mb recall` top-3 14/14
   (ru 8/8, en 6/6, pilot question found), prompt hook 10/14; BM25 only: 6/14 and 5/14 — the misses

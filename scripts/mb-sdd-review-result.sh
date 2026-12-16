@@ -388,7 +388,7 @@ set -e
 
 [ -n "$STATUS_LINE" ] && printf '%s\n' "$STATUS_LINE"
 # Loud report for a skipped (unavailable) review.
-if [ "$rc" -eq 2 ] && printf '%s' "$STATUS_LINE" | grep -q 'spec_review=skipped'; then
+if [ "$rc" -eq 2 ] && [[ "$STATUS_LINE" == *spec_review=skipped* ]]; then
   printf 'spec_review: SKIPPED (review unavailable) — recorded to %s/%s.jsonl\n' "$OUTDIR" "$TOPIC" >&2
 fi
 exit "$rc"

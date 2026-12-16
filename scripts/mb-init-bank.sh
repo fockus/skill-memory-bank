@@ -425,8 +425,8 @@ fi
 # ── Starting rules profile (AGR-138) ─────────────────────────────────────────
 # No source files → the full base set; existing code → architecture `existing`; a saved
 # architecture is kept. Fail-open: the scaffold never fails on it.
-PROFILE_LINE="$(MB_SKILL_BUNDLE="${MB_SKILL_BUNDLE:-$REPO_ROOT}" PYTHONSAFEPATH=1 \
-  PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$(mb_resolve_python "$REPO_ROOT")" \
+PROFILE_LINE="$(MB_SKILL_BUNDLE="${MB_SKILL_BUNDLE:-$REPO_ROOT}" \
+  PYTHONSAFEPATH=1 PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$(mb_resolve_python "$REPO_ROOT")" \
   -m memory_bank_skill.starting_profile "$PROJECT_ROOT" "$BANK/rules-profile.json" \
   "$(mb_agent_config_dir claude-code)/memory-bank/rules-profile.json" 2>/dev/null)" || PROFILE_LINE=""
 

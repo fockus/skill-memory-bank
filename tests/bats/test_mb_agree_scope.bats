@@ -67,10 +67,11 @@ block() { awk '/<!-- mb-agreements:start -->/,/<!-- mb-agreements:end -->/' "$PR
   run bash "$SCRIPT" add "Old one-off permission" "$BANK"
   run bash "$SCRIPT" scope 1 rollout "$BANK"
   touch -t 202001010000 "$BANK/agreements.md"
-  before="$(stat -f %m "$BANK/agreements.md" 2>/dev/null || stat -c %Y "$BANK/agreements.md")"
+  # GNU form first: on Linux `stat -f` prints file-system counters that change between calls.
+  before="$(stat -c %Y "$BANK/agreements.md" 2>/dev/null || stat -f %m "$BANK/agreements.md")"
   run bash "$SCRIPT" scope 1 rollout "$BANK"
   [ "$status" -eq 0 ]
-  after="$(stat -f %m "$BANK/agreements.md" 2>/dev/null || stat -c %Y "$BANK/agreements.md")"
+  after="$(stat -c %Y "$BANK/agreements.md" 2>/dev/null || stat -f %m "$BANK/agreements.md")"
   [ "$before" = "$after" ]
 }
 
