@@ -125,6 +125,19 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
   [ "$before" = "$(cksum < "$MB/status.md")$(cksum < "$MB/checklist.md")$(cksum < "$MB/roadmap.md")" ]
 }
 
+@test "build: relative links of a user's file still resolve from the shared view" {
+  mkdir -p "$MB/users/alice/plans"
+  printf '# Roadmap\n\n- [plan](plans/a.md) · [done](plans/done/b.md#x) · [wiki](../../../llm-wiki/p.md) · [web](https://e.x/p) · [here](#top) · [abs](/etc/x)\n' > "$MB/users/alice/roadmap.md"
+  run bash "$USERS" build "$MB"
+  [ "$status" -eq 0 ]
+  grep -qF '[plan](users/alice/plans/a.md)' "$MB/roadmap.md"
+  grep -qF '[done](users/alice/plans/done/b.md#x)' "$MB/roadmap.md"
+  grep -qF '[wiki](../llm-wiki/p.md)' "$MB/roadmap.md"
+  grep -qF '[web](https://e.x/p)' "$MB/roadmap.md"
+  grep -qF '[here](#top)' "$MB/roadmap.md"
+  grep -qF '[abs](/etc/x)' "$MB/roadmap.md"
+}
+
 @test "build: alice comes before bob regardless of creation order" {
   mkdir -p "$MB/users/zed" "$MB/users/amy"
   printf -- '- z\n' > "$MB/users/zed/status.md"
@@ -166,6 +179,21 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
   run bash "$USERS" migrate --user alice "$MB"
   [ "$status" -eq 0 ]
   [ "$snapshot" = "$(find "$MB" "$PROJECT/.gitattributes" -type f | sort | xargs cksum)" ]
+}
+
+@test "migrate keeps relative links of moved files pointing at the same targets" {
+  git -C "$PROJECT" config user.email "alice@example.com"
+  mkdir -p "$MB/plans" "$MB/reports"
+  printf '# Plan\n\nSee [report](../reports/r.md), [roadmap](../roadmap.md#now), [code](../../src/a.ts) and [web](https://e.x).\n' > "$MB/plans/p.md"
+  printf '# Roadmap\n\n- [plan](plans/p.md) · [lessons](lessons.md)\n' > "$MB/roadmap.md"
+  run bash "$USERS" migrate --user alice "$MB"
+  [ "$status" -eq 0 ]
+  grep -qF '[report](../../../reports/r.md)' "$MB/users/alice/plans/p.md"
+  grep -qF '[roadmap](../roadmap.md#now)' "$MB/users/alice/plans/p.md"
+  grep -qF '[code](../../../../src/a.ts)' "$MB/users/alice/plans/p.md"
+  grep -qF '[web](https://e.x)' "$MB/users/alice/plans/p.md"
+  grep -qF '[plan](plans/p.md)' "$MB/users/alice/roadmap.md"
+  grep -qF '[lessons](../../lessons.md)' "$MB/users/alice/roadmap.md"
 }
 
 @test "migrate refuses to overwrite an existing personal file" {

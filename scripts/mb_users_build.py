@@ -12,6 +12,7 @@ deterministic: the same personal files always give the same bytes.
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -20,6 +21,37 @@ HEADER = "<!-- mb-users build: assembled from users/*/{name} by `mb-users.sh bui
 TITLES = {"status.md": "Status", "roadmap.md": "Roadmap", "checklist.md": "Checklist"}
 ITEM = re.compile(r"^(\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX~-]\]\s+)?)(.*)$")
 FENCE = re.compile(r"^\s*(```|~~~)")
+LINK = re.compile(r"(\]\()([^)\s]+)(\))")
+SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def rebase_link(target: str, src_dir: str, dst_dir: str, moved: dict[str, str] | None = None) -> str:
+    """A relative link written in `src_dir` (bank-relative), as seen from `dst_dir`.
+
+    `moved` maps an old bank-relative path prefix to its new one, for targets that moved too.
+    Absolute paths, URLs, anchors and links that climb out of the repo stay as written.
+    """
+    if not target or target.startswith(("#", "/", "<")) or SCHEME.match(target):
+        return target
+    path, sep, rest = target.partition("#")
+    resolved = posixpath.normpath(posixpath.join(src_dir or ".", path))
+    for old, new in (moved or {}).items():
+        if resolved == old or resolved.startswith(old + "/"):
+            resolved = new + resolved[len(old):]
+            break
+    rel = posixpath.relpath(resolved, dst_dir or ".")
+    return rel + sep + rest
+
+
+def rebase_text(text: str, src_dir: str, dst_dir: str, moved: dict[str, str] | None = None) -> str:
+    out, in_fence = [], False
+    for line in text.split("\n"):
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif not in_fence:
+            line = LINK.sub(lambda m: m.group(1) + rebase_link(m.group(2), src_dir, dst_dir, moved) + m.group(3), line)
+        out.append(line)
+    return "\n".join(out)
 
 
 def tag_lines(text: str, nick: str) -> list[str]:
@@ -63,7 +95,8 @@ def build(bank: Path) -> list[Path]:
         parts = [HEADER.format(name=name), "", f"# {title} (team)", ""]
         for udir in users:
             src = udir / name
-            body = tag_lines(src.read_text(encoding="utf-8"), udir.name) if src.is_file() else []
+            text = rebase_text(src.read_text(encoding="utf-8"), f"users/{udir.name}", ".") if src.is_file() else ""
+            body = tag_lines(text, udir.name) if src.is_file() else []
             parts += [f"## @{udir.name}", ""] + (body or ["_(empty)_"]) + [""]
         target = bank / shared_name(bank, name)
         content = "\n".join(parts).rstrip("\n") + "\n"
@@ -81,7 +114,30 @@ def is_built(path: Path) -> bool:
         return False
 
 
+def rebase_moved(bank: Path, nick: str, entries: list[str]) -> None:
+    """After `migrate` moved `entries` into users/<nick>/: keep their relative links on the same targets."""
+    moved = {e.rstrip("/"): f"users/{nick}/{e.rstrip('/')}" for e in entries}
+    for entry in entries:
+        root = bank / "users" / nick / entry
+        files = [root] if root.is_file() else sorted(root.rglob("*.md")) if root.is_dir() else []
+        for f in files:
+            if f.suffix != ".md":
+                continue
+            new_rel = f.relative_to(bank).as_posix()
+            old_rel = entry + new_rel[len(f"users/{nick}/{entry}"):]
+            text = f.read_text(encoding="utf-8")
+            fixed = rebase_text(text, posixpath.dirname(old_rel), posixpath.dirname(new_rel), moved)
+            if fixed != text:
+                f.write_text(fixed, encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) >= 2 and argv[1] == "rebase":
+        if len(argv) < 5:
+            sys.stderr.write("usage: mb_users_build.py rebase <bank> <nick> <entry>...\n")
+            return 2
+        rebase_moved(Path(argv[2]), argv[3], argv[4:])
+        return 0
     if len(argv) != 2:
         sys.stderr.write(__doc__ or "")
         return 2

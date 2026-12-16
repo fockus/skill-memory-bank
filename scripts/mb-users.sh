@@ -96,6 +96,8 @@ case "$sub" in
     fi
     mkdir -p "$bank/users/$nick"
     for entry in "${moves[@]+"${moves[@]}"}"; do mv "$bank/$entry" "$bank/users/$nick/$entry"; done
+    # Moved files keep their relative links on the same targets (plans/ → users/<nick>/plans/).
+    [ "${#moves[@]}" -gt 0 ] && "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_users_build.py" rebase "$bank" "$nick" "${moves[@]}"
     register_user "$nick"
     ensure_gitattributes
     mb_users_rebuild "$bank"

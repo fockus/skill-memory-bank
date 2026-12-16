@@ -78,6 +78,21 @@ run_drift() {
   [ "$status" -ne 0 ]
 }
 
+@test "drift[path]: users mode — a shared view's users/<nick>/ link and a personal file's own plan resolve" {
+  mkdir -p "$MB/users/alice/plans"
+  echo "plan" > "$MB/users/alice/plans/p.md"
+  printf '<!-- mb-users build: x -->\n- [p](users/alice/plans/p.md)\n- see plans/p.md\n' > "$MB/roadmap.md"
+  run_drift
+  [[ "$output" == *"drift_check_path=ok"* ]]
+}
+
+@test "drift[path]: users mode — a plan nobody has still warns" {
+  mkdir -p "$MB/users/alice/plans"
+  echo "- [p](users/alice/plans/gone.md)" > "$MB/roadmap.md"
+  run_drift
+  [[ "$output" == *"drift_check_path=warn"* ]]
+}
+
 # ═══════════════════════════════════════════════════════════════
 # Checker 2: staleness — core files stay fresh
 # ═══════════════════════════════════════════════════════════════

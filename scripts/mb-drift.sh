@@ -53,11 +53,12 @@ check_path() {
     [ -f "$file" ] || continue
     while read -r ref; do
       [ -z "$ref" ] && continue
-      if [ ! -e "$MB/$ref" ]; then
-        count=$(( count + 1 ))
-        echo "  - $(basename "$file") -> $ref not found" >&2
-      fi
-    done < <(grep -oE '(notes|plans|reports|experiments)/[A-Za-z0-9_\-]+\.md' "$file" 2>/dev/null | sort -u)
+      [ -e "$MB/$ref" ] && continue
+      # Multi-user bank: a bare plans/… or notes/… lives in some users/<nick>/.
+      if [[ "$ref" != users/* ]] && compgen -G "$MB/users/*/$ref" >/dev/null; then continue; fi
+      count=$(( count + 1 ))
+      echo "  - $(basename "$file") -> $ref not found" >&2
+    done < <(grep -oE '(users/[a-z0-9-]+/)?(notes|plans|reports|experiments)/[A-Za-z0-9_\-]+\.md' "$file" 2>/dev/null | sort -u)
   done
   if [ "$count" -gt 0 ]; then warn path "$count broken references"; else ok path; fi
 }
