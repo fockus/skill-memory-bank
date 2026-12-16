@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [5.8.0] — 2026-12-16
+
 ### Changed defaults (performance-simplification; each line names how to get the old behaviour)
 
 - Two delivery tracks: a small task is done by the main session with one test record and one review record (fast track); development keeps subagents and full review (`/mb work --workflow <name>` picks a workflow explicitly).

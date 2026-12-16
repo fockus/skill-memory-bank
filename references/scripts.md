@@ -243,6 +243,9 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_work_models.py` | Per-role model resolver for `mb-work-plan.sh` (cost tiers × host `model_profiles`, AGR-074) and the `cost`/`cost_tiers`/`model_profiles`/`hosts` schema for `mb-pipeline-validate.sh` |
 | `mb_agents_lib.py` | Plugin discovery and loader behind `mb-agents.sh` / `mb-inbox.sh`: one synthetic package over the installed agents-board plugin; missing or broken plugin → exit 3 |
 | `mb_heartbeat.py` | Decision core behind `mb-heartbeat.sh`: read-only pending scan (the plugin's own `max(.pos, .qpos)` math through `mb_agents_lib.py`, no plugin `__init__` execution), 5-minute age filter with the null-oldest corrupt-tail escape hatch, canonical-row signature and atomic state publish. Not a standalone entry point |
+| `_mb_automation.sh` | Sourced by `mb-auto-commit.sh` and `mb-freshness.sh`: reads the user-level automation opt-in; never evaluates shell code from project or user settings |
+| `mb_bank_commit.py` | Commit behind `mb-auto-commit.sh`: commits a local bank through Git's partial commit with an isolated index, leaving unrelated staging untouched |
+| `mb-history-rotate.py` | Rotates generated history only (handoffs, session logs) with the same windows as `mb-compact.sh`; never prunes plans or notes |
 | `mb_config_hosts.py` | Host templates for `mb-pipeline.sh init --host` (`/mb config init`) and the role → model matrix of `mb-pipeline.sh matrix` (`/mb config show`), AGR-074 |
 | `mb_work_adapt.py` | ADaPT-lite for `/mb work`: `adapt:` config + schema, `complexity_escalation` parsing (`parse`), sub-items in run state behind `mb-work-state.sh split`/`sub-done`/`adapt-check` and the `done` gate (`references/adapt.md`) |
 | `mb_work_adapt_block.py` | ADaPT input parsing split out of `mb_work_adapt.py`: `complexity_escalation` block and scope-guard path matching |

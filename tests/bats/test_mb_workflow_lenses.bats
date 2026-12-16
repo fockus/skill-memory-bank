@@ -5,7 +5,7 @@
 
 load lib/assert
 
-BASELINE=f050443e9d7c70eadf78cc8f1f5b72e6b01888f8
+BASELINE=2ff3fb1743fc89ae4ffc20e9d20547b7a33c1e5b
 
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
