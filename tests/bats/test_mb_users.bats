@@ -212,7 +212,7 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
 
 @test "session-start hook: users mode injects the user's own console" {
   mkdir -p "$MB/users/alice"
-  printf '# Console\nALICE-CONSOLE-LINE\n' > "$MB/users/alice/orchestrator-console.md"
+  printf '# Console\n\n## Running\n- ALICE-CONSOLE-LINE\n' > "$MB/users/alice/orchestrator-console.md"
   mkdir -p "$MB/session"; printf '## recent\n- x\n' > "$MB/session/_recent.md"
   run bash -c 'cd "$1" && printf "{\"cwd\":\"%s\"}" "$1" | MB_USER=alice bash "$2/hooks/mb-session-start.sh"' _ "$PROJECT" "$REPO_ROOT"
   [ "$status" -eq 0 ]

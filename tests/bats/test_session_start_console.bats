@@ -73,3 +73,16 @@ console() {
   [[ "$output" == "# Orchestrator console"* ]]
   [[ "$output" == *"confirm the release"* ]]
 }
+
+@test "console with an owner decision pending under another heading: injected" {
+  printf '# Console\nPlan: plans/2026-01-01_fix_p.md\n\n## Waiting on the owner\n- approve the paid run\n\n## Done\n- stage 1\n' > "$CONSOLE"
+  run ctx
+  [[ "$output" == "# Orchestrator console"* ]]
+  [[ "$output" == *"approve the paid run"* ]]
+}
+
+@test "console with only finished and decided sections: no console body" {
+  printf '# Console\nPlan: plans/2026-01-01_fix_p.md\n\n## Done\n- stage 1\n\n## Decided\n- ship it\n' > "$CONSOLE"
+  run ctx
+  [[ "$output" != *"Orchestrator console"* ]]
+}

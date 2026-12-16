@@ -235,8 +235,10 @@ _mb_plans_lib="$HOOK_DIR/../scripts/_lib_plans.sh"
 
 # _console_live FILE DIR — 0 while live. The plan is the first plans/<name>.md the console
 # names (none named → only activity counts); it is closed when moved to plans/done/, gone,
-# or its frontmatter says done. Activity: a Running/Tracks/Open-questions section holds an
-# item that is not a placeholder ("(none)") or a finished auto track line ("[done …]").
+# or its frontmatter says done. Activity: a section whose heading says running, tracks,
+# questions, waiting/awaited, open, pending or blocked holds an item that is not a
+# placeholder ("(none)") or a finished auto track line ("[done …]"). The words are wide on
+# purpose: a console dropped by mistake loses the orchestrator's state after a compaction.
 _console_live() {
   local plan
   plan="$(grep -oE 'plans/(done/)?[A-Za-z0-9._-]+[.]md' "$1" 2>/dev/null | head -1)"
@@ -248,7 +250,7 @@ _console_live() {
     fi
   fi
   awk '
-    /^## / { h = tolower($0); sec = (h ~ /running|track|question/); rows = 0; next }
+    /^## / { h = tolower($0); sec = (h ~ /running|track|question|wait|open|pending|blocked/); rows = 0; next }
     !sec { next }
     /^\|/ {
       if ($0 ~ /^\|[[:space:]:|-]+$/) next
