@@ -203,7 +203,7 @@ executing() {
   executing
   [ "$(drive next --run-id "$RID")" = "work $a" ]
   w1="$(work_run "$a")"
-  drive returned --run-id "$RID" --action "work $a" --tokens 100 --work-run "$w1" --outcome "stop_human:claim:1"
+  drive returned --run-id "$RID" --action "work $a" --tokens 100 --work-run "$w1"  # plan still open: a stall
   run drive next --run-id "$RID"
   [ "$output" = "pivot $a" ]
   drive returned --run-id "$RID" --action "pivot $a" --tokens 100

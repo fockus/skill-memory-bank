@@ -28,8 +28,11 @@ from mb_pipeline_minimal_yaml import minimal_pipeline_load, parse_nested_block  
 
 DISPATCH = {"work", "team", "qa", "pivot", "wait", "final_qa"}
 # The human stop reasons of scripts/mb-drive-stop.sh (its closed vocabulary, without `human:`).
-HUMAN_STOP_RE = re.compile(r"(max-cycle|stall|undecidable|qa-red|check-broke)"
-                           r"|(check-broke|acceptance-red|flow-red|qa-blocked|owned-elsewhere):[A-Za-z0-9._,:-]+")
+# `halted:<why>` carries a hard stop of /mb work or /mb team that the list does not name.
+STOP_TOKEN = r"[A-Za-z0-9._,:/-]+"
+HUMAN_STOP_RE = re.compile(
+    r"(max-cycle|stall|undecidable|qa-red|check-broke)"
+    r"|(check-broke|acceptance-red|flow-red|qa-blocked|owned-elsewhere|halted):" + STOP_TOKEN)
 HOST_NOTICE = "[drive] this host runs one dispatch at a time — items run serially through /mb work"
 
 
@@ -190,6 +193,18 @@ def account(rec: dict, outcome: str, kind: str, closed: bool) -> None:
         rec["stalls"] += 1
 
 
+def hard_stop(outcome: str) -> str:
+    """A `stop_human:<why>` outcome with <why> inside the stop vocabulary. /mb team prints its own
+    reasons (`fix-cycles:<id>`, `review-cycles`, …): one outside the list is kept as `halted:<why>`,
+    so the run still stops with it; only a reason that is not one plain token is refused."""
+    why = outcome.removeprefix("stop_human:")
+    if why == outcome or HUMAN_STOP_RE.fullmatch(why):
+        return outcome
+    if not re.fullmatch(STOP_TOKEN, why):
+        die(f"stop_human reason '{why}' is not one plain token ([A-Za-z0-9._,:/-])", 2)
+    return f"stop_human:halted:{why}"
+
+
 def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
     st = select(bank, a.run_id)
     if st["phase"] != "execution":
@@ -202,11 +217,8 @@ def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
         plan, sep, outcome = pair.partition("=")
         if not sep:
             die(f"--item-outcome takes <plan>=<outcome>, not '{pair}'", 2)
-        outcomes[plan] = outcome
-    for outcome in [a.outcome, *outcomes.values()]:
-        why = outcome.removeprefix("stop_human:")
-        if why != outcome and not HUMAN_STOP_RE.fullmatch(why):
-            die(f"stop_human reason '{why}' is not in the stop vocabulary of mb-drive-stop.sh", 2)
+        outcomes[plan] = hard_stop(outcome)
+    a.outcome = hard_stop(a.outcome)
     if a.tokens is None:
         print("[drive] returned without --tokens — the drive budget cannot count this step", file=sys.stderr)
     else:

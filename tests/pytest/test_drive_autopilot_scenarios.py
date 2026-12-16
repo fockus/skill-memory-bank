@@ -166,7 +166,7 @@ def test_REQ_025__stalled_item_pivots_once_then_stops(bank: Path) -> None:
     goal(bank, ("A", [f"plan: {a}"]))
     rid = started(bank)
     assert nxt(bank, rid) == f"work {a}"
-    ret(bank, rid, f"work {a}", "--tokens", "1", "--outcome", "stop_human:claim:1")
+    ret(bank, rid, f"work {a}", "--tokens", "1")  # the plan is still open: a stall
     assert nxt(bank, rid) == f"pivot {a}"
     ret(bank, rid, f"pivot {a}", "--tokens", "1")
     assert nxt(bank, rid) == f"work {a}"

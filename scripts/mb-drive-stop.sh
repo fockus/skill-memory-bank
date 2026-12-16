@@ -20,7 +20,8 @@
 #   success | budget | human:max-cycle | human:stall | human:undecidable |
 #   human:qa-red | human:check-broke[:<checks>] | human:acceptance-red:<n> |
 #   human:flow-red:<checks> | human:qa-blocked:<reason> |
-#   human:owned-elsewhere:<id>        (tokens: [A-Za-z0-9._,:-])
+#   human:owned-elsewhere:<id> | human:halted:<why>   (tokens: [A-Za-z0-9._,:/-])
+# halted:<why> is a hard stop of /mb work or /mb team that this list does not name.
 #
 # --action maps mb-drive.sh's action grammar onto that vocabulary:
 #   stop_success -> success · stop_budget -> budget ·
@@ -105,12 +106,12 @@ valid_reason() {
   case "${1:-}" in
     success|budget|human:max-cycle|human:stall|human:undecidable|human:qa-red|human:check-broke)
       return 0 ;;
-    human:check-broke:*|human:acceptance-red:*|human:flow-red:*|human:qa-blocked:*|human:owned-elsewhere:*)
+    human:check-broke:*|human:acceptance-red:*|human:flow-red:*|human:qa-blocked:*|human:owned-elsewhere:*|human:halted:*)
       # One plain token: no whitespace or newline can enter the one-line
-      # fence field or the progress line.
+      # fence field or the progress line. A team reason may name a path, hence `/`.
       token="${1#human:*:}"
       case "$token" in
-        ''|*[!A-Za-z0-9._,:-]*) return 1 ;;
+        ''|*[!A-Za-z0-9._,:/-]*) return 1 ;;
         *) return 0 ;;
       esac
       ;;

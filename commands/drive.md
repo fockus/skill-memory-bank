@@ -102,7 +102,7 @@ Run the printed action (§4), report it (§5), call `next` again. Items are name
 | `final_qa` | Run the final QA of this run's own topics (§4) |
 | `stop_success` | Done: goal met from evidence, final QA green, firewall green (§6) |
 | `stop_budget` | The budget, or the average step cost against what is left, ends the run (§6) |
-| `stop_human <why>` | A human decision is needed: `stall`, `acceptance-red:<n>`, `owned-elsewhere:<run>`, `qa-blocked:<reason>`, `qa-red`, `flow-red:<checks>`, `check-broke:<what>` (§6) |
+| `stop_human <why>` | A human decision is needed: `stall`, `acceptance-red:<n>`, `owned-elsewhere:<run>`, `qa-blocked:<reason>`, `qa-red`, `flow-red:<checks>`, `check-broke:<what>`, `halted:<why>` (§6) |
 
 Drive runs no verify, review or judge of its own: every gate of an item runs inside `/mb work` (and so inside each
 `/mb team` track), and the firewall `scripts/mb-flow-verify.sh --skip acceptance` runs once, inside `next`, before
@@ -150,7 +150,8 @@ bash "$SKILL_DIR/scripts/mb-drive.sh" returned --bank "$BANK" --run-id <id> --ac
   from foreign ones.
 - `--outcome` (all items) or `--item-outcome` (one plan of a team): `ok` by default; `owned-elsewhere` for a claim
   refusal; `qa-blocked:<reason>` when the environment blocked QA; `stop_human:<why>` when `/mb work` or the team
-  halted on a hard stop. A run that ends with its plan still open counts as a stall.
+  halted on a hard stop — pass its reason as printed (`max-cycle`, `fix-cycles:<id>`, …); one outside the stop
+  vocabulary is kept as `halted:<why>`. A run that ends with its plan still open counts as a stall.
 
 `returned` adds the tokens to the run budget, counts stalls, waits and QA deferrals, applies the final-QA gate and
 ticks the goal's linked criteria from evidence.
