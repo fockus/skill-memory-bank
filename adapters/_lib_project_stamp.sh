@@ -56,7 +56,9 @@ mb_project_blocks_hint() {
   stale="$(mb_project_stale_files "$project")"
   [ -n "$stale" ] || return 0
   rules_sh="$(cd "$_MB_AGENTS_LIB_DIR/../scripts" && pwd)/mb-rules.sh"
-  if [ "${MB_AUTO_REFRESH:-off}" = on ] \
+  # shellcheck source=../scripts/_mb_automation.sh
+  . "$(dirname "$rules_sh")/_mb_automation.sh"
+  if { [ "${MB_AUTO_REFRESH:-}" = on ] || { [ -z "${MB_AUTO_REFRESH:-}" ] && mb_automation_enabled; }; } \
     && bash "$rules_sh" sync --scope=project --project="$project" >/dev/null 2>&1; then
     return 0
   fi

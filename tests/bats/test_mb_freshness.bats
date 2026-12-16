@@ -6,7 +6,8 @@ setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   SCRIPT="$REPO_ROOT/scripts/mb-freshness.sh"
   TMP="$(mktemp -d)"; DIR="$TMP/repo"; MB="$DIR/.memory-bank"
-  mkdir -p "$MB/notes" "$DIR/src"
+  export HOME="$TMP/home"
+  mkdir -p "$HOME" "$MB/notes" "$DIR/src"
   for c in status roadmap checklist progress; do printf '# %s\n' "$c" > "$MB/$c.md"; done
   git -C "$DIR" init -q
   git -C "$DIR" config user.email t@t.t
@@ -102,4 +103,20 @@ _code_commit() {  # a commit that does NOT touch .memory-bank/
   run env MB_DRIFT_WARN_DIRTY_LINES=1 bash "$SCRIPT" --stop-nudge "$TMP/missing"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "repeated Stop notices are silent until the drift clears" {
+  export MB_DRIFT_WARN_DIRTY_LINES=1
+  echo x > "$MB/notes/file.md"
+  run bash "$SCRIPT" --stop-nudge "$DIR"
+  [[ "$output" == *"drift:"* ]]
+  run bash "$SCRIPT" --stop-nudge "$DIR"
+  [ -z "$output" ]
+  git -C "$DIR" add .memory-bank
+  git -C "$DIR" commit -qm checkpoint
+  run bash "$SCRIPT" --stop-nudge "$DIR"
+  [ -z "$output" ]
+  echo y > "$MB/notes/file.md"
+  run bash "$SCRIPT" --stop-nudge "$DIR"
+  [[ "$output" == *"drift:"* ]]
 }
