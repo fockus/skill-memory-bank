@@ -217,11 +217,12 @@ def without_phase(resolved: dict, phase: str = BUILD_PHASE) -> dict:
 def phase_lines(resolved: dict, phase: str = BUILD_PHASE, bank: bool = True) -> list[str]:
     """The effective rule lines of one phase, as `hooks/mb-phase-context.sh` shows them.
 
-    Without a Memory Bank (AGR-138) no architecture or test-style default applies: the four
-    principles, the locked lines, and "match the conventions already in the code"."""
+    Without a Memory Bank (AGR-138) no architecture or test-style default applies; the
+    principles, the process rules and the locked lines stay, plus "match the conventions
+    already in the code"."""
     rules = [r for r in resolved["rules"] if r.get("phase") == phase]
     if not bank:
-        rules = [r for r in rules if r["id"] in PRINCIPLE_IDS or r.get("locked")]
+        rules = [r for r in rules if r.get("group") not in ("architecture", "tests") or r.get("locked")]
         rules.append({"text": load_architecture_preset("existing")["one_liner"]})
     return [f"- {r['text']}" for r in rules]
 

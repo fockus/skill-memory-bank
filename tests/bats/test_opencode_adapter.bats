@@ -423,10 +423,18 @@ JS
   [ "$status" -eq 0 ]
   local file
   for file in "$XDG_CONFIG_HOME/opencode/AGENTS.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"; do
-    grep -q 'No new documents' "$file"
     refute_grep -q 'Existing custom rule sentinel' "$file"
     [ "$(grep -c 'mb-key-rules:start' "$file")" -eq 1 ]
   done
+  # A build-phase rule is inline for the hookless hosts; Claude Code gets it from the phase
+  # hook this install registered (AGR-137), so its block leaves the line out.
+  for file in "$XDG_CONFIG_HOME/opencode/AGENTS.md" "$HOME/.codex/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"; do
+    grep -q 'No new documents' "$file"
+  done
+  grep -q 'mb-phase-context.sh' "$HOME/.claude/settings.json"
+  run bash "$REPO_ROOT/scripts/mb-rules.sh" render --phase=build
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No new documents"* ]]
   grep -q 'Foreign OpenCode rules' "$XDG_CONFIG_HOME/opencode/AGENTS.md"
   grep -qF "$XDG_CONFIG_HOME/opencode/skills/memory-bank/rules/RULES.md" "$XDG_CONFIG_HOME/opencode/AGENTS.md"
 }

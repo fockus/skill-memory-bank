@@ -119,6 +119,8 @@ def test_build_phase_without_a_bank_has_principles_and_no_architecture(
     assert not any(a in text for a in ARCHITECTURE_LINES)
     assert "Modular monolith" not in text and "FSD" not in text and "DDD" not in text
     assert "Clean Architecture" not in text
+    # A process rule is no architecture default: without a bank it still arrives (AGR-135).
+    assert "No new documents" in text
 
 
 def test_project_rules_md_wins_in_the_rendered_block(tmp_path: Path, home: Path) -> None:
