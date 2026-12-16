@@ -126,6 +126,19 @@ def test_phase_hook_starts_each_phase_once(env, tmp_path) -> None:
     assert _hook(env, commit) == {}
 
 
+def test_a_description_that_mentions_a_commit_does_not_spend_the_publish_phase(env) -> None:
+    look = {
+        "session_id": "s1",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "git log --oneline -5", "description": "Show the last git commit messages"},
+    }
+    commit = {**look, "tool_input": {"command": "git commit -m x", "description": "Commit the fix"}}
+
+    assert _hook(env, look) == {}
+    assert _context(_hook(env, commit)).startswith("# Publish phase")
+
+
 def test_phase_hook_shows_the_projects_own_architecture(env, tmp_path) -> None:
     # A saved selection wins over the defaults (AGR-133): a profile picking hexagonal and
     # switching YAGNI off changes the build lines.

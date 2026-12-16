@@ -346,6 +346,20 @@ set_ci() {
   refute_substring "$output" "Ask the user"
 }
 
+@test "publish gate: a push is seen through a git path and git options; other git commands are not" {
+  set_ci off
+  set_mode block
+  local cmd
+  for cmd in "/usr/bin/git push origin HEAD" "git -c core.pager=cat push" "git --no-pager push origin HEAD" "command git push"; do
+    run gate_hook "$cmd"
+    [ "$status" -eq 2 ] || { echo "not gated: $cmd ($status)"; false; }
+  done
+  for cmd in "git stash push" "git -c core.pager=cat stash push" "git log --grep push" "digit push"; do
+    run gate_hook "$cmd"
+    [ "$status" -eq 0 ] || { echo "gated: $cmd ($status $output)"; false; }
+  done
+}
+
 @test "publish gate (AGR-142): pre-push with no saved choice blocks and prints the setter" {
   add_remote
   bash "$REPO_ROOT/adapters/git-hooks-fallback.sh" install "$REPO" >/dev/null

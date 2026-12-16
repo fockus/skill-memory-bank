@@ -52,7 +52,9 @@ CWD="$(printf '%s\n' "$FIELDS" | head -n 1)"
 CMD="$(printf '%s\n' "$FIELDS" | tail -n +2)"
 # Quoted text is data, not a command: `git commit -m "then git push"` is no publication.
 BARE="$(printf '%s\n' "$CMD" | sed -e "s/'[^']*'/Q/g" -e 's/"[^"]*"/Q/g')"
-PUBLISH='(^|[;&|(]|[[:space:]])(git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push|gh[[:space:]]+pr[[:space:]]+create)([[:space:]]|$)'
+# git by name or by path (/usr/bin/git), with any global options before `push`
+# (-C <dir>, -c <k=v>, --no-pager, …); `git stash push` is no publication.
+PUBLISH='(^|[;&|(]|[[:space:]])(([^[:space:];&|()]*/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[A-Za-z][^[:space:]]*))*[[:space:]]+push|gh[[:space:]]+pr[[:space:]]+create)([[:space:]]|$)'
 [[ "$BARE" =~ $PUBLISH ]] || exit 0
 case "$BARE" in *--delete*) exit 0 ;; esac
 

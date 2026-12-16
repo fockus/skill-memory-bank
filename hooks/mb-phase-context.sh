@@ -49,7 +49,9 @@ PHASE=""
 case "$EVENT:$TOOL" in
   PreToolUse:Edit | PreToolUse:Write | PreToolUse:MultiEdit | PreToolUse:NotebookEdit) PHASE=build ;;
   PreToolUse:Bash)
-    printf '%s' "$INPUT" | grep -qE '(git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(commit|push)|gh[[:space:]]+pr[[:space:]]+create)' \
+    # Inside the command string only: a description that mentions a commit starts no phase,
+    # or the reminder would be spent before the real commit.
+    printf '%s' "$INPUT" | grep -qE '"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*(git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(commit|push)|gh[[:space:]]+pr[[:space:]]+create)' \
       && PHASE=publish ;;
   UserPromptSubmit:*)
     if [ "$(_field permission_mode)" = plan ] \

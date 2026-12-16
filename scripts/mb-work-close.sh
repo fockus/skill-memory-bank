@@ -40,7 +40,8 @@ WS="$SCRIPT_DIR/mb-work-state.sh"
 
 # Run id + source from the run state (the explicit run, else the only open run for the item).
 STATE_JSON="$(bash "$WS" status --all --mb "$BANK")"
-read -r RUN_ID SOURCE_PATH BASELINE <<EOF
+# Tab-separated: a source path may hold spaces.
+IFS=$'\t' read -r RUN_ID SOURCE_PATH BASELINE <<EOF
 $(STATES="$STATE_JSON" RUN_ID="$RUN_ID" ITEM="$ITEM" python3 - <<'PY'
 import json, os
 try:
@@ -54,9 +55,9 @@ pick = [r for r in runs if (r.get("run_id") == want if want else
                             r.get("item_no") == item and r.get("phase") != "done")]
 if len(pick) == 1 and pick[0].get("item_no") == item:
     r = pick[0]
-    print(r.get("run_id") or "-", r.get("source_path") or "-", r.get("baseline_ref") or "-")
+    print(r.get("run_id") or "-", r.get("source_path") or "-", r.get("baseline_ref") or "-", sep="\t")
 else:
-    print("- - -")
+    print("-", "-", "-", sep="\t")
 PY
 )
 EOF

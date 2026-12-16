@@ -101,3 +101,15 @@ state_shape() {  # the state minus timestamps and the run id
   [ "$status" -eq 2 ]
   [[ "$output" == *"no single open run for item 2"* ]]
 }
+
+@test "close: a project path with a space closes the item and flips its checkbox" {
+  make_project "$TMP/my project"
+  local rid
+  rid="$(init_run "$TMP/my project")"
+
+  cd "$TMP/my project"
+  run bash "$WS" close 1 --mb "$TMP/my project/.memory-bank"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"item 1 closed (run $rid)"* ]]
+  grep -q -- '- \[x\] first done' "$TMP/my project/.memory-bank/plans/2026-01-01_fix_demo.md"
+}
