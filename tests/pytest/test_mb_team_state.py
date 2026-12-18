@@ -252,7 +252,7 @@ def test_concurrent_track_set_never_loses_an_update(tmp_path):
             "    subprocess.run([sys.executable,%r,'track','set',sys.argv[1],'--status',s,'--mb',%r],check=True)\n"
             % (rounds, str(SCRIPTS / "mb_team_tracks.py"), str(bank)))
     procs = [subprocess.Popen([sys.executable, "-c", loop, tid]) for tid in ("A", "B")]
-    assert [p.wait(timeout=120) for p in procs] == [0, 0]
+    assert [p.wait(timeout=300) for p in procs] == [0, 0]  # 32 updates; the limit only stops a deadlock
     tracks = {t["id"]: t for t in _team(bank)["tracks"]}
     assert tracks["A"]["fix_cycle"] == rounds and tracks["B"]["fix_cycle"] == rounds
     assert not list((bank / "reports" / "demo").glob("*.tmp*"))

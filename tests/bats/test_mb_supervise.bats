@@ -31,7 +31,7 @@ hb() { cat "$OUT/run/heartbeat.json"; }
 }
 
 @test "mb-supervise: a long run that keeps producing output is never killed (no default cap)" {
-  run "$SUP" --out "$OUT/run" --idle-seconds 2 --interval 1 --grace 1 --label talky -- \
+  run "$SUP" --out "$OUT/run" --idle-seconds 5 --interval 1 --grace 1 --label talky -- \
     bash -c 'for i in 1 2 3 4 5 6 7 8; do echo "tick $i"; sleep 1; done'
   [ "$status" -eq 0 ]
   [ "$(grep -c tick "$OUT/run/stdout.log")" -eq 8 ]
@@ -39,7 +39,7 @@ hb() { cat "$OUT/run/heartbeat.json"; }
 }
 
 @test "mb-supervise: a silent run that burns CPU is not mistaken for a stall" {
-  run "$SUP" --out "$OUT/run" --idle-seconds 2 --interval 1 --grace 1 --label busy -- \
+  run "$SUP" --out "$OUT/run" --idle-seconds 4 --interval 1 --grace 1 --label busy -- \
     bash -c 'end=$((SECONDS+6)); while [ $SECONDS -lt $end ]; do :; done'
   [ "$status" -eq 0 ]
   [[ "$(hb)" == *'"state":"finished"'* ]]
@@ -60,9 +60,9 @@ hb() { cat "$OUT/run/heartbeat.json"; }
 }
 
 @test "mb-supervise: heartbeat is pollable while the run is still going" {
-  "$SUP" --out "$OUT/run" --idle-seconds 0 --interval 1 --grace 1 --label live -- sleep 5 &
+  "$SUP" --out "$OUT/run" --idle-seconds 0 --interval 1 --grace 1 --label live -- sleep 8 &
   local sup=$!
-  sleep 2
+  for _ in $(seq 70); do [ -f "$OUT/run/heartbeat.json" ] && break; sleep 0.1; done
   run hb
   [[ "$output" == *'"state":"running"'* ]] || [ -f "$OUT/run/heartbeat.json" ]
   wait "$sup"

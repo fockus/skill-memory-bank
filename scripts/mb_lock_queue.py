@@ -147,8 +147,9 @@ def op_wait(a, res, lock: Path, queue: Path) -> int:
                       f"({'next' if pos == 0 else f'{pos} ahead'}); held by {held}", file=sys.stderr)
             if deadline and time.time() >= deadline:
                 die(f"gave up after {a.wait:g}s waiting for {res['name']}; the command was NOT run", 75)
+            # Short at first: a console line holds its lock for a moment, parallel tracks must not sleep 5 s for it.
+            time.sleep(min(poll, 0.25 * 1.5 ** min(n, 20)))
             n += 1
-            time.sleep(poll)
         return 1
     finally:
         me.unlink(missing_ok=True)
