@@ -1,0 +1,54 @@
+"""Which git calls of a shell command the commit and publish gates see (hooks/lib/git_commands.py)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hooks" / "lib"))
+from git_commands import calls  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("git commit -m x", [("commit", "/r")]),
+        ("git add -A && /usr/bin/git -c core.pager=cat commit -am x", [("commit", "/r")]),
+        ("git -C a commit -m x && git -C '/b c' push", [("commit", "/r/a"), ("publish", "/b c")]),
+        ("gh pr create --fill", [("publish", "/r")]),
+        ("git push 2>&1 | tail -3", [("publish", "/r")]),
+        ("echo a # don't\ngit push\necho 'b'", [("publish", "/r")]),
+        ("echo it\\'s; git push", [("publish", "/r")]),
+        ("bash -lc 'cd x && git push'", [("publish", "/r")]),
+        ("bash <<EOF\ngit commit -m x\nEOF", [("commit", "/r")]),
+        ("cat <<'EOF' | sh\ngit push\nEOF", [("publish", "/r")]),
+        ("cat > f <<EOF && git push\nbody\nEOF", [("publish", "/r")]),
+        ("cat > f <<EOF\nbody\nEOF\ngit push", [("publish", "/r")]),
+        ("git commit -m \"$(cat <<'EOF'\nit's about git push\nEOF\n)\"", [("commit", "/r")]),
+        ("cat <<< x; git push", [("publish", "/r")]),
+        ("echo 'open; git push", [("publish", "/r")]),
+    ],
+)
+def test_a_git_call_is_seen_in_its_own_repository(command, expected):
+    assert calls(command, "/r") == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log --grep commit",
+        "git stash push",
+        "git push --delete origin x",
+        "git status",
+        "echo 'git push'",
+        'echo "first\ngit commit -m x\nlast"',
+        "cat > f <<EOF\ngit push\nEOF",
+        "echo x # git push",
+        "gh pr view",
+        'grep -n "git commit" README.md',
+    ],
+)
+def test_text_and_other_git_commands_are_no_call(command):
+    assert calls(command, "/r") == []

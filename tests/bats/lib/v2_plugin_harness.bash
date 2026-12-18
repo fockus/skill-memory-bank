@@ -7,7 +7,7 @@ v2_node() {
   # arbitrary executable-path seam for update notices or instruction libraries.
   if [ -n "${MB_UPDATE_NOTIFY_BIN:-}${MB_AGENTS_LIB:-}" ]; then
     fixture_bundle="$(mktemp -d "$BATS_TEST_TMPDIR/runtime.XXXXXX")"
-    cp -R "$REPO_ROOT/adapters" "$REPO_ROOT/hooks" "$REPO_ROOT/scripts" \
+    cp -R "$REPO_ROOT/adapters" "$REPO_ROOT/commands" "$REPO_ROOT/hooks" "$REPO_ROOT/scripts" \
       "$REPO_ROOT/memory_bank_skill" "$REPO_ROOT/references" "$REPO_ROOT/rules" "$fixture_bundle/"
     cp "$REPO_ROOT/SKILL.md" "$REPO_ROOT/VERSION" "$fixture_bundle/"
     if [ -n "${MB_UPDATE_NOTIFY_BIN:-}" ]; then

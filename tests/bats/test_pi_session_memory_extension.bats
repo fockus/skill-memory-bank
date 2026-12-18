@@ -477,9 +477,12 @@ EOF
   [[ "$output" == *"HARNESS_OK"* ]] || false
 
   local sf=""
-  # Canonical v2 name <date>_<hhmm>_<sid8>.md (agent: pi lives in frontmatter),
-  # so recent-rebuild/catch-up/sc_find_session_file treat Pi sessions like any other.
-  for f in "$PROJECT/.memory-bank/session"/*_0198c0de.md; do
+  # Canonical v2 name <date>_<hhmm>_<hash>.md (agent: pi lives in frontmatter): the hash covers the full id,
+  # because the prefix of a UUIDv7 is a timestamp two sessions can share.
+  local slug
+  slug="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])' \
+    0198c0de-7a2b-4c1d-9e8f-001122334455)"
+  for f in "$PROJECT/.memory-bank/session"/*_"$slug".md; do
     [ -f "$f" ] && sf="$f"
   done
   [ -n "$sf" ]

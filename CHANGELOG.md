@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Commit gate: `commit_gate=off|observe|block` in `<bank>/.mb-config`; the default `observe` adds one line when changed code has no passing test record.
 - `plan-verifier` and `mb-reviewer` prompts are half as long with the same output contracts; `rules/RULES.md` no longer contradicts itself on test-first order, backlog states and who implements a plan.
 - Renamed `/goal` → `/mb-goal` and `/security-review` → `/mb-security-review`: the old names replaced Claude Code's built-in commands. `/mb goal` is unchanged.
+- The commit and publish gates read shell commands with a small parser (`hooks/lib/git_commands.py`): each call is checked in its own repository, quoted paths with spaces included; text, comments and here-document bodies are no command.
+- Related tests are selected again under the stock bash 3.2 of macOS.
 - `block-dangerous.sh` blocks a force push to main in any flag position, every `git reset --hard`, and `git checkout .` / `git restore .`; git commands quoted as text (a commit message, a grep pattern) no longer trigger it.
 - The protected-paths guard also runs on Bash in Claude Code, and its parser sees `>file` and BSD `sed -i ''`.
 

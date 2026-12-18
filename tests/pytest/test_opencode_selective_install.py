@@ -107,13 +107,16 @@ def preserved(lab):
 def test_fresh_opt_in(lab, entry, extended):
     bundle, home, project, _ = lab
     before = preserved(lab)
-    result = invoke(lab, entry, "install", *(["--with-extensions=opencode"] if extended else []))
+    # OpenCode-only installs take the global extension by default; `none` keeps the project-local plugin.
+    result = invoke(lab, entry, "install", *([] if extended else ["--with-extensions=none"]))
     assert result.returncode == 0, result.stdout
     assert preserved(lab) == before
     oc = home / "config/opencode"
     assert (oc / "skills/memory-bank").resolve() == bundle
     assert (oc / "commands/mb.md").read_bytes() == (bundle / "commands/mb.md").read_bytes()
-    assert f"extended: {str(extended).lower()}" in (project / ".opencode/plugins/memory-bank.js").read_text()
+    plugin, other = oc / "plugins/memory-bank.js", project / ".opencode/plugins/memory-bank.js"
+    plugin, other = (plugin, other) if extended else (other, plugin)
+    assert f"extended: {str(extended).lower()}" in plugin.read_text() and not other.exists()
     assert (oc / "agent/mb-developer.md").exists() == extended
     assert "User global instructions" in (oc / "AGENTS.md").read_text()
     assert "User project instructions" in (project / "AGENTS.md").read_text()
@@ -154,8 +157,8 @@ def test_owned_repeat_update(lab, entry):
         assert result.returncode == 0, result.stdout
     assert preserved(lab) == before
     assert (home / "config/opencode/skills/memory-bank").resolve() == successor
-    assert "Successor command" in (project / ".opencode/commands/mb.md").read_text()
-    assert "extended: true" in (project / ".opencode/plugins/memory-bank.js").read_text()
+    assert "Successor command" in (home / "config/opencode/commands/mb.md").read_text()
+    assert "extended: true" in (home / "config/opencode/plugins/memory-bank.js").read_text()
 
 
 @pytest.mark.parametrize("entry", ["shell", "cli"])
@@ -165,7 +168,7 @@ def test_protected_resources(lab, entry, kind):
     if kind == "edited":
         result = invoke(lab, entry, "install", "--with-extensions=opencode")
         assert result.returncode == 0, result.stdout
-        target = project / ".opencode/agent/mb-qa.md"
+        target = home / "config/opencode/agent/mb-qa.md"
     else:
         target = home / "config/opencode/commands/mb.md"
         target.parent.mkdir(parents=True)
@@ -226,10 +229,8 @@ def test_owned_hashes_survive_alias_checkpoints_and_reinstall(lab, entry, layout
         first = invoke(case, entry, "install", "--with-extensions=opencode")
         assert first.returncode == 0, first.stdout
         saved = json.loads(record.read_text())
-        targets = (oc / "commands", oc / "agent", project / ".opencode")
+        targets = (oc / "commands", oc / "agent", oc / "plugins")
         payload = {str(p): inventory(p) for p in targets}
-        # Project manifest timestamps are not installed payload.
-        payload[str(project / ".opencode")].pop(".mb-manifest.json", None)
         second = invoke(case, entry, scoped=False)
         expected = [oc / "AGENTS.md", oc / "skills/memory-bank",
                     *(oc / "commands" / p.name for p in (bundle / "commands").glob("*.md"))]
@@ -241,13 +242,12 @@ def test_owned_hashes_survive_alias_checkpoints_and_reinstall(lab, entry, layout
                 assert saved["file_sha256"][str(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
         assert second.returncode == 0, second.stdout
         after = {str(p): inventory(p) for p in targets}
-        after[str(project / ".opencode")].pop(".mb-manifest.json", None)
         assert after == payload
         assert inventory(foreign) == before
         retained = json.loads(record.read_text())
         assert retained["home"] == str(home)
         assert "opencode" in retained["extensions_installed"]
-        assert "extended: true" in (project / ".opencode/plugins/memory-bank.js").read_text()
+        assert "extended: true" in (oc / "plugins/memory-bank.js").read_text()
         assert (oc / "skills/memory-bank").resolve() == bundle
         if record_kind == "mixed":
             for key in ("clients", "adapters_failed", "extensions_installed", "files"):
@@ -369,7 +369,7 @@ def test_empty_record_can_change_project(lab, entry):
     assert result.returncode == 0, result.stdout
     saved = json.loads(record.read_text())
     assert saved["project_root"] == str(project) and saved["clients"] == ["opencode"]
-    assert (project / ".opencode/plugins/memory-bank.js").is_file()
+    assert (home / "config/opencode/plugins/memory-bank.js").is_file()
     assert preserved(lab) == before
 
 
@@ -474,7 +474,7 @@ def test_upgrade_scoped_options_reach_existing_installer(lab, override):
                             text=True, capture_output=True, timeout=180)
     assert result.returncode == 0, result.stdout + result.stderr
     assert preserved(lab) == before
-    assert "extended: true" in (project / ".opencode/plugins/memory-bank.js").read_text()
+    assert "extended: true" in (home / "config/opencode/plugins/memory-bank.js").read_text()
 
 
 def test_legacy_corrupt_manifest_force_remains_explicit(lab):

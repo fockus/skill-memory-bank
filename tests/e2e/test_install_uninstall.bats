@@ -221,8 +221,8 @@ s5_edited_global_roundtrip() {
   run s5_private_command install.sh --non-interactive --clients opencode --project-root "$PROJECT" --with-extensions=opencode
   [ "$status" -eq 0 ]
   [ -f "$root/agent/mb-developer.md" ]
-  grep -q 'extended: true' "$PROJECT/.opencode/plugins/memory-bank.js"
-  refute_file "$root/plugins/memory-bank.js"
+  grep -q 'extended: true' "$root/plugins/memory-bank.js"  # an accepted extension is global (42ed91f)
+  refute_file "$PROJECT/.opencode/plugins/memory-bank.js"
   for file in "$root/commands/mb.md" "$root/agent/mb-developer.md"; do
     cp -p "$file" "$BATS_TEST_TMPDIR/mtime"
     printf '\nUser post-install edit\n' >> "$file"

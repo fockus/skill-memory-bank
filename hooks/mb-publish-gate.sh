@@ -50,48 +50,22 @@ fi
 INPUT="$(cat)"
 # Every Bash call comes through here: leave before the first python when no gated word is in it.
 case "$INPUT" in *push* | *commit* | *create*) ;; *) exit 0 ;; esac
-# Text is data, not a command: a quoted string (`git commit -m "then git push"`) and a here-document body, also
-# over several lines. The body of `bash <<EOF` is a command and stays.
-FIELDS="$(printf '%s' "$INPUT" | python3 -c '
-import json, re, sys
-d = json.load(sys.stdin)
-cmd = (d.get("tool_input") or {}).get("command") or ""
-def body(m):
-    return m.group(0) if re.search(r"(^|[\s/;&|(])(ba|z|da|k)?sh\b[^\n]*$", m.group(1)) else m.group(1) + " " + m.group(3) + "\n"
-bare = re.sub(r"(?ms)^([^\n]*)<<-?[ \t]*[\x22\x27]?(\w+)[\x22\x27]?([^\n]*)\n.*?^[ \t]*\2\b", body, cmd)
-bare = re.sub(r"\x27[^\x27]*\x27|\x22(?:\\.|[^\x22\\])*\x22", "Q", bare, flags=re.S)
-print(d.get("cwd") or "", bare, cmd, sep="\x1f")' 2>/dev/null)" || exit 0
-CWD="${FIELDS%%$'\x1f'*}"
-FIELDS="${FIELDS#*$'\x1f'}"
-BARE="${FIELDS%%$'\x1f'*}"
-CMD="${FIELDS#*$'\x1f'}"
-# git by name or by path (/usr/bin/git), with any global options before `push`
-# (-C <dir>, -c <k=v>, --no-pager, …); `git stash push` is no publication.
-GIT='([^[:space:];&|()]*/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[A-Za-z][^[:space:]]*))*[[:space:]]+'
-PUBLISH="(^|[;&|(]|[[:space:]])(${GIT}push|gh[[:space:]]+pr[[:space:]]+create)([[:space:]]|\$)"
-COMMIT="(^|[;&|(]|[[:space:]])${GIT}commit([[:space:]]|\$)"
-publish=0 commit=0
-[[ "$BARE" =~ $PUBLISH ]] && case "$BARE" in *--delete*) ;; *) publish=1 ;; esac
-[[ "$BARE" =~ $COMMIT ]] && commit=1
-[ "$publish$commit" != 00 ] || exit 0
+CALLS="$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/lib/git_commands.py" 2>/dev/null)" || exit 0
+[ -n "$CALLS" ] || exit 0
 
-DIR="${CWD:-${CLAUDE_PROJECT_DIR:-$PWD}}"
-SUB="$(printf '%s' "$CMD" | tr -d "\"'" | sed -nE 's/.*git[[:space:]]+-C[[:space:]]+([^[:space:]]+)[[:space:]]+(push|commit).*/\1/p' | head -n 1)"
-case "$SUB" in "") ;; /*) DIR="$SUB" ;; *) DIR="$DIR/$SUB" ;; esac
-
-NOTE=""
-if [ "$commit" = 1 ]; then
-  allowed "$DIR" commit || { printf '%s\n[MB] commit refused (AGR-160).\n' "$WARN" >&2; exit 2; }
-  NOTE="$WARN" WARN=""
-fi
-if [ "$publish" = 0 ] || allowed "$DIR" publish --rev HEAD --ask; then
-  WARN="$NOTE${NOTE:+${WARN:+$'\n'}}$WARN"
-  [ -n "$WARN" ] || exit 0
-  # The mode lets it through: the command runs, the agent sees the warning line.
-  MB_WARN="$WARN" python3 -c 'import json, os
+# Every call is checked in its own repository (`git -C a commit && git -C b push`).
+NOTES=""
+while IFS=$'\t' read -r kind dir; do
+  if [ "$kind" = commit ]; then
+    allowed "$dir" commit || { printf '%s\n[MB] commit refused (AGR-160).\n' "$WARN" >&2; exit 2; }
+  else
+    allowed "$dir" publish --rev HEAD --ask || { printf '%s\n[MB] publication refused (AGR-142).\n' "$WARN" >&2; exit 2; }
+  fi
+  [ -z "$WARN" ] || NOTES="$NOTES${NOTES:+$'\n'}$WARN"
+done <<<"$CALLS"
+[ -n "$NOTES" ] || exit 0
+# The mode lets it through: the command runs, the agent sees the warning lines.
+MB_WARN="$NOTES" python3 -c 'import json, os
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                          "additionalContext": os.environ["MB_WARN"]}}))' 2>/dev/null
-  exit 0
-fi
-printf '%s\n[MB] publication refused (AGR-142).\n' "$WARN" >&2
-exit 2
+exit 0

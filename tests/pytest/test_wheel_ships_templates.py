@@ -265,18 +265,21 @@ def test_opencode_uses_package_interpreter_for_installed_roles(built_dists, tmp_
     pipeline = project / ".memory-bank/pipeline.yaml"
     pipeline.parent.mkdir()
     pipeline.write_text("roles:\n  developer: {agent: mb-developer, model: test/original}\n")
-    run(*command, "--only", "opencode", "--non-interactive", "--with-extensions=opencode",
-        "--project-root", str(project))
+    install = (*command, "--only", "opencode", "--non-interactive", "--project-root", str(project))
+    run(*install, "--with-extensions=none")  # project-local roles take the project's models
     role = project / ".opencode/agent/mb-developer.md"
     assert "model: test/original" in role.read_text()
-    assert "mode: subagent" in (home / "config/opencode/agent/mb-developer.md").read_text()
-    assert "extended: true" in (project / ".opencode/plugins/memory-bank.js").read_text()
+    assert "extended: false" in (project / ".opencode/plugins/memory-bank.js").read_text()
     pipeline.write_text("roles:\n  developer: {agent: mb-developer, model: test/updated}\n")
     if entry == "cli":
         env["MB_PYTHON"] = str(python)
     run("bash", str(bundle / "adapters/opencode.sh"), "render-agents", str(project), str(pipeline))
     assert "model: test/updated" in role.read_text()
+    run(*install, "--with-extensions=opencode")  # the global roster replaces the project-local one
+    installed = home / "config/opencode"
+    assert "mode: subagent" in (installed / "agent/mb-developer.md").read_text() and not role.is_file()
+    assert "extended: true" in (installed / "plugins/memory-bank.js").read_text()
     uninstall = ([str(prefix / "bin/memory-bank"), "uninstall"] if entry == "cli" else
                  ["bash", str(bundle / "uninstall.sh")])
     run(*uninstall, "--only", "opencode", "--non-interactive", "--project-root", str(project))
-    assert not role.exists()
+    assert not (installed / "agent/mb-developer.md").exists()

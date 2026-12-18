@@ -147,7 +147,7 @@ package_tests() {
       { grep -E '(^|/)(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.bats|[^/]*_test\.go)$' || true; } |
       sort | while IFS= read -r f; do
         f="${f#"$DIR"/}"
-        case "$f" in *.go) dirname "$f" ;; *) printf '%s\n' "$f" ;; esac
+        case "$f" in (*.go) dirname "$f" ;; (*) printf '%s\n' "$f" ;; esac
       done | sort -u)"
     if [[ -n "$found" ]]; then printf '%s\n' "$found"; return 0; fi
   done

@@ -65,3 +65,11 @@ _guard() {
   [ "$status" -eq 0 ]
   [ "$output" = "{}" ] || [ -z "$output" ]
 }
+
+@test "bash_guard: blocks sed inplace in flag clusters, quoted code and after a hash" {
+  for cmd in "sed -Ei 's/a/b/' .env" "bash -c \"sed -i 's/a/b/' .env\"" "echo a#b; sed -i 's/a/b/' .env"; do
+    run _guard "$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"
+    [ "$status" -eq 0 ]
+    echo "$output" | grep -q 'permissionDecision' || { echo "passed: $cmd"; return 1; }
+  done
+}

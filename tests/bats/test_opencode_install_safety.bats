@@ -191,15 +191,15 @@ SH
 @test "S5-FAILURE-7: public extension refusal fails accounting without downgrading an extended plugin" {
   install --with-extensions=opencode
   [ "$status" -eq 0 ]
-  grep -q 'extended: true' "$PROJECT/.opencode/plugins/memory-bank.js"
+  grep -q 'extended: true' "$OC/plugins/memory-bank.js"
   printf '\nEdited global role\n' >> "$OC/agent/mb-developer.md"
   snapshot "$OC/agent/mb-developer.md" "$T/before"
   install --with-extensions=opencode
-  printf 'exit=%s; plugin=%s; failures=%s\n' "$status" "$(tail -1 "$PROJECT/.opencode/plugins/memory-bank.js")" "$(jq -c .adapters_failed "$MB_MANIFEST_PATH")"
+  printf 'exit=%s; plugin=%s; failures=%s\n' "$status" "$(tail -1 "$OC/plugins/memory-bank.js")" "$(jq -c .adapters_failed "$MB_MANIFEST_PATH")"
   assert_unchanged "$OC/agent/mb-developer.md" "$T/before"
   [ "$status" -ne 0 ]
   jq -e '.adapters_failed | index("opencode") != null' "$MB_MANIFEST_PATH"
-  grep -q 'extended: true' "$PROJECT/.opencode/plugins/memory-bank.js"
+  grep -q 'extended: true' "$OC/plugins/memory-bank.js"
 }
 
 @test "S5-DISCOVERY-8: consecutive public project and early-global refusals retain uninstall discovery" {

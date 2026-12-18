@@ -193,6 +193,9 @@ cd repo && git push -f origin main
 sh -c 'git push --force origin main'
 echo "$(git push --force origin main)"
 git commit -m "fix" && git push --force origin main "x"
+git push 2>&1 --force origin main
+git push --force origin main>/tmp/log
+\git push --force origin main
 CMDS
 }
 
@@ -241,5 +244,9 @@ CMDS
   expect_exit 2 <<'CMDS'
 psql -c "DROP TABLE users"
 bash -lc "git reset --hard"
+bash -o pipefail -c "git reset --hard"
+echo "git reset --hard" | bash
+bash <<< "git push --force origin main"
+python3 -c "import os; os.system('git reset --hard')"
 CMDS
 }
