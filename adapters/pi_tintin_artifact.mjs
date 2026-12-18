@@ -8,7 +8,10 @@ import { join } from "node:path";
 const PIN = "npm:@tintinweb/pi-subagents@0.26.3";
 // From the approved npm release. Digest sorted POSIX paths as
 // path + NUL + hex(SHA-256 of bytes) + LF, including package.json and all of src/.
-const APPROVED_RUNTIME = "2b25fe2978955fff3897d91e4365378690c70de80934426060117090d1405709";
+const APPROVED_RUNTIMES = [
+  "3b674dd780b75d45ff4601a027d720aaeb0b1510fe0ac3e1d3e6d49d88a33c20",  // npm, shasum a47d3013…
+  "2b25fe2978955fff3897d91e4365378690c70de80934426060117090d1405709",  // the owner's build: npm + panel-visibility events
+];
 const ENTRY = "src/index.ts";
 
 function sourceFiles(root, path) {
@@ -36,7 +39,7 @@ function approvedPackage(path, pin) {
   for (const leaf of ["package.json", ...sourceFiles(root, "src").sort()]) {
     payload.update(`${leaf}\0${fileHash(join(root, leaf))}\n`);
   }
-  if (payload.digest("hex") !== APPROVED_RUNTIME) return false;
+  if (!APPROVED_RUNTIMES.includes(payload.digest("hex"))) return false;
 
   // Check that the direct non-SDK runtime imports at least resolve from the
   // genuine entry. SDK aliases, compatibility and activation belong to Pi.
