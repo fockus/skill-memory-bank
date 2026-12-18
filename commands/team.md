@@ -14,19 +14,19 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 366 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 374 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
 - L83–L148 · 2. Add tracks — `track add`
 - L149–L162 · 3. Plan and confirm — `plan`
-- L163–L215 · 4. The loop — `next`
-- L216–L248 · 5. Track returns — `track set`
-- L249–L263 · 6. Resources — `mb-lock.sh`
-- L264–L294 · 7. Collect, checkpoint, commit, known red, close
-- L295–L309 · 8. Team review cycles — `review`
-- L310–L325 · 9. Hosts
-- L326–L340 · 10. Safety
-- L341–L366 · Reference
+- L163–L223 · 4. The loop — `next`
+- L224–L256 · 5. Track returns — `track set`
+- L257–L271 · 6. Resources — `mb-lock.sh`
+- L272–L302 · 7. Collect, checkpoint, commit, known red, close
+- L303–L317 · 8. Team review cycles — `review`
+- L318–L333 · 9. Hosts
+- L334–L348 · 10. Safety
+- L349–L374 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -107,11 +107,11 @@ untouched; after you edit the brief it prints a note and leaves the brief alone.
 
 **Pipeline attributes** (on `init`, `track add`, `track set`): `--size trivial|small|standard|large|extra`,
 `--mode work` (`direct` and `light` are refused: every track runs through `/mb work`), `--tdd required|optional`, `--verifier plan-verifier|none`,
-`--review none|single|lenses[:a,b]`, `--model key=value` (repeatable; keys `executor verifier reviewer lead lenses
+`--review none|single|lenses[:a,b]`, `--judge none|mb-judge`, `--model key=value` (repeatable; keys `executor verifier reviewer lead lenses
 lens.<name>`; values `premium`, `mid`, an exact id or `inherit`), `--effort low|medium|high`, and
 `--layer track|attr|prompt` (`attr` = `track`; `prompt` marks an explicit user request).
 
-**Presets by size** (`team.presets` in `pipeline.yaml` replaces any of them):
+**Presets by size** (`team.presets` in `pipeline.yaml` replaces any of them, `trivial` too; `judge: mb-judge` is on for `extra`):
 
 | Size | mode | tdd | verifier | review | executor | effort |
 |---|---|---|---|---|---|---|
@@ -175,18 +175,26 @@ you keep the other sections current at every dispatch, return and decision, and 
 
 <!-- mb-team:workflow -->
 ```bash
-team workflow-args --tracks A,B > "$BANK/reports/$TOPIC/workflow-args.json"   # --start verify|fix|fix-review|judge
+team workflow-args --launch --tracks A > "$BANK/reports/$TOPIC/workflow-args-A.json"   # --start verify|fix|fix-review|judge
 ```
 
+**One Workflow per track.** Start one for every `dispatch <id>` that `next` prints, all in one turn. Each returns on its own:
+handle its decision and run `next` at once, which fills the free place while the other tracks go on. Several tracks in one
+launch (`--tracks A,B`) come back together with the slowest one. `--launch` books the track, so `next` neither dispatches it
+twice nor collects it before its decision; `next` also keeps `max_parallel`, the dependencies and overlapping files.
+
 Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"` (installed also as `name:
-"mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the judge's
-last blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles from `team.tiers` (a sandboxed Pi executor/fixer, a verdict review in place of a judge, the wrapper model); otherwise the track's size preset sets the stages: executor → verifier (it runs `team commit-check`, the
-commit's rules gate, read-only) → `review_rounds` cross-model rounds (0 for `review: none`; later rounds see only the fix
-diff; a `large` track gets one more on its last fix diff, blocker/major findings → one fix) → fix (it triages the findings itself, kept/rejected in the report) → judge; at most `max_parallel` tracks at once.
-`start`: `verify` (work done outside), `fix` → judge, `fix-review` → review of the fix diff → judge; with `blocking` the
-judge re-judges only the fix diff. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
+"mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the last
+blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles from `team.tiers` (a sandboxed Pi executor/fixer, a verdict review in place of a judge, the wrapper model); otherwise the stages are: executor →
+verifier (with `team commit-check`, the commit's rules gate) and, when the preset has a review, one cross-model review of the same diff side by
+side → one fix over both lists (it triages review findings; a verifier issue is always fixed) → one re-check of exactly that fix → decision.
+The decision is code, not a model (AGR-160): a blocker or major still open, or a red rules gate or test, is `NO_GO`; minor findings go to `backlog`
+without a fix; the last agent only runs the command that records it. A judge runs for `size: extra` and for a preset or track with `judge: mb-judge`. A missing reviewer CLI falls back
+to a Claude reviewer.
+`start`: `verify` (work done outside), `fix` or `fix-review` (fix `blocking`/`fixes`, then the re-check), `judge` (check again after an edit
+or a resolved gate: the verifier, or the judge for `extra`). After `NO_GO` you decide: relaunch with `fix`, split the track, or ask the user. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
-reviews, unreviewed_fix, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The judge records `team verdict` (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
+reviews, unreviewed_fix, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The verdict in team.json holds (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
 refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
 `script_sha` in the args returns `STALE_SCRIPT` and spawns nothing: relaunch the current workflow. If
 Workflow refuses the path, Read the script once first. Cross-model rounds rate findings by reach — blocker/major only for
@@ -201,7 +209,7 @@ parallel ones in one turn:
 |---|---|
 | `stop_human <why>` | Stop and ask the user: `brief-unfilled`, `no-tracks`, `budget`, `blocked:<id>`, `needs_context:<id>`, `no-report:<id>`, `claim:<id>`, `review-cycles`, `review-unowned`, `fix-cycles:<id>` (the track used `team.review.max_cycles` fixes), `blocked:dep-cancelled:<id>` (a planned track depends on a cancelled one), `goal-red` (goal acceptance below 100 %), `flow-red:<checks>` (`mb-flow-verify.sh --skip acceptance` failed), `shared-foundation:<signal>` (§3), `spec-gaps:<spec>` (the last whole-spec check found REQs without code + test evidence). A `stop_human` is printed alone: no `fix`, `dispatch` or `collect` until the user resolves it |
 | `fix <id>` | `team track set <id> --status fixing`, re-dispatch the track with the findings (team review findings) |
-| `dispatch <id>` | `team track set <id> --status dispatched`, start the agent with the track prompt |
+| `dispatch <id>` | Claude Code: `workflow-args --launch --tracks <id>` and its own Workflow. Other hosts: `team track set <id> --status dispatched`, start the agent with the track prompt |
 | `extract <id> <mechanism>` | Track `<id>` posted `HANDOVER · extract:<mechanism>`: it needs shared code in another track's zone and stopped that part instead of copying. Decide the home (a foundation track, or the owner track takes it), add a registry row `being-extracted`, close it with `mb-coord.sh append --type ACK --track <id> --title extract:<mechanism> --body-file <decision>` (same track and title, or it stays open), and relay the decision to `<id>` |
 | `spec_verify <spec>` | Every track is collected: run plan-verifier in whole-spec mode (`Source kind: spec`, `Verify: whole spec`, the spec's `tasks.md`) over the full `requirements.md`, then `team spec-check <spec> --gaps N --report <file>`. Gaps → `stop_human spec-gaps:<spec>`: add next-wave tracks (or backlog items with the user's yes) and verify again |
 | `collect` | `team collect` (§7) |
@@ -348,7 +356,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
 | `track usage` | `<id> --stage S [--round N] --tokens N` (adds), `--wall SEC`, `--estimate N`; `track usage-collect [--workflow-dir D] [--external]` reads a Workflow run (journal + agent transcripts) and, with `--external`, the Pi/codex JSON outputs of the tracks (tokens by kind, `cost_usd`), each once |
 | `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` · `clear <id> --note N` (`references/adapt.md` § MB Team tracks) |
-| `workflow-args` | `--tracks A,B`, `--start execute\|verify\|fix\|fix-review\|judge` |
+| `workflow-args` | `--tracks A,B`, `--launch`, `--start execute\|verify\|fix\|fix-review\|judge` |
 | `plan` | `--json`, `--accept-shared <signal>` (repeatable) |
 | `next` · `status` | `--json` |
 | `spec-check <spec>` | `--gaps N`, `--report F` |
@@ -358,7 +366,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 | `collect` | `--dry-run`, `--json` |
 | `commit` | `--tracks A,B`, `-m MSG`, `--yes` — needs a GO or GO_WITH_BACKLOG `verdict` matching the diff after the prompt and gate |
 | `verdict` | `--tracks A`, `--begin` (judge start: digest it reviews) then `--decision GO\|GO_WITH_BACKLOG\|NO_GO` (GO only on that digest) and `--paths a,b` (the judge's commit paths join the digest, so `track set --add-files` with exactly them keeps the verdict) — run by the judge; `track set` never writes it |
-| `commit-check` | `--tracks A,B` — the refusals and rules gate of `commit`, read-only, unfinished tracks too |
+| `commit-check` | `--tracks A,B` — the refusals and rules gate of `commit`, read-only, unfinished tracks too; `--tests` also runs the tests of the track's files |
 | `known-red add\|list` | `<test-id> --reason R` |
 | `close` | `--pause` |
 

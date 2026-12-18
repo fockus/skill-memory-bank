@@ -194,7 +194,7 @@ ALLOWED_WORKFLOW_STEPS = {
 VALID_UNTIL = {"reviewer_approved", "severity_gate_pass", "verification_pass", "judge_go", "manual"}
 VALID_ENTRYPOINTS = {"freeform_or_topic", "plan_or_spec", "plan_or_spec_or_diff", "diff", "topic"}
 VALID_CADENCES = ("stage", "plan", "run", "off")
-VALID_TIERS = ("small", "standard", "large", "extra")
+VALID_TIERS = ("trivial", "small", "standard", "large", "extra")
 
 if workflow_cfg is not None and not isinstance(workflow_cfg, dict):
     err("workflow: must be a mapping")
@@ -307,7 +307,7 @@ if workflows_cfg:
         verify_block = wspec.get("verify")
         if verify_block is not None:
             cadence = verify_block.get("cadence") if isinstance(verify_block, dict) else None
-            if not isinstance(verify_block, dict) or cadence not in VALID_CADENCES:
+            if not isinstance(verify_block, dict) or (cadence is not False and cadence not in VALID_CADENCES):  # YAML: off = false
                 err(f"workflows.{wname}.verify.cadence: '{cadence}' not in {list(VALID_CADENCES)}")
         implement_block = wspec.get("implement")
         if implement_block is not None and (
@@ -316,7 +316,7 @@ if workflows_cfg:
         ):
             err(f"workflows.{wname}.implement.self_verify: must be boolean")
 
-    # effort_tiers: task tier (AGR-067) → declared workflow; trivial never maps.
+    # effort_tiers: task tier (AGR-067) → declared workflow; trivial has none unless a project maps it.
     tiers = cfg.get("effort_tiers")
     if tiers is not None and not isinstance(tiers, dict):
         err("effort_tiers: must be a mapping")

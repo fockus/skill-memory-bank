@@ -13,7 +13,7 @@ Layers, later wins (provenance names in brackets): presets[size] [preset:<size>]
 built-in defaults or the host model profile [default]. `size` itself layers as
 team.default_size [default] -> --team -> --attr / --size -> --prompt.
 
-Keys: size mode work tdd verifier review lenses effort models.executor
+Keys: size mode work tdd verifier review judge lenses effort models.executor
 models.verifier models.reviewer models.lead models.lenses models.lens.<name>;
 presets and overrides also take review_rounds (cross-model rounds of the track
 Workflow, unset = team.external_review.max_rounds) and efforts.<role>
@@ -41,10 +41,10 @@ import mb_work_models as models_mod  # noqa: E402
 from mb_team_config import ConfigError, load_configs  # noqa: E402
 
 DEFAULTS = {"mode": "work", "work": "orchestrated", "tdd": "required", "verifier": "none", "review": "none",
-            "lenses": [], "effort": "medium"}
+            "judge": "none",            "lenses": [], "effort": "medium"}
 RANKS = {"tdd": ("optional", "required"),
          "verifier": ("none", "plan-verifier"), "review": ("none", "single", "lenses"),
-         "effort": ("low", "medium", "high")}
+         "judge": ("none", "mb-judge"), "effort": ("low", "medium", "high")}
 EFFORT_DEFAULTS = {"verifier": "high", "fix": "medium", "judge": "high", "wrapper": "low"}
 STEP_ROLE = {"verifier": "verifier", "reviewer": "reviewer", "lead": "reviewer_lead",
              "lenses": "reviewer_logic"}
@@ -168,7 +168,7 @@ def resolve(team: dict, project: dict, bundled: dict, layers: dict, *, host: str
         resolved_models["lens"] = lens_models
     keep = {f"models.{k}" for k in needed} | {f"models.lens.{k}" for k in lens_models}
     prov = {k: v for k, v in prov.items() if not k.startswith("models.") or k in keep}
-    pipeline = {k: values[k] for k in ("size", "mode", "work", "tdd", "verifier", "review", "lenses", "effort")}
+    pipeline = {k: values[k] for k in ("size", "mode", "work", "tdd", "verifier", "review", "judge", "lenses", "effort")}
     pipeline["models"] = resolved_models
     pipeline["review_rounds"] = values.get("review_rounds")
     pipeline["efforts"] = {r: values.get(f"efforts.{r}", EFFORT_DEFAULTS[r]) for r in schema.EFFORT_ROLES}

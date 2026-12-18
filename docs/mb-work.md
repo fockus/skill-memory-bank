@@ -56,7 +56,7 @@ increasing precedence:
 | Flag | Effect |
 |------|--------|
 | `--workflow <preset>` | Select a named preset (`simple`, `medium`, `complex`, `governed`, `full`, `full-cycle`, `requirements-plan`, `implement-only`, `review-fix`, `review-only`, …). |
-| `--tier <tier>` | Pick the preset from the task's effort tier (`effort_tiers`: small → simple, standard → medium, large → complex, extra → governed; trivial needs no `/mb work`). |
+| `--tier <tier>` | Pick the preset from the task's effort tier (`effort_tiers`: small → simple, standard → medium, large → complex, extra → governed; trivial needs no `/mb work` unless the project maps it). |
 | `--cost <tier>` | Cost tier for this run: `premium`, `optimal` (default), `economy`; picks each role's model from `model_profiles` (explicit `roles.<role>.model` still wins). See `docs/pipeline-yaml.md` § cost tiers. |
 | `--host <id>` | Host whose `model_profiles` / `hosts.<host>` apply (`claude-code`, `codex`, `pi`, `opencode`, `cursor`); default: auto-detect. `/mb config show --host <id>` previews the result. |
 | `--verify=<cadence>` | Verifier cadence for this run: `stage` (every item), `plan` (once at plan end), `run` (once at the end of a multi-plan run), `off` (none; `/mb verify` by hand). |

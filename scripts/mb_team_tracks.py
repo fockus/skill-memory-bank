@@ -13,7 +13,7 @@ Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_tracks.py prompt <id> · known-red add <test-id> --reason R · known-red list
   mb_team_tracks.py spec-check specs/<topic> --gaps N [--report F]   # record a wave-end spec verification
   mb_team_tracks.py plan [--json] [--accept-shared S]   # mb_team_plan.py: table, waves, readiness
-Pipeline attrs: --size --mode --tdd --verifier --review --effort --model key=value (repeatable).
+Pipeline attrs: --size --mode --tdd --verifier --review --judge --effort --model key=value (repeatable).
 Every command takes --mb <bank> and --topic T (default: the only open team of the bank).
 `--source` defaults to the track prompt (a one-stage plan); `--source` and `--plan` take a bank-relative or absolute path. `track add` resolves the pipeline
 through mb_team_pipeline.resolve, stores title and DoD, renders the track prompt and refreshes
@@ -261,7 +261,7 @@ def _parser() -> argparse.ArgumentParser:
     common.add_argument("--mb", required=True)
     common.add_argument("--topic", default="")
     attrs = argparse.ArgumentParser(add_help=False)
-    for flag in ("size", "mode", "tdd", "verifier", "review", "effort"):
+    for flag in ("size", "mode", "tdd", "verifier", "review", "judge", "effort"):
         attrs.add_argument(f"--{flag}", default="")
     attrs.add_argument("--model", action="append", default=[], help="key=value, e.g. executor=opus")
     attrs.add_argument("--layer", choices=("track", "attr", "prompt"), default="track")

@@ -70,7 +70,7 @@ goal file:
    - large or extra: `/mb sdd <topic> --auto`, then its plan wrapper (`/mb sdd` offers it; under `--auto` it is created). The self-interview records its assumptions in the spec.
    - work that is already planned: link the existing plan or spec wrapper.
 2. QA: when `<bank>/qa/README.md` is absent, ask the user for the QA target; without one, plans declare `qa: off — no QA target`. Every linked plan must carry a `qa:` line.
-3. Link the evidence under each criterion (grammar: `commands/goal.md` § Evidence links) — `plan: <path>` for a plan
+3. Link the evidence under each criterion (grammar: `commands/mb-goal.md` § Evidence links) — `plan: <path>` for a plan
    or a spec wrapper (never `spec:`), and on every criterion a `check: <command>` that fails until the criterion is
    true (a test file, a probe of the result): closed plans alone prove nothing. Plans that must wait for each other
    say so with `depends_on:` in their frontmatter.
@@ -97,10 +97,11 @@ Run the printed action (§4), report it (§5), call `next` again. Items are name
 |---|---|
 | `plan` | The run is still planning: finish §2 |
 | `work <plan>` | Run `/mb work <plan> --auto` (§4) |
-| `team <plan> <plan>…` | Run the plans as parallel tracks of one `/mb team` (§4) |
+| `team <plan> <plan>…` | Run the plans in parallel: one Workflow each on Claude Code, tracks of one `/mb team` on the other hosts (§4) |
 | `pivot <plan>` | The plan stalled once: dispatch `pipeline.yaml` `roles.planner` (`mb-architect`) in decompose mode (ADaPT) on that plan; it rewrites the pending part into smaller items |
 | `qa <plan>` | The plan's QA was deferred: run `/mb work <plan> --auto` again; it resumes at its QA step |
 | `wait <plan>…` | Those plans are claimed by another live `/mb work` run: `sleep "${MB_DRIVE_WAIT_SECONDS:-300}"` |
+| `running <plan>…` | Those plans run in their Workflows and nothing else is ready: end the turn, a returning Workflow wakes you |
 | `final_qa` | Run the final QA of this run's own topics (§4) |
 | `stop_success` | Done: goal met from evidence, final QA green, firewall green (§6) |
 | `stop_budget` | The budget, or the average step cost against what is left, ends the run (§6) |
@@ -116,6 +117,22 @@ ticks (a tick on a criterion that lost its link is one, and never counts as met)
 running a check or the firewall.
 
 ## 4. Executing an action
+
+**Claude Code: one plan, one Workflow (AGR-159, AGR-164).** `work <plan>` and `team <plan> <plan>…` run the same way, with no
+team to create; the next two paragraphs are for the other hosts. Start every printed plan in one turn. Each returns on its
+own: report that plan (§5) and call `next` at once, which starts what it made ready while the others go on.
+
+- `python3 "$SKILL_DIR/scripts/mb_work_workflow.py" args --mb "$BANK" --target <plan> --size <tier>` into
+  a file of its own per plan, then `bash "$SKILL_DIR/scripts/mb-drive.sh" launched --bank "$BANK" --run-id <id> --args <file>`
+  (exit 1: the plan runs already or `team.max_parallel` is reached), then the Workflow tool as `references/claude/work.md` § `route: workflow` says, `confirm` included. A plan
+  that comes alone with `route: main` while nothing runs you do yourself, as that file says, without `launched`.
+- `args` exits 4 and names the run that holds an item. In `status`, is it one of this plan's `work_runs`? Then it is this
+  drive's own interrupted run: add `--resume`. Otherwise report `--outcome owned-elsewhere`.
+- Report each plan as `--action "work <plan>"` with `--item-outcome <plan>=<O>`: `GO` and `GO_WITH_BACKLOG` are `ok`; `NO_GO` gets one relaunch (no new
+  `launched`) with `--resume --notes "<blocking>" --files <files>`, then `stop_human:no-go`; `BLOCKED` is `stop_human:<its reason>`; `ADAPT` and `BUDGET` are
+  `ok` (the open plan counts as a stall, and `next` prints `pivot` or `stop_budget`). Pass the token count of the
+  Workflow's completion notice as `--tokens`; `launched` recorded the work runs.
+- A Workflow that is gone without a result: report its plan with the outcome `ok`; an open plan counts as a stall and comes back.
 
 **`work <plan>`.** Run the plan with `/mb work <plan> --auto` (`commands/work.md`), with these rules under drive:
 
@@ -197,6 +214,6 @@ with reason `host`, one notice line says so, and every item goes through `/mb wo
 
 ## See also
 
-- `commands/goal.md` — goal files and evidence links.
+- `commands/mb-goal.md` — goal files and evidence links.
 - `commands/work.md` — the item engine every action runs through.
 - `commands/team.md` — parallel tracks.

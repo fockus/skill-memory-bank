@@ -249,8 +249,8 @@ def test_complex_runs_both_rounds_even_when_the_first_is_clean():
     clean = {"verdict": "APPROVED", "file": "/r1", "findings": []}
     out = _run(_tiered("complex"), rv={"1": clean, "2": {**clean, "file": "/r2"}})
     assert _labels(out) == ["exec", "verify", "review-r1", "review-r2", "judge"]
-    # a track without a tier keeps the early stop of its size preset
-    assert _labels(_run(_track(), rv={"1": clean})) == ["exec", "verify", "review-r1", "judge"]
+    # a track without a tier has no second round to run (AGR-160)
+    assert _labels(_run(_track(), rv={"1": clean})) == ["exec", "verify", "review-r1", "settle"]
 
 
 def test_paths_are_quoted_and_substituted_in_one_pass():
@@ -318,8 +318,8 @@ def test_skipped_mandatory_round_of_a_tier_blocks_the_track():
     assert _labels(out) == ["exec", "verify", "review-r1"]
     res = out["res"][0]
     assert res["decision"] == "BLOCKED" and "mandatory review round 1 of 1" in res["blocking"][0]
-    # a track without a tier keeps the old path: the judge reviews
-    assert _labels(_run(_track(), rv={"1": skipped}))[-1] == "judge"
+    # a track without a tier falls back to a Claude reviewer
+    assert _labels(_run(_track(), rv={"1": skipped})).count("review-r1") == 2
 
 
 def test_blocked_status_of_external_stages_is_booked_blocked():
@@ -399,8 +399,8 @@ def test_a_tier_verifier_without_a_result_blocks_before_review():
         out = _run(_tiered("medium"), **scenario)
         assert _labels(out) == ["exec", "verify"]
         assert out["res"][0]["decision"] == "BLOCKED"
-    # a track without a tier keeps the old path
-    assert _labels(_run(_track(), verifyNull=True))[-1] == "judge"
+    # a track without a tier is blocked as well
+    assert _run(_track(), verifyNull=True)["res"][0]["decision"] == "BLOCKED"
 
 
 def test_judge_begins_with_its_tier_and_policy():

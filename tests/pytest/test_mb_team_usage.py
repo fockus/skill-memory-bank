@@ -128,9 +128,9 @@ def test_workflow_result_reports_usage_only_when_agent_results_carry_it():
     assert bare["usage"] is None and "track usage-collect" in bare["usage_note"]
     assert "wall_seconds" not in bare  # wall time: track usage-collect, from the transcripts
     out = run(withUsage=True)
-    assert _labels(out) == ["exec", "verify", "judge"]
+    assert _labels(out) == ["exec", "verify", "settle"]
     u = out["res"][0]["usage"]
-    assert u == {"tokens_total": 45, "by_stage": {"executor": 15, "verifier": 15, "judge": 15}}
+    assert u == {"tokens_total": 45, "by_stage": {"executor": 15, "verifier": 15, "settle": 15}}
 
 
 def test_workflow_script_uses_no_clock():

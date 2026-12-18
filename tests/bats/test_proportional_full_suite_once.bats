@@ -360,6 +360,64 @@ set_ci() {
   done
 }
 
+@test "commit gate (AGR-160): off is silent, observe warns once, block refuses; a test record silences all" {
+  printf '# changed\n' >>"$REPO/scripts/alpha.sh"
+  run gate_hook "git commit -m x"   # no saved choice = observe
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -c .)" -eq 1 ]
+  assert_substring "$output" "commit_gate=observe"
+  MB_PATH="$BANK" bash "$REPO_ROOT/scripts/mb-config.sh" set commit_gate off
+  run gate_hook "git add -u && git commit -m x"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  MB_PATH="$BANK" bash "$REPO_ROOT/scripts/mb-config.sh" set commit_gate block
+  run gate_hook "git -c core.pager=cat commit -am x"
+  [ "$status" -eq 2 ]
+  assert_substring "$output" "commit refused"
+  run gate_hook "git log --grep commit"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  (cd "$REPO" && python3 "$EVIDENCE" test --changed-since HEAD >/dev/null 2>&1)
+  run gate_hook "git commit -am x"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+}
+
+@test "commit gate (AGR-160): documentation alone, a project without a bank and a broken check never block" {
+  MB_PATH="$BANK" bash "$REPO_ROOT/scripts/mb-config.sh" set commit_gate block
+  printf 'text\n' >"$REPO/NOTES.md"
+  run gate_hook "git commit -am docs"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  printf '# changed\n' >>"$REPO/scripts/alpha.sh"
+  run bash -c "printf '{\"cwd\":\"$REPO\",\"tool_input\":{\"command\":\"git commit -am x\"}}' | env -u MB_PATH bash '$REPO_ROOT/hooks/mb-publish-gate.sh'"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  mkdir -p "$TMPROOT/broken/hooks" "$TMPROOT/broken/scripts"
+  cp "$REPO_ROOT"/hooks/mb-publish-gate.sh "$REPO_ROOT"/hooks/_skill_root.sh "$TMPROOT/broken/hooks/"
+  cp "$REPO_ROOT"/scripts/_lib.sh "$TMPROOT/broken/scripts/"
+  printf 'raise SystemExit(9)\n' >"$TMPROOT/broken/scripts/mb-evidence.py"
+  run bash -c "printf '{\"cwd\":\"$REPO\",\"tool_input\":{\"command\":\"git commit -am x\"}}' | MB_PATH='$BANK' bash '$TMPROOT/broken/hooks/mb-publish-gate.sh'"
+  [ "$status" -eq 0 ]
+}
+
+gate_json() {  # gate_hook for a command with line breaks
+  jq -n --arg d "$REPO" --arg c "$1" '{cwd: $d, tool_input: {command: $c}}' |
+    MB_PATH="$BANK" bash "$REPO_ROOT/hooks/mb-publish-gate.sh"
+}
+
+@test "commit gate (AGR-160): text in a here-document or a multi-line message is no command, the body of bash is; requirements.txt is gated" {
+  MB_PATH="$BANK" bash "$REPO_ROOT/scripts/mb-config.sh" set commit_gate block
+  printf 'x==1\n' >"$REPO/requirements.txt"
+  run gate_json $'cat > notes.md <<EOF\nthen git commit -m x\nEOF'
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  run gate_json $'echo "first line\ngit commit -m x\nlast"'
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  run gate_json $'cat > f.txt <<EOF && git commit -m x\ntext\nEOF'
+  [ "$status" -eq 2 ]
+  run gate_json $'bash <<EOF\ngit commit -m x\nEOF'
+  [ "$status" -eq 2 ]
+  run gate_json $'git commit -m "$(cat <<\'EOF\'\nit\'s about git push\nEOF\n)"'
+  [ "$status" -eq 2 ]
+  assert_substring "$output" "commit refused"
+  refute_substring "$output" "publication"
+}
+
 @test "publish gate (AGR-142): pre-push with no saved choice blocks and prints the setter" {
   add_remote
   bash "$REPO_ROOT/adapters/git-hooks-fallback.sh" install "$REPO" >/dev/null

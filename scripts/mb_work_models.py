@@ -200,7 +200,7 @@ def validate(cfg: dict, err, workflow_names=None, default_cfg=None) -> None:
             continue
         if "cost" in spec and spec["cost"] not in TIERS:
             err(f"hosts.{host}.cost: '{spec['cost']}' not in {list(TIERS)}")
-        if "verify" in spec and spec["verify"] not in CADENCES:
+        if "verify" in spec and spec["verify"] is not False and spec["verify"] not in CADENCES:  # YAML: off = false
             err(f"hosts.{host}.verify: '{spec['verify']}' not in {list(CADENCES)}")
         if "preset" in spec and workflow_names is not None and spec["preset"] not in workflow_names:
             err(f"hosts.{host}.preset: workflow '{spec['preset']}' is not declared")

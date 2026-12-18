@@ -23,6 +23,9 @@
                     <bank>/.mb-config — block: exit 1; warn: exit 0 and one warning line;
                     block-without-ci: block without CI (CI_FILES), warn with CI. Unset: with --ask
                     exit 1 and the question for the agent, without it the default block (AGR-142).
+  check commit      the commit gate of the current tree: exit 0 with a passing test record, or when only
+                    documentation changed; else by `commit_gate=` in <bank>/.mb-config — observe (the
+                    default): exit 0 and one warning line; block: exit 1; off: exit 0, silent (AGR-160).
   digest            Print the current tree digest.
 
 Common: [--dir <repo>] [--mb <bank>]. Records: `git rev-parse --git-path mb-evidence`.
@@ -61,6 +64,8 @@ CI_FILES = (
     ".woodpecker",
 )
 PUBLISH_MODES = ("block", "warn", "block-without-ci")  # <bank>/.mb-config publish_gate=
+COMMIT_MODES = ("off", "observe", "block")  # <bank>/.mb-config commit_gate=
+DOC_SUFFIXES = (".md", ".rst")  # not .txt: requirements.txt and fixtures are inputs
 
 
 def _ctx(args) -> tuple[str, Path, str]:
@@ -214,6 +219,8 @@ def _test_ok(st: Path, tree: str, full: bool) -> dict | None:
 def cmd_check(args) -> int:
     if args.what == "publish":
         return _check_publish(args)
+    if args.what == "commit":
+        return _check_commit(args)
     top, st, tree = _ctx(args)
     test = _test_ok(st, tree, args.full) if args.what in ("test", "fast-track") else None
     rev = review.review_record(st, tree) if args.what in ("review", "fast-track") else None
@@ -256,23 +263,50 @@ def _has_ci(top: str) -> bool:
     return any(next(root.glob(pattern), None) for pattern in CI_FILES)
 
 
-def _publish_mode(top: str, bank: str) -> tuple[str | None, Path]:
-    """The project's saved `publish_gate` (None = never chosen) and the .mb-config it lives in."""
+def _gate_mode(
+    top: str, bank: str, key: str, modes: tuple[str, ...], default: str
+) -> tuple[str | None, Path]:
+    """The project's saved mode of a gate (None = never chosen) and the .mb-config it lives in."""
     cfg = Path(bank or os.environ.get("MB_PATH") or Path(top) / ".memory-bank") / ".mb-config"
     try:
         lines = cfg.read_text(encoding="utf-8").splitlines()
     except OSError:
         return None, cfg
-    values = [ln.split("=", 1)[1].strip() for ln in lines if ln.startswith("publish_gate=")]
+    values = [ln.split("=", 1)[1].strip() for ln in lines if ln.startswith(f"{key}=")]
     if not values:
         return None, cfg
-    if values[-1] not in PUBLISH_MODES:
+    if values[-1] not in modes:
         sys.stderr.write(
-            f"[evidence] invalid publish_gate={values[-1]!r} in {cfg} — using block "
-            f"(allowed: {', '.join(PUBLISH_MODES)}).\n"
+            f"[evidence] invalid {key}={values[-1]!r} in {cfg} — using {default} "
+            f"(allowed: {', '.join(modes)}).\n"
         )
-        return "block", cfg
+        return default, cfg
     return values[-1], cfg
+
+
+def _check_commit(args) -> int:
+    """The commit gate (AGR-160): a commit of changed code should follow a passing test of that tree."""
+    top = store.repo_top(args.dir)
+    if not top:
+        raise store.EvidenceError(f"{args.dir} is not a git work tree")
+    mode, _cfg = _gate_mode(top, args.mb, "commit_gate", COMMIT_MODES, "observe")
+    mode = mode or "observe"
+    if mode == "off":
+        return 0
+    status = store.git(top, "status", "--porcelain", "--untracked-files=all", "--no-renames")
+    code = [
+        p
+        for p in (line[3:].strip('"') for line in status.splitlines())
+        if not p.endswith(DOC_SUFFIXES) and not p.startswith(".memory-bank/")
+    ]
+    if not code or _test_ok(store.store_dir(top), store.tree_digest(top, args.mb), False):
+        return 0
+    runner = f"python3 {SCRIPTS / 'mb-evidence.py'} test --changed-since HEAD"
+    sys.stderr.write(
+        f"[evidence] no passing test record for this tree ({len(code)} changed code file(s), "
+        f"commit_gate={mode}); run `{runner}`.\n"
+    )
+    return 1 if mode == "block" else 0
 
 
 def _check_publish(args) -> int:
@@ -287,7 +321,7 @@ def _check_publish(args) -> int:
     tree = store.tree_digest(top, args.mb, rev)
     ok = bool(_test_ok(st, tree, True))
     ci = _has_ci(top)
-    mode, cfg = (None, None) if ok else _publish_mode(top, args.mb)
+    mode, cfg = (None, None) if ok else _gate_mode(top, args.mb, "publish_gate", PUBLISH_MODES, "block")
     print(json.dumps({"rev": rev, "digest": tree, "ok": ok, "ci": ci, "mode": mode}))
     if ok:
         return 0
@@ -349,7 +383,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--reviewer", default="mb-reviewer")
     r.add_argument("--owner-ok", default="")
     c = sub.add_parser("check")
-    c.add_argument("what", choices=("test", "review", "fast-track", "publish"))
+    c.add_argument("what", choices=("test", "review", "fast-track", "publish", "commit"))
     c.add_argument("--full", action="store_true")
     c.add_argument("--rev", default="")
     c.add_argument("--ask", action="store_true")

@@ -93,16 +93,15 @@ def test_workflow_args_size_presets_drive_review_rounds_verifier_and_efforts(tmp
     for t in by_id.values():
         assert t["verifier"]["effort"] == "high"
         assert t["fix"] == {"agent": t["agent"], "model": t["model"], "effort": "medium"}
-        assert t["judge"]["agent"] == "mb-judge" and t["judge"]["effort"] == "high"
+        assert t["judge"] is None  # only size extra has one (AGR-160)
         assert t["wrapper"]["agent"] == "codex-reviewer" and t["wrapper"]["effort"] == "low"
-        assert t["wrapper"]["model"] == t["judge"]["model"]
     assert args["max_parallel"] == 3
     assert "triage" not in args and "commit-check" in args["gate"]
 
 
 def test_bundled_presets_review_only_large_tracks(tmp_path):
-    bank = _with_tracks(tmp_path, None, {"M": "standard", "L": "large"})
-    args = _args(bank, "M,L")
+    bank = _with_tracks(tmp_path, None, {"M": "standard", "L": "large", "X": "extra"})
+    args = _args(bank, "M,L,X")
     assert args["bank"] == str(bank) and args["skill"] == str(REPO_ROOT) and args["topic"] == "demo"
     rv = args["review"]
     assert rv["max_rounds"] == 2 and Path(rv["template"]).is_file() and rv["model"] in rv["command"]
@@ -113,8 +112,69 @@ def test_bundled_presets_review_only_large_tracks(tmp_path):
     )
     by_id = {t["id"]: t for t in args["tracks"]}
     assert by_id["M"]["review_rounds"] == 0 and by_id["L"]["review_rounds"] == 2
-    assert by_id["L"]["judge"]["effort"] == "high" and by_id["L"]["wrapper"]["effort"] == "low"
+    assert by_id["X"]["judge"]["agent"] == "mb-judge" and by_id["X"]["judge"]["effort"] == "high"
+    assert by_id["X"]["wrapper"]["model"] == by_id["X"]["judge"]["model"]
+    assert by_id["L"]["judge"] is None and by_id["L"]["wrapper"]["effort"] == "low"
 
+
+def test_small_track_without_any_check_gets_the_verifier_unless_the_user_refused_it(tmp_path):
+    bank = _with_tracks(tmp_path, None, {"S": "small", "T": "trivial"})
+    by_id = {t["id"]: t for t in _args(bank, "S,T")["tracks"]}
+    assert by_id["S"]["verifier"]["agent"] == "plan-verifier" and by_id["T"]["verifier"] is None
+    assert _cli(bank, "track", "set", "S", "--verifier", "none", "--layer", "prompt").returncode == 0
+    assert _args(bank, "S")["tracks"][0]["verifier"] is None
+
+
+def test_a_project_turns_any_check_on_for_trivial_tracks(tmp_path):
+    """AGR-161: the bundled trivial track has no check; each stage of the preset really reaches the Workflow."""
+    from test_mb_team_workflow_script import _run as play
+
+    plain = _args(_with_tracks(tmp_path / "plain", None, {"T": "trivial"}), "T")["tracks"][0]
+    assert (plain["verifier"], plain["review_rounds"], plain["judge"]) == (None, 0, None)
+    preset = "version: 1\nteam:\n  presets:\n    trivial:\n      verifier: plan-verifier\n      review: single\n      judge: mb-judge\n"
+    bank = _with_tracks(tmp_path / "full", preset, {"T": "trivial"})
+    full = _args(bank, "T")["tracks"][0]
+    assert full["verifier"]["agent"] == "plan-verifier" and full["review_rounds"] == 2
+    assert full["judge"]["agent"] == "mb-judge"
+    labels = [c["label"].split(":")[0] for c in play(full)["calls"]]
+    assert {"verify", "judge"} <= set(labels) and any(x.startswith("review") for x in labels)
+    assert _cli(bank, "track", "set", "T", "--judge", "none").returncode == 0
+    assert _args(bank, "T")["tracks"][0]["judge"] is None
+
+
+def test_the_settle_command_records_a_go_and_turns_a_red_gate_into_no_go(tmp_path):
+    """The one command that replaces the judge, run by a real shell on a real team."""
+    from test_mb_team_workflow_script import _DRIVER, WORKFLOW
+
+    def settle(bank: Path) -> str:
+        args = json.dumps(_args(bank, "A", "--start", "verify"))
+        out = subprocess.run(["node", "-e", _DRIVER, str(WORKFLOW), args, "{}"], capture_output=True, text=True)
+        prompt = next(c["prompt"] for c in json.loads(out.stdout)["calls"] if c["label"] == "settle:A")
+        cmd = next(line for line in prompt.splitlines() if "commit-check" in line)
+        r = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, cwd=bank.parent)
+        return [x for x in r.stdout.splitlines() if x.startswith("SETTLED")][-1]
+
+    bank = _with_tracks(tmp_path, None, {"A": "standard"})
+    tree = bank.parent
+    for status in ("dispatched", "returned", "verifying"):
+        assert _cli(bank, "track", "set", "A", "--status", status).returncode == 0
+    (tree / "a").mkdir()
+    (tree / "a" / "x.txt").write_text("one\n", encoding="utf-8")
+    begin = ("verdict", "--tracks", "A", "--begin")
+    assert _run(bank, *begin).returncode == 0
+    assert settle(bank) == "SETTLED GO"
+    track = _team(bank)["tracks"][0]
+    assert track["verdict"]["decision"] == "GO" and track["status"] == "done"
+
+    (tree / "a" / "x.txt").write_text("two\n", encoding="utf-8")  # edited after the verdict
+    refused = _run(bank, "commit", "--tracks", "A", "-m", "m", "--yes")
+    assert refused.returncode == 1 and "diff changed" in refused.stdout + refused.stderr
+
+    assert _run(bank, *begin).returncode == 0
+    pipeline = bank / "pipeline.yaml"
+    pipeline.write_text("version: 1\nteam:\n  rules_gate: 'echo a/x.txt:1 bad; exit 1'\n", encoding="utf-8")
+    assert settle(bank) == "SETTLED NO_GO"
+    assert _team(bank)["tracks"][0]["verdict"]["decision"] == "NO_GO"
 
 def test_external_max_rounds_caps_the_preset_rounds(tmp_path):
     pipeline = ECONOMIC.replace(
@@ -181,6 +241,45 @@ def test_commit_check_refuses_like_commit_without_sending_back_or_staging(tmp_pa
     track = _team(bank)["tracks"][0]
     assert track["status"] == "returned" and track["fix_cycle"] == 0
     assert _git(bank, "diff", "--cached", "--name-only") == ""
+
+
+def test_launched_tracks_run_side_by_side_and_next_fills_the_place_of_the_first_that_ends(tmp_path):
+    bank = _with_tracks(tmp_path, None, {t: "standard" for t in "ABC"})
+    team_json = bank / "reports" / "demo" / "team.json"
+    team = json.loads(team_json.read_text(encoding="utf-8"))
+    team["max_parallel"] = 2
+    team_json.write_text(json.dumps(team), encoding="utf-8")
+    brief = bank / "reports" / "demo" / "brief.md"
+    brief.write_text("# Brief\n\nfilled\n", encoding="utf-8")
+
+    def actions() -> list[str]:
+        return _run(bank, "next").stdout.split("\n")[:-1]
+
+    assert actions() == ["dispatch A", "dispatch B"]
+    for tid in "AB":
+        assert [t["id"] for t in _args(bank, tid, "--launch")["tracks"]] == [tid]
+    assert actions() == ["wait"]  # no second dispatch before the executors book themselves
+    (bank / "reports" / "demo" / "A.md").write_text("STATUS: DONE\n", encoding="utf-8")
+    assert _cli(bank, "track", "set", "A", "--status", "returned").returncode == 0
+    assert actions() == ["wait"]  # its Workflow still checks A
+    for status in ("verifying", "done"):
+        assert _cli(bank, "track", "set", "A", "--status", status).returncode == 0
+    assert actions() == ["dispatch C", "collect"]  # B still runs
+
+
+def test_commit_check_with_tests_is_red_on_a_failing_test_of_the_track(tmp_path):
+    bank = _unfinished_track(tmp_path, "x\n")
+    tree = bank.parent
+    (tree / "a").mkdir(exist_ok=True)
+    (tree / "pyproject.toml").write_text("[project]\nname = 'x'\nversion = '0'\n", encoding="utf-8")
+    test = tree / "a" / "test_a.py"
+    for value, code in ((2, 1), (1, 0)):
+        test.write_text(f"def test_value_is_one():\n    assert {value} == 1\n", encoding="utf-8")
+        r = _run(bank, "commit-check", "--tracks", "A", "--tests")
+        assert r.returncode == code, r.stdout + r.stderr
+    test.write_text("def test_value_is_one():\n    assert 2 == 1\n", encoding="utf-8")
+    assert _cli(bank, "known-red", "add", "a/test_a.py::test_value_is_one", "--reason", "old").returncode == 0
+    assert _run(bank, "commit-check", "--tracks", "A", "--tests").returncode == 0
 
 
 def test_commit_check_refuses_an_open_handover_for_the_track(tmp_path):

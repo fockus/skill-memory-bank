@@ -13,7 +13,8 @@
 #   1. Read effective pipeline.yaml via mb-pipeline.sh path.
 #   2. Resolve the preset: --workflow ▸ --tier (effort_tiers map) ▸
 #      hosts.<host>.preset ▸ workflow.default ▸ "execution" (aliases applied; workflows absent →
-#      legacy stage_pipeline). `--tier trivial` exits 2: no /mb work needed.
+#      legacy stage_pipeline). `--tier trivial` exits 2: no /mb work needed, unless the
+#      project maps it in effort_tiers.
 #      With --tier, JSON `track` is "fast" for small (no /mb work: the main session
 #      works, mb-evidence.py records one test run and one review) and "full" above.
 #   3. Compose stages: preset steps, then pipeline.yaml `<stage>.enabled: true`
@@ -176,6 +177,9 @@ try:
     default_cfg = yaml.safe_load(open(_default_path, encoding="utf-8")) or {}
 except Exception:
     default_cfg = {}
+if not cfg.get("workflows") and not cfg.get("stage_pipeline"):
+    cfg["workflows"] = dict(default_cfg.get("workflows") or {})  # a project file with other blocks only
+    workflow_cfg = {**(default_cfg.get("workflow") or {}), **workflow_cfg}
 if isinstance(cfg.get("workflows"), dict) and cfg["workflows"]:
     cfg["workflows"] = {**(default_cfg.get("workflows") or {}), **cfg["workflows"]}
     aliases = {**((default_cfg.get("workflow") or {}).get("aliases") or {}), **aliases}
@@ -189,7 +193,7 @@ if cli_cadence and cli_cadence not in CADENCES:
 
 tier = os.environ.get("TIER", "")
 if tier and not requested:
-    if tier == "trivial":
+    if tier == "trivial" and not (isinstance(cfg.get("effort_tiers"), dict) and "trivial" in cfg["effort_tiers"]):
         sys.stderr.write(
             "[workflow] tier 'trivial': no /mb work needed — make the change and "
             "check it with one command\n"
@@ -355,7 +359,9 @@ if "fix" in steps and not loop:
     }
 
 # Verifier cadence: launch flag > workflow block > once at plan end (AGR-075).
-cadence = cli_cadence or host_cfg.get("verify") or yaml_cadence or "plan"
+# YAML reads a bare `off` as false: that is the cadence off, not a missing value.
+host_cadence = host_cfg.get("verify")
+cadence = cli_cadence or next((("off" if c is False else c) for c in (host_cadence, yaml_cadence) if c not in (None, "")), "plan")
 if cadence not in CADENCES:
     sys.stderr.write(f"[workflow] workflows.{name}.verify.cadence '{cadence}' not in {', '.join(CADENCES)}\n")
     sys.exit(1)

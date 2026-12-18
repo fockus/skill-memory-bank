@@ -120,7 +120,7 @@ status.md        ← Phase, blockers, audit findings
 
 ### Consistency rules
 
-1. **A new plan** (`/mb plan`) MUST be reflected in all three places:
+1. **A new plan** (`/mb plan`) shows up in four places, because each later session reads only some of them (`mb-plan-sync.sh` writes the links and the checklist block):
   - `plans/<file>.md` — detailed plan with DoD
   - `roadmap.md` — link in the "Active plan" field + updated focus
   - `status.md` — updated roadmap ("In Progress" section)
@@ -285,7 +285,7 @@ Data Layer       (Repository = Single Source of Truth;
 Red → Green → Refactor
 ```
 
-1. Write a failing test BEFORE code
+1. Write a failing test (before the code when the project sets `quality.tdd: on`; otherwise the order is yours)
 2. Add the minimum implementation needed to pass
 3. Refactor (remove duplication, improve naming)
 4. Repeat
@@ -295,7 +295,7 @@ Red → Green → Refactor
 - **Contract tests (BEFORE implementation):** output shape, gradient flow, range invariants, determinism (seed), no NaN/Inf, device-agnostic behavior
 - **Statistical tests (AFTER implementation):** convergence (`final_loss < initial * threshold`), sanity checks. Mark with `@pytest.mark.slow`
 
-**TDD follows the tier** (`references/effort-tiers.md`): a trivial edit (typo, config value, rename, formatting) needs no new test; a small task gets one test per stated behavior; standard and above run full Red → Green → Refactor on the new logic. Exploratory prototypes skip TDD with the user's approval.
+**TDD follows the tier** (`references/effort-tiers.md`): a trivial edit (typo, config value, rename, formatting) needs no new test; a small task gets one test per stated behavior; at standard and above the new logic leaves a test that fails without it; test-first order is the project's choice (core rule 5). Exploratory prototypes skip TDD with the user's approval.
 
 ### Contract-First Development
 
@@ -430,7 +430,7 @@ Each subagent's model and effort come from its definition or `pipeline.yaml`; pr
 
 `/mb work` prepends the **partial** `mb-engineering-core` before every dev-role agent (core + role + work-item): the core carries shared discipline (TDD, Contract-First, Clean Architecture, production-wiring, evidence-before-claims / Iron Law, escalation), each role file only its domain delta — a role file invoked standalone is discipline-thin by design.
 
-**Agent routing (unless the user says otherwise):** author plans with `/mb plan`; its template carries these rules (TDD-first, SOLID, Clean Architecture/FSD, SMART DoD). Size numbers are guidelines: the only mechanical size check is SRP at 300 lines and it warns, so don't reshape a module just to meet a number. Execute plans/specs with `/mb work`, which dispatches the `mb-*` role agents with the engineering core built in (review is opt-in). Use the host's general research agent and `mb-research` for research, not for plans or code: they don't carry that core.
+**Agent routing (unless the user says otherwise):** author plans with `/mb plan`; a plan states outcomes: context, stages with files and DoD, one gate. Size numbers are guidelines: the only mechanical size check is SRP at 300 lines and it warns, so don't reshape a module just to meet a number. Execute plans/specs with `/mb work`: on Claude Code the main session does standard work itself and a native Workflow runs large and extra work (`references/claude/work.md`); other hosts dispatch the `mb-*` role agents with the engineering core built in. Use the host's general research agent and `mb-research` for research, not for plans or code: they don't carry that core.
 
 Do **NOT** delegate plan creation, architectural decisions, or ML-result interpretation to a subagent — that is main-agent work.
 
@@ -443,7 +443,7 @@ The skill is **three-in-one**: long-term memory (`.memory-bank/`) + the engineer
 - **Lifecycle / context:** `/mb` (context), `/mb start`, `/mb done`, `/mb update`, `/mb search`, `/mb recall`, `/mb index`, `/mb init` (`--storage=local` default | `--storage=global --agent=<name>`).
 - **Planning / SDD:** `/mb plan <type> <topic>`, `/mb discuss`, `/mb sdd`, `/mb work`, `/mb verify` (run it before `/mb done` when work followed a plan), `/mb idea`, `/mb idea-promote`, `/mb adr`.
 - **Codebase / housekeeping:** `/mb map`, `/mb graph --apply` (`--questions` / `--cochange`), `/mb wiki`, `/mb doctor`, `/mb compact`, `/mb config`, `/mb profile`, `/mb roadmap-sync`, `/mb traceability-gen`, `/mb upgrade`.
-- **Standalone toolkit** (top-level, not under `/mb`): `/commit` · `/pr` · `/review` · `/test` · `/refactor` · `/doc` · `/changelog` · `/catchup` · `/contract` · `/security-review` · `/api-contract` · `/db-migration` · `/observability` — most mirror the `/mb` equivalents and also run `mb-rules-enforcer` / `mb-test-runner` where relevant.
+- **Standalone toolkit** (top-level, not under `/mb`): `/commit` · `/pr` · `/review` · `/test` · `/refactor` · `/doc` · `/changelog` · `/catchup` · `/contract` · `/mb-security-review` · `/api-contract` · `/db-migration` · `/observability` — most mirror the `/mb` equivalents and also run `mb-rules-enforcer` / `mb-test-runner` where relevant.
 
 ---
 
@@ -531,7 +531,7 @@ The complete lifecycle of a Memory Bank session. Use this as the canonical seque
 
 | Command | When |
 |---|---|
-| `/mb start` | New session — reads 4 core files (STATUS, plan, checklist, RESEARCH) + one-line summary from `codebase/*.md` |
+| `/mb start` | New session — reads the 4 core files (status, checklist, roadmap, research) + one-line summary from `codebase/*.md` |
 | `/mb context` | Fast refresh during a session (lightweight) |
 | `/mb context --deep` | Need **full** content of `codebase/*.md` (STACK/ARCHITECTURE/CONVENTIONS/CONCERNS) |
 | `/mb search <query>` | Targeted keyword search across the bank |
@@ -551,12 +551,12 @@ Allowed types: `feature | fix | refactor | experiment | architecture`.
 Required plan structure:
 - Stages with markers `<!-- mb-stage:N -->` — `mb-plan-sync.sh` automatically adds them to `checklist.md` and the active block of `roadmap.md`
 - **SMART DoD** (Specific, Measurable, Achievable, Relevant, Time-bound) for the plan; per stage only when that stage has its own verifiable boundary
-- **TDD requirements** — tests FIRST (red → green → refactor), stated in the plan
+- **Testing** — only what is specific to this plan
 - A stage marks a dependency, layer/owner, risk or parallel (disjoint `Files:`) boundary, not a size unit; a single-stage plan is valid and usual for small/standard work, and verification runs once at the end of the plan by default
 
 Alternative entry points:
 - `/mb idea "<title>" [HIGH|MED|LOW]` → records the idea in `backlog.md` with auto-generated `I-NNN`
-- `/mb idea-promote I-NNN <type>` → idea becomes an active plan (flips status `NEW|TRIAGED → PLANNED`, adds `**Plan:**` link)
+- `/mb idea-promote I-NNN <type>` → a `READY` idea becomes an active plan (`READY → IN-PROGRESS`, adds the `**Plan:**` link; the path to `READY` is `mb-backlog-state.sh`)
 - `/mb adr "<title>"` → Architecture Decision Record in `adr.md` with auto-generated `ADR-NNN`
 
 ### Phase 3 — Work (atomic updates)
@@ -644,6 +644,8 @@ REQ-ID grammar is single-sourced in `mb_req_id.py` (definition vs mention, slash
 
 ### Per-item loop
 
+Claude Code follows `references/claude/work.md` (AGR-159); this section is the script-driven loop of the other hosts.
+
 For each stage/task in the default `execution` workflow: **implement → verify → done** — **review is OFF by default**. Each item runs the auto-selected role-agent (see `§ Subagents` → dev-role agents) preceded by the `mb-engineering-core` discipline prepend.
 
 **Composable pipeline** (precedence: launch flags > `pipeline.yaml` > built-in default). Canonical order `discuss → sdd → plan → implement → verify → review → judge → done`; composition adds/removes stages but never reorders (except `--stages`). Opt in per run with `--review`/`--judge`/`--brainstorm`/`--sdd`/`--plan` (+ `--no-*`), persist with `pipeline.yaml` `<stage>.enabled: true`, or pick a preset with `--workflow` (`full` = the whole chain; `governed-execution` = the 5-reviewer ensemble; `--stages a,b,c` = exact list). `--judge` requires review; `mb-workflow.sh` composes and `mb-pipeline-validate.sh --stages` fails fast on invalid chains.
@@ -665,7 +667,7 @@ Managed by `/mb config` (`mb-pipeline.sh`), validated by `mb-pipeline-validate.s
 
 ## Code Graph — usage
 
-The full structural code-graph cookbook — jq query library, `graph.json` data schema (incl. the opt-in `co_change` / `semantic` edge kinds), the **intelligence layer** (`/mb graph --questions` / `--cochange` / `--docs`, `mb-semantic-search.py`, `/mb wiki`), benchmark-grounded semantic-search routing, and `/mb recall` session memory — lives in **[`references/code-graph.md`](references/code-graph.md)** (read on demand; also via `/mb help`). Loading it only for structural analysis keeps these rules ~145 lines lighter.
+The full structural code-graph cookbook — jq query library, `graph.json` data schema (incl. the opt-in `co_change` / `semantic` edge kinds), the **intelligence layer** (`/mb graph --questions` / `--cochange` / `--docs`, `mb-semantic-search.py`, `/mb wiki`), benchmark-grounded semantic-search routing, and `/mb recall` session memory — lives in **[`references/code-graph.md`](references/code-graph.md)** (read on demand; also via `/mb help`).
 
 ---
 

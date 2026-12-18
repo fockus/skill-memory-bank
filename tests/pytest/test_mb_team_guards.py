@@ -70,7 +70,7 @@ def test_stale_or_missing_script_sha_returns_stale_script_without_agents(monkeyp
 
 
 def test_judge_records_its_verdict_after_the_commit_check():
-    judge = wf._prompt(wf._run(wf._track(rounds=0)), "judge")
+    judge = wf._prompt(wf._run(wf._extra(rounds=0)), "judge")
     verdict = "mb-team.sh --mb /b --topic demo verdict --tracks A --decision"
     assert (
         judge.index("verdict --tracks A --begin")

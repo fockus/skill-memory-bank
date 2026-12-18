@@ -82,6 +82,8 @@ def pipeline_words(p: dict) -> str:
         parts.append("review single")
     elif p["review"] == "lenses":
         parts.append("lenses " + ", ".join(p["lenses"]))
+    if p.get("judge", "none") != "none":
+        parts.append("judge")
     return " · ".join(parts)
 
 

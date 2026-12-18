@@ -44,7 +44,7 @@ workflows:
 Resolution rules:
 
 1. `--workflow NAME` wins; else `--tier <tier>` picks `effort_tiers.<tier>` (`trivial` exits 2:
-   no `/mb work` needed).
+   no `/mb work` needed, unless the project maps it).
 2. If omitted, use `workflow.default`; if absent, use `execution`.
 3. Apply `workflow.aliases.NAME` when present.
 4. Resolve `workflows.<name>`.

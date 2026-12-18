@@ -4,7 +4,7 @@
 Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_ops.py collect [--dry-run] [--json]
   mb_team_ops.py commit --tracks A,B -m MSG [--yes]
-  mb_team_ops.py commit-check --tracks A,B
+  mb_team_ops.py commit-check --tracks A,B [--tests]
   mb_team_ops.py checkpoint [label] [--verify <id>]
   mb_team_ops.py close [--pause]
   mb_team_ops.py review-gate --cycle N
@@ -18,6 +18,7 @@ unfinished unselected track; runs the rules gate (mb_team_gate.py: team.rules_ga
 a failing track goes back to `fixing`; asks y/N (no TTY and no --yes: does nothing); posts COMMIT. No push.
 commit-check: the same refusals (but the verdict) and rules gate, read-only and for unfinished tracks too (the Workflow verifier
 and judge run it, so a GO is never refused at commit); exit 1 when `commit` would refuse.
+--tests also runs the tests related to those files (the command that records a GO without a judge).
 checkpoint: mb-team-checkpoint.sh into team.checkpoint.dir (bank-relative, default backups/team),
 then team.checkpoint.extra in the tree. review-gate: mb-team-review.sh gate, recorded in reviews[].
 Exit codes: 0 ok · 1 refused or a step failed · 2 bad input · gate code for review-gate.
@@ -39,6 +40,7 @@ import mb_team_collect as collect  # noqa: E402
 import mb_team_gate as gate  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_team_verdict as verdict  # noqa: E402
+import mb_touched_tests as touched_tests  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 
@@ -120,6 +122,11 @@ def cmd_commit_check(args) -> int:
     _failures, text = _gate(team, bank, ids, owned)
     if text:
         raise TeamError("commit would be refused by the rules gate:\n" + text, 1)
+    if args.tests:
+        red, notes = touched_tests.run(team["tree"], owned, tuple(k["id"] for k in team.get("known_red") or []))
+        print("".join(f"note: {x}\n" for x in notes), end="")
+        if red:
+            raise TeamError("the tests of this track are red:\n  " + "\n  ".join(red), 1)
     print("commit-check: ok")
     return 0
 
@@ -251,7 +258,9 @@ def main(argv: list[str]) -> int:
     com.add_argument("--tracks", required=True)
     com.add_argument("-m", required=True)
     com.add_argument("--yes", action="store_true")
-    sub.add_parser("commit-check", parents=[common]).add_argument("--tracks", required=True)
+    check = sub.add_parser("commit-check", parents=[common])
+    check.add_argument("--tracks", required=True)
+    check.add_argument("--tests", action="store_true")
     cp = sub.add_parser("checkpoint", parents=[common])
     cp.add_argument("label", nargs="?", default="")
     cp.add_argument("--verify", default="")

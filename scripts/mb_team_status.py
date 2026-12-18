@@ -51,6 +51,8 @@ def collectable(track: dict, report_status: str | None) -> bool:
         return False
     if track["status"] in FINISHED:
         return True
+    if track.get("workflow"):  # its Workflow still checks it: only a recorded decision finishes it
+        return False
     return track["status"] == "returned" and report_status in ("DONE", "DONE_WITH_CONCERNS")
 
 
@@ -223,6 +225,7 @@ def words(p: dict) -> str:
     parts += ["tdd"] if p["tdd"] == "required" else []
     parts += ["verify"] if p["verifier"] != "none" else []
     parts += {"single": ["review:1"], "lenses": [f"lenses:{len(p['lenses'])}"]}.get(p["review"], [])
+    parts += ["judge"] if p.get("judge", "none") != "none" else []
     return "/".join(parts)
 
 

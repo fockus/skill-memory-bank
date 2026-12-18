@@ -306,6 +306,7 @@ team:
       tdd: required         # required | optional
       verifier: none        # none | plan-verifier
       review: none          # none | single | lenses
+      judge: none           # none | mb-judge (bundled: extra only)
       models: {executor: mid}
       effort: medium        # low | medium | high (the executor)
       review_rounds: 1      # cross-model rounds of the track Workflow when review is not none; unset = external_review.max_rounds
@@ -339,7 +340,7 @@ team:
 ```
 
 Bundled presets: every size runs `mode: work`, `work: orchestrated` (AGR-103: `direct` and `light` are refused);
-`standard`, `large` and `extra` add `plan-verifier`, and `large` and `extra` add all five review lenses.
+`standard`, `large` and `extra` add `plan-verifier`, and `large` and `extra` add all five review lenses, `extra` a judge. Any size takes any of these stages, `trivial` too.
 A preset may also set `work`, `lenses` (`quality` is an alias of `code_rules`) and `models` keys `executor`,
 `verifier`, `reviewer`, `lead`, `lenses`; model values are a slot (`premium`/`mid`), an exact id or `inherit`.
 For a resource, `preconditions` gate the start (`check` exit 0 = ok) and `stop_threshold` stops a running
@@ -350,8 +351,8 @@ failing track back to `fixing`. The resource `console` is built in (bank scope).
 `max_rounds`, `command` with `{tree} {model} {effort} {prompt} {out}`) drives the cross-model rounds of the
 `mb-team-track` Workflow and the `codex-reviewer` model; an empty model falls back to a codex-cli `roles.reviewer.model`,
 then `model_profiles.codex.premium`. The Workflow takes its stages from each track's resolved pipeline: `review: none` →
-no cross-model round, otherwise `review_rounds` (capped by `external_review.max_rounds`); the verifier and the judge
-run `team commit-check` (the commit's rules gate); `efforts` sets the verifier, fix, judge and `wrapper` (the
+no cross-model review, otherwise one review and one re-check of the fix (a tier runs its own rounds); the judge runs for
+`extra` only, every other decision is taken in code after `team commit-check` (the commit's rules gate); `efforts` sets the verifier, fix, judge and `wrapper` (the
 codex-reviewer agent that only runs the command) efforts, values `low|medium|high|xhigh`. See [commands/team.md](../commands/team.md).
 
 ## qa — acceptance QA inside `/mb work`

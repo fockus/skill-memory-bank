@@ -10,12 +10,14 @@
 #   mb-drive.sh phase execution [--bank B] [--run-id R] [--approve t1,t2]
 #                        → exit 0, or exit 1 with one stderr line per planning gap
 #   mb-drive.sh next     [--bank B] [--run-id R]   → ONE action line
+#   mb-drive.sh launched --args <work args JSON> [--bank B] [--run-id R]   (Claude Code)
+#                        → the plans of that Workflow are running; `next` goes on with the others
 #   mb-drive.sh returned --action "<line>" [--tokens N] [--outcome O] [--item-outcome <plan>=O]...
 #                        [--work-run ID]... [--bank B] [--run-id R]
 #   mb-drive.sh status   [--bank B] [--run-id R]   → JSON; never runs checks or the firewall
 #
 # Actions printed by `next`: plan · work <plan> · team <plan> <plan>… · pivot <plan> · qa <plan> ·
-# wait <plan>… · final_qa · stop_success · stop_budget · stop_human <why>. Drive never prints
+# wait <plan>… · running <plan>… · final_qa · stop_success · stop_budget · stop_human <why>. Drive never prints
 # implement, repair or a review action: item cycles belong to /mb work, tracks to /mb team.
 #
 # State: one file per drive run, <bank>/.drive/<run_id>.json (mbw_drive_slot). Without --run-id a
@@ -33,7 +35,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_lib.sh"
 
 usage() {
-  sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 if [ "$#" -lt 1 ]; then
@@ -45,7 +47,7 @@ sub="$1"
 shift
 case "$sub" in
   -h | --help | help) usage; exit 0 ;;
-  start | resume | returned) module="mb_drive_state.py" ;;
+  start | resume | launched | returned) module="mb_drive_state.py" ;;
   phase | next | status) module="mb_drive_decide.py" ;;
   *)
     echo "[drive] unknown subcommand '$sub'" >&2

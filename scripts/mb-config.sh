@@ -10,6 +10,7 @@
 #   lang ∈ {en, ru, es, zh}
 #   publish_gate ∈ {block, warn, block-without-ci} — the push / PR gate (AGR-142); stored in the
 #     bank's .mb-config (`$MB_PATH` when set, else $MB_ROOT/.memory-bank); unset = ask once, `block`
+#   commit_gate ∈ {off, observe, block} — the commit gate (AGR-160), same file; unset = `observe`
 #
 # Resolution order for `get lang` (highest → lowest):
 #   1. MB_LANG env var
@@ -38,6 +39,7 @@ Usage:
 Keys:
   lang          ∈ {en, ru, es, zh}
   publish_gate  ∈ {block, warn, block-without-ci}   (bank: $MB_PATH, else $MB_ROOT/.memory-bank)
+  commit_gate   ∈ {off, observe, block}             (same file; default observe)
 
 Resolution for `get lang` (highest → lowest):
   1. $MB_LANG                              (session override)
@@ -56,14 +58,15 @@ is_supported_locale() {
 }
 
 PUBLISH_GATE_MODES=(block warn block-without-ci)
+COMMIT_GATE_MODES=(off observe block)
 
 bank_dir() {
   echo "${MB_ROOT:-$PWD}/.memory-bank"
 }
 
 config_path() {
-  # publish_gate follows the resolved bank (a global bank too); lang keeps its historic path.
-  if [ "${CONFIG_KEY:-}" = publish_gate ] && [ -n "${MB_PATH:-}" ]; then
+  # The gates follow the resolved bank (a global bank too); lang keeps its historic path.
+  if [ -n "${CONFIG_KEY:-}" ] && [ -n "${MB_PATH:-}" ]; then
     echo "$MB_PATH/.mb-config"
   else
     echo "$(bank_dir)/.mb-config"
@@ -158,9 +161,10 @@ cmd_get() {
       # 4. default
       echo en
       ;;
-    publish_gate)
-      local mode
-      mode="$(CONFIG_KEY=publish_gate read_config_value publish_gate)" || { echo block; return 0; }
+    publish_gate | commit_gate)
+      local mode default=block
+      [ "$key" = publish_gate ] || default=observe
+      mode="$(CONFIG_KEY="$key" read_config_value "$key")" || { echo "$default"; return 0; }
       printf '%s\n' "$mode"
       ;;
     *)
@@ -190,6 +194,15 @@ cmd_set() {
         *" $val "*) CONFIG_KEY=publish_gate write_config_value publish_gate "$val" ;;
         *)
           echo "mb-config: invalid publish_gate='$val' (allowed: ${PUBLISH_GATE_MODES[*]})" >&2
+          exit 2
+          ;;
+      esac
+      ;;
+    commit_gate)
+      case " ${COMMIT_GATE_MODES[*]} " in
+        *" $val "*) CONFIG_KEY=commit_gate write_config_value commit_gate "$val" ;;
+        *)
+          echo "mb-config: invalid commit_gate='$val' (allowed: ${COMMIT_GATE_MODES[*]})" >&2
           exit 2
           ;;
       esac

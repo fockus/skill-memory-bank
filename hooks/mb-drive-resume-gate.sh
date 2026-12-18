@@ -138,7 +138,7 @@ case "$ACCEPT_JSON" in
   *) allow ;;
 esac
 
-REASON="Drive resume gate: run $RUN_ID is executing and its goal $GOAL is not met — this stop is premature (REQ-045). Call \`scripts/mb-drive.sh next --bank $BANK --run-id $RUN_ID\` and execute the action it prints until it prints a stop_* action. To end deliberately, record it first: \`scripts/mb-drive-stop.sh record --bank $BANK --run-id $RUN_ID --action \"<the stop_* action>\"\`."
+REASON="Drive resume gate: run $RUN_ID is executing and its goal $GOAL is not met — this stop is premature (REQ-045). Call \`scripts/mb-drive.sh next --bank $BANK --run-id $RUN_ID\` and execute the action it prints until it prints a stop_* action, or \`running\` (then end the turn: a returning Workflow wakes you). To end deliberately, record it first: \`scripts/mb-drive-stop.sh record --bank $BANK --run-id $RUN_ID --action \"<the stop_* action>\"\`."
 if command -v jq >/dev/null 2>&1; then
   jq -cn --arg r "$REASON" '{decision:"block", reason:$r}'
 else

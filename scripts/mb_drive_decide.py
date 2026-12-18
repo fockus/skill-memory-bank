@@ -25,10 +25,10 @@ import mb_goal_evidence as ev  # noqa: E402
 from mb_drive_state import budget_of, die, item_record, save, select, sh  # noqa: E402
 from mb_work_items import _work_item_to_dict  # noqa: E402
 from mb_work_plan_wrapper import fm_value, frontmatter  # noqa: E402
-from mb_work_waves import assign_waves, declared_files  # noqa: E402
+from mb_work_waves import assign_waves, conflicts, declared_files  # noqa: E402
 
 STATUS_ITEM_KEYS = ("path", "heading", "closed", "deps", "files", "owned_by", "work_runs", "stalls",
-                    "refused", "pivoted", "qa_blocked", "deferred", "fix")
+                    "refused", "pivoted", "qa_blocked", "deferred", "fix", "running")
 TRIES = 3  # waits on a foreign claim, and claim refusals of one plan, before the run asks a human
 
 
@@ -158,6 +158,7 @@ def firewall(bank: pathlib.Path) -> tuple[int, str]:
 def gather(st: dict, cheap: bool) -> dict:
     """Facts for decide(); `cheap` (status) runs no check and no firewall."""
     f = {k: st[k] for k in ("run_id", "phase", "stop_reason", "steps", "waits", "parallel", "final_qa")}
+    f["max_parallel"] = st.get("max_parallel") or 0
     f.update(broken=None, budget=None, items=[], crits=[], qa_on=False, unmet=lambda: None,
              firewall=lambda: None)
     if st["phase"] != "execution" and not cheap:  # status still lists the items of a stopped run
@@ -212,8 +213,16 @@ def refused_out(item: dict) -> bool:
 
 def ready_items(items: list[dict]) -> list[dict]:
     closed = {i["path"] for i in items if i["closed"]}
-    return [i for i in items if not i["closed"] and not i["deferred"] and not i["owned_by"]
-            and not refused_out(i) and all(d in closed for d in i["deps"])]
+    running = [i for i in items if i.get("running")]
+    return [i for i in items if not i["closed"] and not i["deferred"] and not i["owned_by"] and not i.get("running")
+            and not refused_out(i) and all(d in closed for d in i["deps"])
+            and not any(conflicts(i["files"], r["files"]) for r in running)]
+
+
+def hold(items: list[dict]) -> str:
+    """`running <plan>…` while a launched plan is unreported: a stop waits for it, its work is not thrown away."""
+    paths = [i["path"] for i in items if i.get("running")]
+    return "running " + " ".join(paths) if paths else ""
 
 
 def decide(f: dict) -> tuple[str, int]:
@@ -226,25 +235,37 @@ def decide(f: dict) -> tuple[str, int]:
         return f"stop_human check-broke:{f['broken']}", 0
     b = f["budget"]
     if b and (b["exceeded"] or (f["steps"] > 0 and b["spent"] / f["steps"] > b["total"] - b["spent"])):
+        if held := hold(f["items"]):
+            return held, 0
         return "stop_budget", 0
     items = f["items"]
     halted = [i for i in items if i.get("stop_human") and not i["closed"]]
     if halted:
+        if held := hold(items):
+            return held, 0
         return f"stop_human {halted[0]['stop_human']}", 0
     if any(i["stalls"] >= 2 for i in items):
+        if held := hold(items):
+            return held, 0
         return "stop_human stall", 0
     stalled = [i for i in items if i["stalls"] == 1 and not i["pivoted"]]
     if stalled:
         return f"pivot {stalled[0]['path']}", 0
     ready = ready_items(items)
+    running = sum(bool(i.get("running")) for i in items)
+    free = f.get("max_parallel", 0) - running if running else len(ready)
+    if running and (not f["parallel"] or free < 1):
+        return hold(items), 0
     if ready and f["parallel"]:
         waves = assign_waves([{"item_no": n, "source": "plan", "body": "**Files:** " + ", ".join(i["files"])}
                               for n, i in enumerate(ready, 1)])
-        first = [i["path"] for i, wave in zip(ready, waves, strict=True) if wave == 1]
+        first = [i["path"] for i, wave in zip(ready, waves, strict=True) if wave == 1][:free]
         if len(first) >= 2:
             return "team " + " ".join(first), 0
     if ready:
         return f"work {ready[0]['path']}", 0
+    if running:  # before any check or the firewall runs
+        return hold(items), 0
     still_open = [i for i in items if not i["closed"]]
     owned = [i for i in still_open if i["owned_by"] or refused_out(i)]
     if owned:

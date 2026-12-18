@@ -202,7 +202,7 @@ def render_prompt(bank: str, team: dict, tid: str) -> Path:
 
 
 def pipeline_attrs(args) -> list[str]:
-    attrs = [f"{k}={getattr(args, k)}" for k in ("size", "mode", "tdd", "verifier", "review", "effort")
+    attrs = [f"{k}={getattr(args, k)}" for k in ("size", "mode", "tdd", "verifier", "review", "judge", "effort")
              if getattr(args, k)]
     return attrs + [f"models.{m}" for m in args.model]
 

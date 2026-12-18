@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive run files and the subcommands that change them (drive-autopilot design C2, C3.1, C3.4).
 
-`mb_drive_state.py <start|resume|returned|stop> --bank B [flags]` — flags as in scripts/mb-drive.sh;
+`mb_drive_state.py <start|resume|launched|returned|stop> --bank B [flags]` — flags as in scripts/mb-drive.sh;
 `stop --reason WHY` is called by scripts/mb-drive-stop.sh. One JSON file per run at
 <bank>/.drive/<run_id>.json (`mbw_drive_slot`), written only by its run (temp file + os.replace).
 """
@@ -38,7 +38,7 @@ HOST_NOTICE = "[drive] this host runs one dispatch at a time — items run seria
 
 def item_record() -> dict:
     return {"stalls": 0, "refused": 0, "pivoted": False, "qa_blocked": 0, "deferred": False,
-            "qa_retried": False, "qa_reason": "", "work_runs": [], "fix": False, "stop_human": ""}
+            "qa_retried": False, "qa_reason": "", "work_runs": [], "fix": False, "stop_human": "", "running": False}
 
 
 def die(msg: str, code: int = 1) -> NoReturn:
@@ -210,6 +210,37 @@ def hard_stop(outcome: str) -> str:
     return f"stop_human:halted:{why}"
 
 
+def cmd_launched(a: argparse.Namespace, bank: pathlib.Path) -> None:
+    """Record the plans of one Workflow launch, so `next` goes on with the others while it runs."""
+    from mb_drive_decide import goal_plans  # lazy: mb_drive_decide imports this module
+    from mb_team_config import load_configs
+
+    st = select(bank, a.run_id)
+    if st["phase"] != "execution":
+        die(f"run {st['run_id']} is in phase {st['phase']} — nothing to launch", 2)
+    try:
+        lanes = json.loads(pathlib.Path(a.args).read_text(encoding="utf-8"))["lanes"]
+        runs = {os.path.relpath(os.path.realpath(x.get("plan") or x["source"]), bank):
+                [i["run_id"] for wave in x["waves"] for i in wave] for x in lanes}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        die(f"--args takes the JSON of `mb_work_workflow.py args`: {exc!r}", 2)
+    known = {*goal_plans(pathlib.Path(st["goal"])), *(p for p, rec in st["items"].items() if rec.get("fix"))}
+    running = [p for p, rec in st["items"].items() if rec.get("running")]
+    cap = load_configs(bank=str(bank))[2]["max_parallel"]
+    for path in runs:
+        if path not in known:
+            die(f"{path} is not a plan of this run")
+        if path in running:
+            die(f"{path} is already running — report it with `returned` first")
+    if len(running) + len(runs) > cap:
+        die(f"{len(running)} plan(s) run already and team.max_parallel is {cap} — launch {', '.join(runs)} after a return")
+    for path, ids in runs.items():
+        rec = {**item_record(), **st["items"].get(path, {})}
+        st["items"][path] = {**rec, "running": True, "work_runs": list(dict.fromkeys([*rec["work_runs"], *ids]))}
+    st["max_parallel"] = cap
+    save(st)
+
+
 def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
     st = select(bank, a.run_id)
     if st["phase"] != "execution":
@@ -235,7 +266,7 @@ def cmd_returned(a: argparse.Namespace, bank: pathlib.Path) -> None:
     st["waits"] = st["waits"] + 1 if kind == "wait" else 0
     st["session"] = host_session(a) or st.get("session")  # whoever reports an action drives the run
     for path in paths:
-        rec = {**item_record(), **st["items"].get(path, {})}
+        rec = {**item_record(), **st["items"].get(path, {}), "running": False}
         rec["work_runs"] = rec["work_runs"] + [w for w in a.work_run if w not in rec["work_runs"]]
         if kind in ("work", "team", "qa"):
             account(rec, outcomes.get(path, a.outcome), kind, plan_closed(path, bank)[0])
@@ -262,6 +293,8 @@ def main(argv: list[str]) -> int:
     start.add_argument("--serial", action="store_true")
     start.add_argument("--host-serial", action="store_true")
     start.add_argument("--session")
+    launched = sub.add_parser("launched")
+    launched.add_argument("--args", required=True)
     ret = sub.add_parser("returned")
     ret.add_argument("--action", required=True)
     ret.add_argument("--tokens", type=int)
@@ -272,7 +305,7 @@ def main(argv: list[str]) -> int:
     stop.add_argument("--reason", required=True)
     resume = sub.add_parser("resume")
     resume.add_argument("--session")
-    for p in (start, ret, stop, resume):
+    for p in (start, launched, ret, stop, resume):
         p.add_argument("--bank", required=True)
         if p is not start:
             p.add_argument("--run-id")
@@ -282,6 +315,8 @@ def main(argv: list[str]) -> int:
         die(f"no Memory Bank at {a.bank}")
     if a.cmd == "start":
         cmd_start(a, bank)
+    elif a.cmd == "launched":
+        cmd_launched(a, bank)
     elif a.cmd == "returned":
         cmd_returned(a, bank)
     else:
@@ -294,6 +329,8 @@ def main(argv: list[str]) -> int:
             session = host_session(a)
             if session and session != st.get("session"):  # the resuming session drives the run from here
                 st["session"] = session
+                for rec in st["items"].values():  # a Workflow dies with its session; its claims stay in work_runs
+                    rec["running"] = False
                 save(st)
             print(f"run_id={st['run_id']} goal={st['goal']} phase={st['phase']}")
     return 0

@@ -101,8 +101,9 @@ def test_sdist_ships_templates(built_dists: tuple[Path, Path]) -> None:
 
 def test_wheel_and_sdist_ship_the_team_workflow(built_dists: tuple[Path, Path]) -> None:
     wheel, sdist = built_dists
-    assert any(n.endswith(f"{WHEEL_DATA_PREFIX}/workflows/mb-team-track.js") for n in _wheel_names(wheel))
-    assert any(n.endswith("workflows/mb-team-track.js") for n in _sdist_names(sdist))
+    for name in ("workflows/mb-team-track.js", "workflows/mb-work.js", "references/claude/work.md"):
+        assert any(n.endswith(f"{WHEEL_DATA_PREFIX}/{name}") for n in _wheel_names(wheel)), name
+        assert any(n.endswith(name) for n in _sdist_names(sdist)), name
 
 
 def test_installed_rules_assets(built_dists: tuple[Path, Path], tmp_path: Path) -> None:

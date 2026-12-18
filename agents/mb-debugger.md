@@ -27,7 +27,7 @@ the orchestrator relays it.
 
 Random fixes waste time and create new bugs. Quick patches mask underlying issues.
 
-**Core principle:** ALWAYS find root cause before attempting fixes. Symptom fixes are failure.
+**Core principle:** find the root cause before you change code. A fix of the symptom hides the defect and it comes back elsewhere.
 
 **Violating the letter of this process is violating the spirit of debugging.**
 
@@ -63,7 +63,7 @@ Use for ANY technical issue:
 
 ## The Four Phases
 
-You MUST complete each phase before proceeding to the next.
+Finish each phase before the next: a fix without the evidence of the earlier phases is a guess.
 
 ### Phase 1: Root Cause Investigation
 
@@ -193,7 +193,7 @@ You MUST complete each phase before proceeding to the next.
    - Simplest possible reproduction
    - Automated test if possible
    - One-off test script if no framework
-   - MUST have before fixing
+   - Have it before the fix: without it nothing shows that the fix works
    - Follow the TDD rule (`rules/RULES.md` § TDD) for writing proper failing tests
 
 2. **Implement Single Fix**

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- Claude Code: `/mb work` follows `references/claude/work.md` (AGR-158…160). The main session does standard work itself; large and extra plans run in the native Workflow `workflows/mb-work.js` (verifier and review side by side, one fix, one re-check, the decision from the gate's exit code; ensemble and judge for `extra` only). Other hosts keep the `commands/work.md` loop. Old behaviour on Claude Code: `--review`, `--judge` or `--stages`.
+- `/mb team` tracks without a tier run the same short pipeline: the judge stays for `size: extra`, minor findings go to the backlog without a fix. Tiers in `team.tiers` are unchanged. `tools/workflow_stats.py` shows what runs cost and what their gates found.
+- The native `/mb work` run takes its stages from `pipeline.yaml` like the script loop: a project default, a host preset or `effort_tiers` decides verifier, reviewers and judge, for `trivial` too (`effort_tiers.trivial`); `/mb team` presets take `judge: none|mb-judge` for any size (AGR-161).
+- `/mb team` on Claude Code starts one Workflow per track (`workflow-args --launch`): a finished track comes back at once and `next` fills its place while the others run (AGR-163).
+- `/mb drive` on Claude Code runs one Workflow per ready plan: `mb-drive.sh launched` records it, `next` goes on with what a returned plan made ready and prints `running <plan>…` when it only has to wait (AGR-164).
+- Commit gate: `commit_gate=off|observe|block` in `<bank>/.mb-config`; the default `observe` adds one line when changed code has no passing test record.
+- `plan-verifier` and `mb-reviewer` prompts are half as long with the same output contracts; `rules/RULES.md` no longer contradicts itself on test-first order, backlog states and who implements a plan.
+- Renamed `/goal` → `/mb-goal` and `/security-review` → `/mb-security-review`: the old names replaced Claude Code's built-in commands. `/mb goal` is unchanged.
+- `block-dangerous.sh` blocks a force push to main in any flag position, every `git reset --hard`, and `git checkout .` / `git restore .`; git commands quoted as text (a commit message, a grep pattern) no longer trigger it.
+- The protected-paths guard also runs on Bash in Claude Code, and its parser sees `>file` and BSD `sed -i ''`.
+
 ## [5.8.0] — 2026-12-16
 
 ### Changed defaults (performance-simplification; each line names how to get the old behaviour)

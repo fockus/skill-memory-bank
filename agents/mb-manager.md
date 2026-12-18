@@ -106,7 +106,7 @@ Use Read to inspect files, Edit to update existing files, and Write to create ne
    dangling (ref target missing) markers are flagged by `scripts/mb-drift.sh`.
 8. **Return a structured response**: what was updated, file links, short summary.
 
-### Plan consistency — REQUIRED
+### Plan consistency
 
 **When creating a new plan** (`/mb plan`), update ALL related files:
 
@@ -136,7 +136,7 @@ checklist.md     → add plan tasks as ⬜ items
 roadmap.md → plans/<file>.md → checklist.md → status.md
 ```
 
-Consistency violations are a Memory Bank bug. All 4 files MUST stay synchronized.
+All 4 files stay synchronized: a session that reads one of them trusts it.
 
 ---
 

@@ -24,12 +24,12 @@ This document covers the Memory Bank lifecycle hooks. The first five entries are
 ## 1. `hooks/mb-protected-paths-guard.sh` — block writes to protected paths
 
 **Event:** `PreToolUse`
-**Matchers:** `tool_name ∈ {Write, Edit}` and `tool_input.file_path` matches a glob in `pipeline.yaml:protected_paths` (default: `.env*`, `ci/**`, `.github/workflows/**`, `Dockerfile*`, `k8s/**`, `terraform/**`).
+**Matchers:** `tool_name ∈ {Write, Edit, Bash}` and `tool_input.file_path`, or a write target of the shell command (`>`, `tee`, `sed -i`, `cp`, `mv`, `dd of=`), matches a glob in `pipeline.yaml:protected_paths` (default: `.env*`, `ci/**`, `.github/workflows/**`, `Dockerfile*`, `k8s/**`, `terraform/**`).
 
 **Behavior:**
 
 - Reads JSON from stdin via `jq`.
-- Skips if the tool is anything other than `Write` / `Edit`.
+- Skips if the tool is anything other than `Write` / `Edit` / `Bash`. The shell parser is a heuristic: a write inside a script or a variable path is not seen.
 - Skips if `MB_ALLOW_PROTECTED=1` (mirrors the `--allow-protected` flag of `/mb work`).
 - Delegates to `scripts/mb-work-protected-check.sh` for the actual glob match (so the rule definition lives in one place).
 - Exit `2` blocks the tool call with a clear stderr message explaining the override.
@@ -41,7 +41,7 @@ This document covers the Memory Bank lifecycle hooks. The first five entries are
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|Bash",
         "hooks": [
           { "type": "command", "command": "bash $CLAUDE_PROJECT_DIR/hooks/mb-protected-paths-guard.sh" }
         ]
@@ -330,14 +330,14 @@ Lifecycle hooks shipped in `hooks/`. Installed automatically by `install.sh` (Cl
 | Hook | Trigger | Purpose |
 |------|---------|---------|
 | `_skill_root.sh` | sourced helper | Resolve bundled skill root and effective Memory Bank path for hook scripts |
-| `block-dangerous.sh` | PreToolUse (Bash) | Block dangerous shell patterns (`rm -rf /`, `~`, `/*`) — best-effort guardrail |
-| `mb-protected-paths-guard.sh` | PreToolUse (Write/Edit) | Block writes to `pipeline.yaml:protected_paths` (e.g. `.env`, CI configs) |
+| `block-dangerous.sh` | PreToolUse (Bash) | Block dangerous shell patterns (`rm -rf /`, force push to main, `git reset --hard`, `git checkout .`, `git restore .`) — best-effort guardrail |
+| `mb-protected-paths-guard.sh` | PreToolUse (Write/Edit/Bash) | Block writes to `pipeline.yaml:protected_paths` (e.g. `.env`, CI configs) |
 | `mb-ears-pre-write.sh` | PreToolUse (Write) | Validate REQ bullets in `context/<topic>.md` against EARS patterns before save |
 | `mb-context-slim-pre-agent.sh` | PreToolUse (Task) | Slim oversized agent prompts on subagent dispatch |
 | `mb-sprint-context-guard.sh` | PreToolUse (Task) | Hard-stop subagent dispatch if `mb-session-spend.sh` shows budget exhaustion |
 | `mb-graph-nudge.sh` | PreToolUse (Grep/Bash) | Opt-in (`MB_GRAPH_NUDGE=on`, e.g. in the project's `.claude/settings.json` `env`; silent by default, AGR-126). Non-blocking nudge toward `mb-graph-query` on structural greps, whenever the code graph exists (stale included — I-133); repeats every `MB_GRAPH_NUDGE_EVERY` structural calls (default 25) and carries the symbol lifted from the pattern, `SessionStart:compact` resets the counter, fail-safe |
 | `mb-phase-context.sh` | PreToolUse (Edit/Write/MultiEdit/NotebookEdit/Bash), UserPromptSubmit, SessionStart:compact | Adds `rules/phases/<phase>.md` once per session when the phase starts: build at the first file edit (the code criteria, with the project's profile lines), plan on `/mb plan` or plan mode, review on `/mb review`/`/mb verify`, publish at the first `git commit`/`git push`/`gh pr create`; `--reset` after a compaction shows them again. Claude Code only — other hosts keep the build rules inline in their Key rules block. Fail-open |
-| `mb-publish-gate.sh` | PreToolUse (Bash); git `pre-push` via `adapters/git-hooks-fallback.sh` (`--pre-push`) | When the published commit has no passing full-suite record from `mb-evidence.py test --full`: the project's `publish_gate` (`<bank>/.mb-config`) decides — `block` (default) refuses `git push` / `gh pr create` (exit 2; the `pre-push` hook exits 1), `warn` lets it through with one line, `block-without-ci` blocks only without CI; unset, the agent path refuses once with the question for the user and the `pre-push` path applies `block` (AGR-142). Only projects with a Memory Bank; a plain commit is never gated. Fail-open |
+| `mb-publish-gate.sh` | PreToolUse (Bash); git `pre-push` via `adapters/git-hooks-fallback.sh` (`--pre-push`) | When the published commit has no passing full-suite record from `mb-evidence.py test --full`: the project's `publish_gate` (`<bank>/.mb-config`) decides — `block` (default) refuses `git push` / `gh pr create` (exit 2; the `pre-push` hook exits 1), `warn` lets it through with one line, `block-without-ci` blocks only without CI; unset, the agent path refuses once with the question for the user and the `pre-push` path applies `block` (AGR-142). On `git commit` the `commit_gate` of the same file decides (AGR-160): without a passing test record of the changed tree `observe` (default) adds one line, `block` refuses, `off` is silent; documentation-only changes pass. Only projects with a Memory Bank. Fail-open |
 | `mb-plan-sync-post-write.sh` | PostToolUse (Write) | Auto-sync plan ↔ checklist + roadmap after editing a plan file |
 | `file-change-log.sh` | PostToolUse (Write/Edit) | Append change log + scan for placeholders / secrets in committed files |
 | `session-end-autosave.sh` | SessionEnd | Memory Bank auto-capture (`MB_AUTO_CAPTURE=auto\|strict\|off`) when `/mb done` was skipped |

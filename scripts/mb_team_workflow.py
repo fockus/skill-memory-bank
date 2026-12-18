@@ -2,14 +2,19 @@
 """Args of the mb-team-track Workflow (workflows/mb-team-track.js): `mb-team.sh workflow-args`.
 
 Usage (through mb-team.sh, which adds --mb <bank>):
-  mb_team_workflow.py workflow-args --tracks A,B [--start execute|verify|fix|fix-review|judge] [--topic T]
+  mb_team_workflow.py workflow-args --tracks A,B [--start execute|verify|fix|fix-review|judge] [--launch] [--topic T]
+
+--launch books the tracks before their Workflow starts: `dispatched` for start execute, and `workflow` in team.json, so
+`next` neither dispatches them twice nor collects them before their decision.
 
 Prints one JSON object the orchestrator passes verbatim as the Workflow tool's `args`: the bank,
 tree, skill and topic paths, the bookkeeping and rules-gate command prefixes, team.max_parallel,
 the review settings (team.external_review), and per track — from its resolved pipeline (size
-preset) — the executor, verifier, fix, judge and review-wrapper roles (agent, model, effort) and
-`review_rounds`: 0 when the pipeline says `review: none`, else `review_rounds` (unset = all)
-capped by team.external_review.max_rounds. A workflow script cannot read files, so everything it
+preset) — the executor, verifier, fix and review-wrapper roles (agent, model, effort), the judge
+(size extra only, AGR-160) and `review_rounds`: 0 when the pipeline says `review: none`, else
+`review_rounds` (unset = all) capped by team.external_review.max_rounds. A track without a tier
+reads it as "a review runs"; only a tier runs that many rounds. A `small` track whose preset has
+neither verifier nor review gets the verifier: no judge checks it any more. A workflow script cannot read files, so everything it
 needs is resolved here; `script_sha` is the digest of this skill's workflow script.
 Exit: 0 ok · 2 bad input.
 """
@@ -162,9 +167,17 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         efforts = {**EFFORT_DEFAULTS, **(pipe.get("efforts") or {})}
         executor = _model(models.get("executor"))
         verifier = None
-        if pipe.get("verifier", "none") != "none":
+        rounds = review_rounds(pipe, rv)
+        size = pipe.get("size") or t.get("size")
+        named = pipe.get("verifier", "none")
+        chosen = (t.get("provenance") or {}).get("verifier") in ("override", "team", "track", "prompt")
+        # A track resolved before the `judge` key existed has none: only extra had a judge (AGR-160).
+        judged = pipe.get("judge", "mb-judge" if size == "extra" else "none") != "none"
+        if named == "none" and not rounds and not judged and size == "small" and not chosen:
+            named = "plan-verifier"
+        if named != "none":
             verifier = {
-                "agent": pipe["verifier"],
+                "agent": named,
                 "model": _model(models.get("verifier")),
                 "effort": efforts["verifier"],
             }
@@ -173,14 +186,16 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
                 "id": tid,
                 "start": start,
                 "status": t["status"],
-                "size": pipe.get("size") or t.get("size"),
+                "size": size,
                 "agent": t["agent"],
                 "model": executor,
                 "effort": pipe.get("effort") or agent_effort(t["agent"]),
                 "verifier": verifier,
-                "review_rounds": review_rounds(pipe, rv),
+                "review_rounds": rounds,
                 "fix": {"agent": t["agent"], "model": executor, "effort": efforts["fix"]},
-                "judge": {"agent": "mb-judge", "model": judge_model, "effort": efforts["judge"]},
+                "judge": {"agent": "mb-judge", "model": judge_model, "effort": efforts["judge"]}
+                if judged
+                else None,
                 "wrapper": {
                     "agent": "codex-reviewer",
                     "model": judge_model,
@@ -223,6 +238,19 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     }
 
 
+def launch(bank: str, topic: str, ids: list[str], start: str) -> None:
+    """Dispatch through `track set`: the move and the frozen-contract check are its own."""
+    for tid in ids if start == "execute" else []:
+        r = st.run([sys.executable, st.script("mb_team_tracks.py"), "track", "set", tid, "--status", "dispatched",
+                    "--mb", bank, "--topic", topic])
+        if r.returncode:
+            raise TeamError((r.stderr or r.stdout).strip() or f"track {tid}: not dispatched", r.returncode)
+    with st.locked(bank, topic) as team:
+        for t in team["tracks"]:
+            if t["id"] in ids:
+                t["workflow"] = True
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="mb_team_workflow.py")
     parser.add_argument("cmd", choices=("workflow-args",))
@@ -230,17 +258,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--topic", default="")
     parser.add_argument("--tracks", required=True)
     parser.add_argument("--start", choices=STARTS, default="execute")
+    parser.add_argument("--launch", action="store_true")
     args = parser.parse_args(argv)
     bank = os.path.abspath(args.mb)
     try:
         ids = [x.strip() for x in args.tracks.split(",") if x.strip()]
-        print(
-            json.dumps(
-                build(bank, st.find_topic(bank, args.topic, closed_too=True), ids, args.start),
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
+        topic = st.find_topic(bank, args.topic, closed_too=True)
+        out = build(bank, topic, ids, args.start)
+        if args.launch:
+            launch(bank, topic, ids, args.start)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
     except TeamError as exc:
         print(f"[team] {exc}", file=sys.stderr)
         return exc.code

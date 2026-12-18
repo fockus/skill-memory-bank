@@ -7,7 +7,7 @@
 #   init <topic> · track add|set <id> · plan · prompt <id> · known-red · spec-check (mb_team_tracks.py)
 #   tier show · tier suggest <id> [--lines N] · tier escalate <id> --reason R (mb_team_tier_cli.py)
 #   adapt record <id> --reason R [--from F] · adapt split <id> [--from F] [--tier T] (mb_team_adapt.py)
-#   next · status (mb_team_status.py) · workflow-args --tracks A,B (mb_team_workflow.py, Workflow args)
+#   next · status (mb_team_status.py) · workflow-args --tracks A,B [--launch] (mb_team_workflow.py, Workflow args)
 #   collect · commit · commit-check (read-only gate) · checkpoint · close         (mb_team_ops.py)
 #   verdict --tracks A --decision GO|GO_WITH_BACKLOG|NO_GO [--paths csv] (mb_team_verdict.py; commit needs it)
 #   review gate --cycle N       → mb-team-review.sh gate, recorded in team.json reviews[]

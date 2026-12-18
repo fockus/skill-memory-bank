@@ -5,7 +5,7 @@ Usage (through mb-team.sh, which adds --mb <bank>):
   mb_team_usage.py track usage <ID> [--stage S [--round N] --tokens N] [--wall SEC] [--estimate N]
   mb_team_usage.py track usage-collect [--workflow-dir DIR] [--external]
 
-usage = {tokens_total, by_stage {executor, verifier, review_r<N>, fix, judge, combined, adapt},
+usage = {tokens_total, by_stage {executor, verifier, review_r<N>, fix, judge, settle, combined, adapt},
          rounds, wall_seconds, estimate_tokens, kinds {input, cache_creation, cache_read, output},
          agents [agent ids already collected]}
 `track usage` ADDS tokens and wall seconds (a repeated stage accumulates); --estimate SETS the estimate.
@@ -36,13 +36,14 @@ import mb_team_ext_usage as ext_usage  # noqa: E402
 import mb_team_state as st  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
-STAGES = ("executor", "verifier", "review", "fix", "judge", "combined", "adapt")
+STAGES = ("executor", "verifier", "review", "fix", "judge", "settle", "combined", "adapt")
 # Workflow agent label prefix → stage (mb-team-track.js opts labels)
 LABELS = {
     "exec": "executor",
     "verify": "verifier",
     "fix": "fix",
     "judge": "judge",
+    "settle": "settle",
     "adapt": "adapt",
 }
 KINDS = {

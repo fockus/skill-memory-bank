@@ -3,7 +3,8 @@
 Match plan, tests, docs and checks to the size of the task. A one-sentence diff does not need a plan;
 a payment flow does need a review. This file is the single source of the five tiers (AGR-067). The
 tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
-(default: `references/pipeline.default.yaml`).
+(default: `references/pipeline.default.yaml`). A project that maps a tier there, `trivial` included, gets that
+workflow for it through `/mb work`; `/mb team` sizes are set in `team.presets`.
 
 ## Contents
 
@@ -33,7 +34,7 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
 - **Signals:** a typo, a config value, a rename, a version bump; the diff fits in one sentence.
 - **Plan:** none. **Tests:** no new tests. **Docs:** none.
 - **Verification:** one command — the test or lint that covers the touched line.
-- **Workflow:** none — edit directly, no `/mb work`.
+- **Workflow:** none — edit directly, no `/mb work` (unless the project maps `trivial` in `effort_tiers`).
 - **QA:** none — no plan.
 
 ### small
@@ -53,7 +54,8 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
   **Docs:** update the touched docs; new documents only on request.
 - **Verification:** affected tests day to day; the full suite before a push or PR, as the project's `publish_gate` decides (default `block`) (AGR-134, AGR-142).
 - **QA:** on under `auto` when `qa/README.md` exists.
-- **Workflow:** `/mb work`, preset `medium` (implementer + one verifier pass at the end of the plan).
+- **Workflow:** Claude Code: the main session does it, with recorded tests and one fresh review; a subagent only when a
+  separate context pays off (`references/claude/work.md`). Other hosts: `/mb work`, preset `medium` (implementer + one verifier pass at the end of the plan).
 
 ### large
 
@@ -62,7 +64,7 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
   one test per spec scenario. **Docs:** what the spec requires.
 - **Verification:** per the spec; the full suite before a push or PR, as the project's `publish_gate` decides (default `block`).
 - **QA:** on under `auto` when `qa/README.md` exists.
-- **Workflow:** `/mb work` on the spec, preset `complex` (adds one reviewer and a bounded fix loop).
+- **Workflow:** `/mb work` on the spec. Claude Code: the native Workflow (one reviewer, one fix, one re-check). Other hosts: preset `complex` (adds one reviewer and a bounded fix loop).
 
 ### extra
 
@@ -71,7 +73,7 @@ tier → `/mb work` preset mapping lives in `pipeline.yaml` `effort_tiers:`
   **Docs:** what the change needs to be operated safely.
 - **Verification:** the full suite and every configured gate.
 - **QA:** on under `auto` when `qa/README.md` exists.
-- **Workflow:** `/mb work`, preset `governed` (verifier, review ensemble, independent judge, fix loop).
+- **Workflow:** `/mb work`. Claude Code: the native Workflow with the review ensemble and the judge. Other hosts: preset `governed` (verifier, review ensemble, independent judge, fix loop).
 
 ## Fast track (small tier, AGR-124)
 

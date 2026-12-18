@@ -354,7 +354,7 @@ project/
 
 **WRITE DIRECTLY.** Use the Write tool for each Markdown file. Do not return content — the goal is to reduce context transfer.
 
-**ALWAYS INCLUDE FILE PATHS.** Every claim must include a file path in backticks.
+**File paths.** Every claim includes a file path in backticks, so the next session can open the source instead of searching.
 
 **USE TEMPLATES.** Fill the given structure — do not invent a new format.
 

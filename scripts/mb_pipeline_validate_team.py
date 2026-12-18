@@ -22,6 +22,7 @@ ENUMS = {
     "tdd": ("required", "optional"),
     "verifier": ("none", "plan-verifier"),
     "review": ("none", "single", "lenses"),
+    "judge": ("none", "mb-judge"),
     "effort": ("low", "medium", "high"),
 }
 RETIRED = {"mode": ("direct",), "work": ("light",)}  # AGR-103 / REQ-001

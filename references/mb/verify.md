@@ -44,6 +44,7 @@ Agent(
 Source kind: <plan|spec>
 Bank path: <absolute BANK>
 Skill path: <absolute SKILL_DIR>
+<for source=spec without an item range: Verify: whole spec>
 
 Context: <description of current work, which stages are considered complete>"
 )

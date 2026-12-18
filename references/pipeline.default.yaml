@@ -505,6 +505,7 @@ team:
       tdd: required
       verifier: plan-verifier
       review: lenses
+      judge: mb-judge
       lenses: [logic, tests, code_rules, security, scalability]
       models: {executor: premium, verifier: mid, lenses: premium, lead: premium}
       effort: high

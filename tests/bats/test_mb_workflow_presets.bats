@@ -186,6 +186,24 @@ _count() {  # <needle> → occurrences in $output
   assert_substring "$output" "no /mb work needed"
 }
 
+@test "--tier trivial runs the workflow a project maps it to" {
+  printf 'version: 1\neffort_tiers:\n  trivial: complex\n' > "$MB/pipeline.yaml"
+  run bash "$WORKFLOW" --mb "$MB" --tier trivial --json
+  [ "$status" -eq 0 ]
+  assert_substring "$output" '"name": "complex"'
+}
+
+@test "a bare off turns the verifier off, from the host and from the workflow" {
+  for y in 'hosts:\n  codex:\n    verify: off\n' 'workflows:\n  medium:\n    steps: [implement, verify, done]\n    verify: {cadence: off}\n'; do
+    printf "version: 1\n$y" > "$MB/pipeline.yaml"
+    run bash "$WORKFLOW" --mb "$MB" --host codex --workflow medium --json
+    [ "$status" -eq 0 ]
+    assert_substring "$output" '"verify_cadence": "off"'
+    run bash "$REPO_ROOT/scripts/mb-pipeline-validate.sh" "$MB/pipeline.yaml"
+    refute_substring "$output" "'False'"
+  done
+}
+
 @test "--tier unknown is a usage error" {
   run bash "$WORKFLOW" --mb "$MB" --tier huge --json
   [ "$status" -eq 2 ]

@@ -1729,9 +1729,11 @@ for f in "$SOURCE_SKILL_DIR"/agents/*.md; do
 done
 rm -rf "$agents_render_dir"
 echo -e "  ${GREEN}✓${NC} ${agents_installed} agents (partials excluded from registry)"
-# The MB Team track loop is a Claude Code Workflow script; user-level workflows load from any project.
-install_file "$SOURCE_SKILL_DIR/workflows/mb-team-track.js" "$CLAUDE_DIR/workflows/mb-team-track.js"
-echo -e "  ${GREEN}✓${NC} workflow mb-team-track (~/.claude/workflows/)"
+# The MB Team track loop and large /mb work runs are Claude Code Workflow scripts; user-level workflows load from any project.
+for wf in mb-team-track mb-work; do
+  install_file "$SOURCE_SKILL_DIR/workflows/$wf.js" "$CLAUDE_DIR/workflows/$wf.js"
+done
+echo -e "  ${GREEN}✓${NC} workflows mb-team-track, mb-work (~/.claude/workflows/)"
 
 # ═══ Step 3: Hooks ═══
 echo -e "${BLUE}[3/7] Hooks${NC}"
@@ -1845,7 +1847,10 @@ fi
 for f in "$SOURCE_SKILL_DIR"/commands/*.md; do
   [ -f "$f" ] || continue
   name="${f##*/}"
-  install_file "$f" "$CLAUDE_DIR/commands/$name"
+  # Claude Code has its own short /work (AGR-159); the other hosts keep commands/work.md.
+  claude_src="$f"
+  [ "$name" != work.md ] || claude_src="$SOURCE_SKILL_DIR/references/claude/work.md"
+  install_file "$claude_src" "$CLAUDE_DIR/commands/$name"
   install_file "$f" "$OPENCODE_DIR/commands/$name"
   # Codex CLI reads slash-commands from ~/.codex/prompts/ (unknown frontmatter
   # fields are ignored by Codex, so the same source file is reused as-is).

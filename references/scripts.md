@@ -329,6 +329,10 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_state.py` | `team.json` single writer (flock + atomic replace), track status machine, glob ownership and overlap |
 | `mb_team_tracks.py` | `init`, `track add\|set`, `prompt`, `known-red`, `spec-check`, `plan` behind `mb-team.sh` |
 | `mb_team_workflow.py` | `workflow-args --tracks A,B` behind `mb-team.sh`: the JSON args of the `workflows/mb-team-track.js` Workflow (paths, `max_parallel`, the `commit-check` gate, per track the size-driven `review_rounds` and the executor/verifier/fix/judge/wrapper roles, `team.external_review` command) |
+| `mb_work_args.py` | Builds the `args` of `mb_work_workflow.py`: lanes, waves, files an earlier run left unchecked |
+| `mb_work_stages.py` | The stages and roles of a native `/mb work` run from `pipeline.yaml`; exit 3 for a setting only the script loop honours |
+| `mb_touched_tests.py` | The tests related to changed files, for `mb_work_workflow.py gate` and `mb-team.sh commit-check --tests`; a selected test that could not run is a refusal |
+| `mb_work_workflow.py` | `args` (JSON of the `workflows/mb-work.js` Workflow: lanes, waves, reviewers, the stages `pipeline.yaml` sets), `begin`, `close` (under one lock), `gate` (protected paths, rules, tests of the files, `team.checks`), `settle` (gate, then the last close) and `confirm` (what the bank holds as closed) of a native `/mb work` run on Claude Code |
 | `mb_team_tiers.py` | `team.tiers` model: merge, per-tier roles for `workflow-args` (single-pass command fill), the complexity suggestion |
 | `mb_team_tier_cli.py` | `tier show\|suggest\|escalate` behind `mb-team.sh`; escalate is idempotent with `--from` and retries its board entry |
 | `mb_team_adapt.py` | `adapt record\|split` behind `mb-team.sh` (AGR-226): stop a track for a split (complexity_escalation, not_converging, no_go) and turn a block into follow-up tracks |
@@ -351,7 +355,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_team_status.py` | `next` (pure `decide()` over gathered facts) and `status` (team, board, reports, locks, goal, last review) |
 | `mb_team_ops.py` | `collect`, `checkpoint`, `commit` (through `mb_vcs.sh`; needs a matching verdict), `commit-check` (its gate, read-only), `close`, `review-gate` (records `reviews[]`) |
 | `mb_team_verdict.py` | `verdict --tracks A --begin\|--decision D [--paths csv]` (judged paths join the digest) behind `mb-team.sh`: stores the judge's decision with the digest (git mode, content, symlink target; `.memory-bank/**` excluded) of the diff it reviewed, which `commit` checks |
-| `mb_team_script_sha.py` | digest of `workflows/mb-team-track.js` with its `SCRIPT_SHA` value blanked (`workflow-args` emits it as `script_sha`); `--refresh` rewrites the constant after an edit |
+| `mb_team_script_sha.py` | digest of `workflows/mb-team-track.js` with its `SCRIPT_SHA` value blanked (`workflow-args` emits it as `script_sha`); `--refresh [script]` rewrites the constant after an edit (`workflows/mb-work.js` too) |
 | `mb_team_guard_core.py` | Host-neutral MB Team orchestrator guard: `decide(event)` -> allow/deny/context (edit/write/shell in the project tree, raw `git commit`, rules once per session); JSON event on stdin, JSON decision on stdout for non-Python hosts; fail-open |
 | `mb_team_guard_shell.py` | Shell-write heuristic of the guard core: does a command write into the project tree outside any `.memory-bank/` (follows `cd`/`pushd`); `hooks/mb_team_guard_shell.py` re-exports it |
 | `mb_team_config.py` | Reads `team:` from the resolved pipeline: `show`, `resource <name>` (resource JSON; exit 2 invalid, 3 unknown; `console` is built in), `external-review` (cross-model reviewer model, effort, rounds, command) |
