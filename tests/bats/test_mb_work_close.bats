@@ -9,6 +9,8 @@ setup() {
   WS="$REPO_ROOT/scripts/mb-work-state.sh"
   command -v jq >/dev/null || skip "jq required"
   TMP="$(mktemp -d)"
+  # The state holds the commit it started from: equal projects need equal commit ids.
+  export GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"
 }
 
 teardown() {
