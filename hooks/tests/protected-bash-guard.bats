@@ -70,7 +70,8 @@ _guard() {
   for cmd in "sed -Ei 's/a/b/' .env" "bash -c \"sed -i 's/a/b/' .env\"" "echo a#b; sed -i 's/a/b/' .env" \
     "bash -c \"sed -E -i.bak -e 's/a b/c/' .env\"" "x=\"\$(sed -E -i s/a/b/ .env)\"" \
     "x=\"\$(sed -E -i s/a/b/ .env)\" # don't" \
-    "sed -i 's/a b;c/d/' .env # don't"; do
+    "sed -i 's/a b;c/d/' .env # don't" \
+    "# don't"$'\n'"sed -i '' .env" "# don't"$'\n'"sed -i 's/a/b/' .env"; do
     run _guard "$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"
     [ "$status" -eq 0 ]
     echo "$output" | grep -q 'permissionDecision' || { echo "passed: $cmd"; return 1; }

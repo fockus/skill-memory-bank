@@ -41,6 +41,8 @@ from git_commands import calls  # noqa: E402
         ('echo "$((1 + $(git push)))"', [("publish", "/r")]),
         ('bash -c "bash -c \\"git push\\""', [("publish", "/r")]),
         ("cat <<EOF\n$(git push)\nEOF", [("publish", "/r")]),
+        ("cat <<EOF\n$(git push)\n$(open\nEOF", [("publish", "/r")]),
+        ('echo "`bash -c \\"git push\\"`"', [("publish", "/r")]),
         ("cat <<EOF | xargs -0 fish -c\ngit push\nEOF", [("publish", "/r")]),
         ("cat <<EOF\ngit push", [("publish", "/r")]),
         ("cat <<E\"O\"F\nbody\nEOF\ngit push", [("publish", "/r")]),

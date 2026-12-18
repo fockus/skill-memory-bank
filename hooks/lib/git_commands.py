@@ -53,7 +53,7 @@ def _quoted(text: str, i: int, open_quotes: set[int], end: str = '"') -> tuple[s
             inner, i = _parse(text, i + 2, True, open_quotes)
             found += inner
         elif text[i] == "`" and (m := re.compile(r"`((?:\\.|[^`\\])*)`", re.S).match(text, i)):
-            found += commands(re.sub(r"\\([\\$`])", r"\1", m[1]))
+            found += commands(re.sub(r'\\(["\\$`])' if end == '"' else r"\\([\\$`])", r"\1", m[1]))
             i = m.end()
         else:
             i += 1
@@ -118,9 +118,10 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
                 if not m:  # never closed: perhaps no here-document at all, so the rest stays visible
                     break
                 body = text[i : m.start()]
-                if runs:
+                span = _quoted(f"\0{body}\0", 0, set(), "\0") if expands and not runs else ("", [], 0)
+                if runs or not span:  # not span: an open `$(`, so all of it stays visible
                     out[-1:] = [*commands(body), []]
-                elif expands and (span := _quoted(f"\0{body}\0", 0, set(), "\0")):
+                else:
                     inner += span[1]
                 i = m.end()
             docs, line = [], len(out) - 1

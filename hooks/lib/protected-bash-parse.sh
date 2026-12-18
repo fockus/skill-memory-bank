@@ -35,6 +35,7 @@ def add_sed_operands(text: str) -> None:
     except ValueError:  # an open quote, e.g. an apostrophe in a comment
         words = re.findall(r"""[();<>|&]+|(?:'[^']*'|"[^"]*"|[^\s();<>|&'"])+""", text)
         tokens = [re.sub("['\"]", "", word) for word in words]
+        tokens += [";", *re.findall(r"[();<>|&]+|[^\s();<>|&'\"]+", text)]  # that quote may pair with a later one
     args = None
     for token in [*tokens, ";"]:
         if token != text and re.search(r"\s", token):  # quoted code: `bash -c "sed -i … .env"`
