@@ -1,7 +1,7 @@
 ---
 type: refactor
 topic: claude-native-workflow
-status: in_progress
+status: done
 depends_on: []
 parallel_safe: false
 linked_specs: []

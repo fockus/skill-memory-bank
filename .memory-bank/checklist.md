@@ -58,12 +58,3 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 - ✅ Stage 15 — Recall finds the agreement that answers the question
 - ⬜ Stage 16 — A pilot that measures the skill's effect
 
-<!-- mb-plan:2026-12-18_refactor_claude-native-workflow.md -->
-## claude-native-workflow — 6/6
-- ✅ Stage 1 — Fewer gates in the team track Workflow
-- ✅ Stage 2 — Evidence before a commit
-- ✅ Stage 3 — `/mb work` through a Workflow on Claude Code
-- ✅ Stage 4 — Thin `/mb drive` loop and `/mb goal`
-- ✅ Stage 5 — Shorter instructions
-- ✅ Stage 6 — Hook latency
-

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [5.8.2] — 2026-12-19
+
 - Claude Code: `/mb work` follows `references/claude/work.md` (AGR-158…160). The main session does standard work itself; large and extra plans run in the native Workflow `workflows/mb-work.js` (verifier and review side by side, one fix, one re-check, the decision from the gate's exit code; ensemble and judge for `extra` only). Other hosts keep the `commands/work.md` loop. Old behaviour on Claude Code: `--review`, `--judge` or `--stages`.
 - `/mb team` tracks without a tier run the same short pipeline: the judge stays for `size: extra`, minor findings go to the backlog without a fix. Tiers in `team.tiers` are unchanged. `tools/workflow_stats.py` shows what runs cost and what their gates found.
 - The native `/mb work` run takes its stages from `pipeline.yaml` like the script loop: a project default, a host preset or `effort_tiers` decides verifier, reviewers and judge, for `trivial` too (`effort_tiers.trivial`); `/mb team` presets take `judge: none|mb-judge` for any size (AGR-161).
@@ -13,8 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `plan-verifier` and `mb-reviewer` prompts are half as long with the same output contracts; `rules/RULES.md` no longer contradicts itself on test-first order, backlog states and who implements a plan.
 - Renamed `/goal` → `/mb-goal` and `/security-review` → `/mb-security-review`: the old names replaced Claude Code's built-in commands. `/mb goal` is unchanged.
 - The commit and publish gates read shell commands with a small parser (`hooks/lib/git_commands.py`): each call is checked in its own repository, quoted paths with spaces included; text, comments and here-document bodies are no command.
+- Pi: the installer accepts the `@tintinweb/pi-subagents@0.26.3` that npm ships. The approved digest came from a patched local copy, so native Pi commands stayed off for everyone else.
+- Named locks are polled quickly at first (0.25 s, growing to `poll_s`): parallel `/mb team` tracks no longer sleep 5 s for a console line.
+- `mb-test-run.sh`, `mb-lint-run.sh` and `mb-agent-caps.sh` no longer end with 141 now and then on Linux (SIGPIPE).
 - Related tests are selected again under the stock bash 3.2 of macOS.
-- `block-dangerous.sh` blocks a force push to main in any flag position, every `git reset --hard`, and `git checkout .` / `git restore .`; git commands quoted as text (a commit message, a grep pattern) no longer trigger it.
+- `block-dangerous.sh` uses the same parser. It blocks a force push to main in any flag position, every `git reset --hard`, and `git checkout .` / `git restore .`; git commands quoted as text (a commit message, a grep pattern) no longer trigger it.
 - The protected-paths guard also runs on Bash in Claude Code, and its parser sees `>file` and BSD `sed -i ''`.
 
 ## [5.8.0] — 2026-12-16

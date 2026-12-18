@@ -5529,3 +5529,18 @@ Review of the goal/drive loop found four ways a run could end or continue withou
 ## 2026-12-18 — claude-native-workflow: 6/6 stages, not committed
 
 /mb work, /mb team and /mb drive on Claude Code run through native Workflow scripts (AGR-158…162); the other hosts keep the script loop. Stages come from pipeline.yaml for any size, trivial included. Two reviews of the whole change (Codex, Claude Fable) found one blocker and many majors; all confirmed ones are fixed with tests. Final code: 1950 pytest and 765 bats passed, none failed; OpenCode and wheel tests fail on clean HEAD too (I-320, I-322). Hooks: all six Bash hooks together 104 ms, below the 150 ms threshold, nothing merged. Open: gains in tokens and time are unproven until real runs (tools/workflow_stats.py --since 2026-12-18); the last five fixes have no independent confirmation; the installed copy in ~/.claude is old until install.sh; minor I-323.
+
+## 2026-12-18 — claude-native-workflow committed, CI repaired
+
+Commits 4bfb4e3..f6aec3f on main. CI on a clean machine found what local runs hid: /mb goal was unknown on Pi after the rename (fixed, the mb- prefix of a template file is dropped), and twelve Pi install tests lacked the typebox peer of the sandbox Tintin; the shard limit of 45 min had hidden their names, so slow pytest modules now weigh 10x in the split. block-dangerous.sh and the publish gate share one shell parser. The upgrade from 5.8.0 was checked in a throwaway HOME: renamed command files are removed, both Workflow scripts and the parser are installed. I-320…I-322 are done.
+
+## [checklist archive] 2026-12-18 — 2026-12-18_refactor_claude-native-workflow.md
+
+<!-- mb-plan:2026-12-18_refactor_claude-native-workflow.md -->
+## claude-native-workflow — 6/6
+- ✅ Stage 1 — Fewer gates in the team track Workflow
+- ✅ Stage 2 — Evidence before a commit
+- ✅ Stage 3 — `/mb work` through a Workflow on Claude Code
+- ✅ Stage 4 — Thin `/mb drive` loop and `/mb goal`
+- ✅ Stage 5 — Shorter instructions
+- ✅ Stage 6 — Hook latency

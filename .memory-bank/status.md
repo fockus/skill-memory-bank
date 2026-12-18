@@ -12,7 +12,7 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 
 ## Metrics
 
-- VERSION: **5.8.0**; scripts: 42 sh / 9 py; hooks: 10; agents: 17 dispatchable + partials; commands: 24
+- VERSION: **5.8.2**; scripts: 42 sh / 9 py; hooks: 10; agents: 17 dispatchable + partials; commands: 24
 - Tests (baseline 2026-06-10): pytest 1190 / bats 779, 0 failed — свежие числа по сессиям в `progress.md`
 - RAG closure verification 2026-11-25: independent installed-wheel recheck PASS; Bats 4156 passed / 16 skipped; pytest 5219 passed / 22 skipped / 6 timeouts (all six passed on serial rerun). The separate `/mb done` test gate returned red; see the override record in `progress.md`.
 - Audit fixes 2026-09-14: R01–R15 закрыты; полный pytest **2614 passed, 1 skipped**, связанные Bats/linters/wheel smoke прошли; независимая проверка 6/6 этапов ([отчёт](reports/2026-09-14_skill-audit-remediation.md)).
@@ -35,12 +35,12 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - [2026-10-07] [plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер»
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
 - [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
-- [2026-12-18] [plans/2026-12-18_refactor_claude-native-workflow.md](plans/2026-12-18_refactor_claude-native-workflow.md) — refactor — claude-native-workflow
 <!-- /mb-active-plans -->
 
 ## Recently done (last 10)
 
 <!-- mb-recent-done -->
+- 2026-12-18 — [plans/done/2026-12-18_refactor_claude-native-workflow.md](plans/done/2026-12-18_refactor_claude-native-workflow.md) — refactor — claude-native-workflow
 - 2026-12-13 — [plans/done/2026-10-05_feature_pi-native-integration.md](plans/done/2026-10-05_feature_pi-native-integration.md) — Pi native Memory Bank integration — Implementation Plan
 - 2026-11-25 — [plans/done/2026-11-25_feature_bounded-rag-refresh.md](plans/done/2026-11-25_feature_bounded-rag-refresh.md) — feature — bounded-rag-refresh
 - 2026-11-25 — [plans/done/2026-11-25_feature_agent-retrieval-routing.md](plans/done/2026-11-25_feature_agent-retrieval-routing.md) — feature — agent-retrieval-routing
@@ -50,7 +50,6 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - 2026-11-19 — [plans/done/2026-07-28_fix_graph-semantic-adoption.md](plans/done/2026-07-28_fix_graph-semantic-adoption.md) — fix — graph-semantic-adoption
 - 2026-11-18 — [plans/done/2026-10-10_feature_mb-team.md](plans/done/2026-10-10_feature_mb-team.md) — `/mb team` — orchestrator-led parallel tracks
 - 2026-11-18 — [plans/done/2026-10-09_fix_codex-global-native-hooks.md](plans/done/2026-10-09_fix_codex-global-native-hooks.md) — fix — codex-global-native-hooks
-- 2026-11-18 — [plans/done/2026-05-24_fix_cursor-compatibility-remediation.md](plans/done/2026-05-24_fix_cursor-compatibility-remediation.md) — Cursor Compatibility Remediation
 <!-- /mb-recent-done -->
 
 ## Roadmap (high level)

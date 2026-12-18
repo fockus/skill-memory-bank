@@ -1257,19 +1257,39 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 **Type:** IDEA
 
 
-### I-320 — test_wheel_ships_templates: test_opencode_uses_package_interpreter_for_installed_roles fails on clean HEAD 34d7e2e (all 3 params: .opencode/agent/mb-developer.md is not created) [MED, NEW, 2026-12-18]
+### I-320 — test_wheel_ships_templates: test_opencode_uses_package_interpreter_for_installed_roles fails on clean HEAD 34d7e2e (all 3 params: .opencode/agent/mb-developer.md is not created) [MED, DONE, 2026-12-18]
 **Type:** IDEA
 
+**Reason:** fixed in e4ff955
 
-### I-321 — mb-publish-gate.sh: git -C with a quoted path that holds a space, or with options after -C, is gated against the hook's own directory instead of the target repository (the push gate had it before; the commit gate shares the parser) [MED, NEW, 2026-12-18]
+**Brief:** A globally registered OpenCode must install no project copies, and its tests should expect the roles and commands in the global location.
+
+
+### I-321 — mb-publish-gate.sh: git -C with a quoted path that holds a space, or with options after -C, is gated against the hook's own directory instead of the target repository (the push gate had it before; the commit gate shares the parser) [MED, DONE, 2026-12-18]
 **Type:** IDEA
 
+**Reason:** fixed in e4ff955
 
-### I-322 — OpenCode adapter bats fail on clean HEAD 34d7e2e: test_opencode_adapter (session-start hook, optional native helpers) and test_opencode_install_safety S5-FAILURE-7; probably one cause with I-320 [MED, NEW, 2026-12-18]
+**Brief:** The commit and publish gates must check every git call in the repository it targets, also when the path is quoted and holds a space.
+
+
+### I-322 — OpenCode adapter bats fail on clean HEAD 34d7e2e: test_opencode_adapter (session-start hook, optional native helpers) and test_opencode_install_safety S5-FAILURE-7; probably one cause with I-320 [MED, DONE, 2026-12-18]
 **Type:** IDEA
+
+**Reason:** fixed in e4ff955
+
+**Brief:** The OpenCode adapter tests should follow the global registration, the same cause as the failing role test.
 
 
 ### I-323 — /mb work on Claude, route main: a project that only turns the verifier off or names its own roles.verifier.agent is not marked configured, so the short path still asks the default reviewer (scripts/mb_work_stages.py pipeline) [LOW, NEW, 2026-12-18]
+**Type:** IDEA
+
+
+### I-324 — Command guards: crafted shell the parser still misreads (quotes spanning a comment with operators in a sed script, an unclosed substitution in a here-document, nested here-document cost); the guards stop accidents, they are no security boundary [LOW, NEW, 2026-12-18]
+**Type:** IDEA
+
+
+### I-325 — test_proxy_log_never_holds_the_token reads proxy.log before the proxy has written the refusal line: failed once in CI on 2026-12-18 [LOW, NEW, 2026-12-18]
 **Type:** IDEA
 
 ## Archived plans

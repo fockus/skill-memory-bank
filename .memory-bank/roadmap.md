@@ -10,7 +10,6 @@
 - [proportional-effortsprint2-execution-economy](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер» — progress=85% stages(done=3,in_progress=1,planned=0,total=4)
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [performance-simplification](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification — progress=85% stages(done=13,in_progress=0,planned=3,total=16)
-- [claude-native-workflow](plans/2026-12-18_refactor_claude-native-workflow.md) — refactor — claude-native-workflow — progress=0% stages(done=0,in_progress=0,planned=6,total=6)
 
 ## Next (strict order — depends)
 
@@ -160,7 +159,6 @@ Umbrella-группа (D-31, bootstrap вручную — автоматика �
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
 - [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
-- [2026-12-18] [plans/2026-12-18_refactor_claude-native-workflow.md](plans/2026-12-18_refactor_claude-native-workflow.md) — refactor — claude-native-workflow
 <!-- /mb-active-plans -->
 
 ## Архив
