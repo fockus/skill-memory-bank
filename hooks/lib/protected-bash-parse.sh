@@ -32,8 +32,8 @@ def add_sed_operands(text: str) -> None:
         lexer.whitespace_split = True
         lexer.commenters = ''  # `#` inside a word is no comment; a real one only adds words
         tokens = list(lexer)
-    except ValueError:
-        tokens = text.split()
+    except ValueError:  # an open quote, e.g. an apostrophe in a comment
+        tokens = re.findall(r"[();<>|&]+|[^\s();<>|&'\"]+", text)
     args = None
     for token in [*tokens, ";"]:
         if token != text and re.search(r"\s", token):  # quoted code: `bash -c "sed -i … .env"`

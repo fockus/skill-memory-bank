@@ -256,3 +256,19 @@ x="`sh -c 'git reset --hard'`"
 python3 -c "import os; os.system('git reset --hard')"
 CMDS
 }
+
+@test "block-dangerous: an apostrophe in a comment or a here-document hides nothing" {
+  for cmd in "$(printf "# don't\ngit reset --hard\necho 'x'")" \
+    "$(printf "cat <<EOF\nit's\nEOF\ngit reset --hard\necho 'x'")" \
+    "$(printf 'echo it\\'"'"'s; git reset --hard; echo x')" \
+    "$(printf 'git push \\\n --force origin main')"; do
+    run_hook "$BD" "$(jq -n --arg c "$cmd" '{tool_input: {command: $c}}')"
+    [ "$status" -eq 2 ] || { echo "passed: $cmd"; return 1; }
+  done
+}
+
+@test "block-dangerous: without the parser the raw text is checked" {
+  cp "$BD" "$BATS_TEST_TMPDIR/block-dangerous.sh"
+  run_hook "$BATS_TEST_TMPDIR/block-dangerous.sh" "$(payload_bash "git reset --hard")"
+  [ "$status" -eq 2 ]
+}

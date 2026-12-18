@@ -9,20 +9,13 @@ COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 [ -z "$COMMAND" ] && exit 0
 
-# The git checks read BARE, one simple command per line: quoted text with a space or a separator is data
-# (a commit message, a grep pattern) and becomes Q. Quoted code stays: $(…), and any quoted text when the
-# unquoted part or a "$(…)" runs a shell or an interpreter (`bash -o pipefail -c`, `… | sh`, `bash <<<`, `python -c`).
-BARE=$(echo "$INPUT" | jq -r '
-  "\"(?<d>(\\\\.|[^\"\\\\])*)\"|\\x27(?<s>[^\\x27]*)\\x27" as $quoted
-  | .tool_input.command
-  | if gsub($quoted; if (.d // "") | test("\\$\\(|`") then .d else "Q" end)
-      | test("(^|[\\s;&|(/`])((ba|z|da|k|c|fi)?sh|eval|ssh|su|xargs)([\\s;&|()<>`]|$)|(python[0-9.]*|perl|ruby|node)\\s+(-\\S+\\s+)*-[ce]\\s")
-    then gsub("[\"\\x27]"; "")
-    else gsub($quoted; (.d // .s) as $q
-      | if ($q | test("[\\s;&|]")) and ((.d // "") | test("\\$\\(|`") | not) then "Q" else $q end)
-    end' 2>/dev/null) || BARE="$COMMAND"
-# A redirection (`2>&1`, `&>log`) is no separator.
-BARE=$(printf '%s\n' "$BARE" | sed -E 's/[0-9]*[<>]&[0-9-]?/ /g; s/&>>?/ /g' | tr ';&|' '[\n*]')
+# The git checks read BARE, one simple command per line: quoted text (a commit message, a grep pattern) is data,
+# unless a shell or an interpreter runs it. Without the parser the raw text is checked, which only blocks more.
+BARE=""
+if [[ "$COMMAND" == *[gG][iI][tT]* ]]; then
+  BARE=$(printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/git_commands.py" --lines 2>/dev/null) \
+    || BARE="$COMMAND"
+fi
 
 # git_lines <subcommand> — the lines that run it, with any global options (-C <dir>, -c <k=v>, …).
 git_lines() {

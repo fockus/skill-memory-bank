@@ -4,6 +4,8 @@
 stdin: the PreToolUse JSON. stdout: one `commit<TAB>dir` or `publish<TAB>dir` line per call, `dir` from the
 event's cwd and the call's own `-C`. Quoted text, comments and here-document bodies are data; what a shell runs
 (`bash -c "…"`, `bash <<EOF`, `cat <<EOF | sh`) is scanned too.
+
+With `--lines`, for hooks/block-dangerous.sh: every simple command on a line of its own, quoted text as Q.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import re
 import sys
 
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "eval", "ssh"}
+RUNNERS = SHELLS | {"csh", "fish", "su", "xargs"}
 WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 
 
@@ -27,7 +30,7 @@ def _heredoc(text: str, i: int) -> tuple[str, int]:
     return (re.sub(r"[\\'\"]", "", m[1]), m.end()) if m else ("", i + 2)
 
 
-ARITHMETIC = re.compile(r"\$?\(\((?:[^()]|\([^()]*\))*\)\)")
+ARITHMETIC = re.compile(r"\$?\(\((?:[^()$`]|\$(?!\()|\([^()$`]*\))*\)\)")  # without a substitution
 
 
 def commands(text: str) -> list[list[str]]:
@@ -161,9 +164,37 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
     return list(dict.fromkeys(found))
 
 
+def _runs_text(words: list[str]) -> bool:
+    names = [_name(w) for w in words]
+    return any(n in RUNNERS for n in names) or (
+        any(re.fullmatch(r"python[\d.]*|perl|ruby|node", n) for n in names)
+        and any(re.fullmatch(r"-\w*[ce]", w) for w in words)
+    )
+
+
+def lines(text: str, code: bool = False) -> list[str]:
+    """One line per simple command; quoted text is Q, and scanned as well when something here runs text."""
+    found = commands(text)
+    code = code or any(_runs_text(words) for words in found)
+    out = []
+    for words in found:
+        out.append(" ".join("Q" if re.search(r"\s", w) else w for w in words))
+        for w in words:
+            out += lines(w, True) if code and re.search(r"\s", w) else []
+    return out
+
+
 if __name__ == "__main__":
     event = json.load(sys.stdin)
     command = (event.get("tool_input") or {}).get("command") or ""
     start = event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    for kind, where in calls(command, start):
+    if sys.argv[1:] == ["--lines"]:
+        print("\n".join(lines(command)))
+        sys.exit()
+    try:
+        found = calls(command, start)
+    except RecursionError:  # nested beyond reason: any mention counts
+        found = [(k, start) for k, p in (("commit", r"git\b.*\bcommit"), ("publish", r"git\b.*\bpush|gh\s+pr\s+create"))
+                 if re.search(p, command, re.S)]
+    for kind, where in found:
         print(kind, where, sep="\t")

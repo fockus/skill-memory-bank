@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hooks" / "lib"))
+LIB = Path(__file__).resolve().parents[2] / "hooks" / "lib"
+sys.path.insert(0, str(LIB))
 from git_commands import calls  # noqa: E402
 
 
@@ -34,6 +37,8 @@ from git_commands import calls  # noqa: E402
         ('echo "$(echo "$(git push)")"', [("publish", "/r")]),
         ("echo $((1 << 2))\ngit push\n2))", [("publish", "/r")]),
         ('echo "$((1 << 2))"\ngit push', [("publish", "/r")]),
+        ("echo $((1 << $(git push)))", [("publish", "/r")]),
+        ('echo "$((1 + $(git push)))"', [("publish", "/r")]),
         ("cat <<EOF\ngit push", [("publish", "/r")]),
         ("cat <<E\"O\"F\nbody\nEOF\ngit push", [("publish", "/r")]),
         ('"$(' * 40 + "\ngit push", [("publish", "/r")]),
@@ -62,3 +67,9 @@ def test_a_git_call_is_seen_in_its_own_repository(command, expected):
 )
 def test_text_and_other_git_commands_are_no_call(command):
     assert calls(command, "/r") == []
+
+
+def test_a_command_nested_beyond_the_parser_still_counts():
+    event = json.dumps({"cwd": "/r", "tool_input": {"command": '"$(' * 3000 + "git push" + ')"' * 3000}})
+    out = subprocess.run([sys.executable, str(LIB / "git_commands.py")], input=event, text=True, capture_output=True)
+    assert out.stdout == "publish\t/r\n"
