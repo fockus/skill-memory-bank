@@ -30,12 +30,11 @@ roles:
   qa:        { agent: mb-qa,        model: opus, fallback: mb-developer }
   debugger:  { agent: mb-debugger,  model: opus, fallback: mb-developer }
   analyst:   { agent: mb-analyst }
-  # DUAL parallel review (codex-cli + main-agent inline); judge = mb-judge.
+  # One external reviewer: Astra on Codex CLI, medium to save limits (owner, 2026-12-18); judge = mb-judge.
   reviewer:
     agent: codex-cli
-    model: gpt-5.6-sol
-    thinking: xhigh
-    parallel_with: main-agent
+    model: gpt-6.3-astra
+    thinking: medium
   reviewer_logic:       { agent: mb-reviewer-logic }
   reviewer_tests:       { agent: mb-reviewer-tests }
   reviewer_quality:     { agent: mb-reviewer-quality }
@@ -65,9 +64,28 @@ workflow:
     governed: governed-execution
     strict: governed-execution
 
+# Large work gets one Astra review, extra the same review plus the judge; smaller sizes keep workflow.default.
+effort_tiers:
+  large: complex
+  extra: codex-governed
+
 workflows:
+  complex:
+    description: Implement, verify at plan end, one external reviewer, bounded fix loop.
+    steps: [implement, verify, review, fix, done]
+    entrypoint: plan_or_spec
+    review_profile: single
+    verify: {cadence: plan}
+    loop:
+      after: review
+      until: severity_gate_pass
+      returns_to: verify
+      max_cycles: 2
+      on_max_cycles: stop_for_human
+      approval_required: false
+
   codex-governed:
-    description: Single external reviewer on Codex CLI (gpt-5.5) + independent judge gate; bounded fix loop (no endless review cycles).
+    description: Single external reviewer on Codex CLI (roles.reviewer) + independent judge gate; bounded fix loop (no endless review cycles).
     steps: [implement, verify, review, judge, fix, done]
     entrypoint: plan_or_spec
     review_profile: single

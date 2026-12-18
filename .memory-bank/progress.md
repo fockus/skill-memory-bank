@@ -5513,3 +5513,19 @@ Verification covered 80 focused pytest cases, 26 subtests and 23 Bats cases, She
 - ✅ Stage 3 — Native GraphRAG, vector cache and graph lifecycle
 - ✅ Stage 4 — Native guard hooks and synchronization
 - ⬜ Stage 5 — Safe installation and real Pi acceptance
+
+## 2026-12-15 — performance-simplification committed
+
+Commit 2ff3fb1 (332 files): stages 1-7 and 9-16 of the plan, scoped to our work; another session's automation-profile changes were left in the tree on purpose. Pilot measured on DeepSeek V4.1 Flash 1017 (OpenCode Go, AGR-150): none 0/3, baseline 2/3, head 3/3 solved; head also cheapest ($0.17) with the fewest turns (75). Evidence in experiments/EXP-skill-effect.md § 4.
+
+## 2026-12-16 — audit of 2ff3fb1 and its fixes
+
+Audit of the pushed range 4fae61d..cd7a819 (CI before/after diff, local repro, a clean checkout of the commit): 14 new bats and 16 new pytest failures on main. Fixed in 6 local commits, 6474a28..c884207, not pushed: the automation half that 2ff3fb1 left uncommitted; `/mb drive` refusing the hard stops of `/mb team` (kept as `halted:<why>` now); the session-start console liveness check; the build-phase process rule lost in a project without a bank; test expectations that still described the old behaviour; the publish reminder and gate matching; `mb-work-close.sh` with a space in the project path. Verified: the affected suites are green in the tree and on a clean checkout of the commits, the CI lint commands are clean. Open: four `targeted bats` tests fail only on the GitHub macOS runner (cause unknown); the 6-launch expectation in `test_pi_native_backends.py` comes from the CI log, the Pi SDK is not installed locally; `~/.claude/hooks` holds old copies, the new hooks are not installed there.
+
+## 2026-12-16 — /mb drive loop guards
+
+Review of the goal/drive loop found four ways a run could end or continue without evidence; all four are fixed in the working tree, not committed. (1) AGR-157: every drive criterion needs a `check:`; the planning gate refuses a plan-only criterion and the run never counts one. (2) A hand tick on a criterion that lost its links stays unmet after `returned`. (3) The third claim refusal of one plan ends the run with `owned-elsewhere` (was uncounted). (4) `resume` and `returned` bind the run to the calling session, so the Stop gate follows a resumed run. Also repaired my own regression from 3d6a0de: `tests/pytest/test_mb_drive_brain.py` had grown to 407 lines against the 400-line contract; the guard tests now live in `tests/pytest/test_mb_drive_guards.py`. Checks: 107 pytest and 212 bats over the goal and drive suites, ruff and shellcheck clean.
+
+## 2026-12-18 — claude-native-workflow: 6/6 stages, not committed
+
+/mb work, /mb team and /mb drive on Claude Code run through native Workflow scripts (AGR-158…162); the other hosts keep the script loop. Stages come from pipeline.yaml for any size, trivial included. Two reviews of the whole change (Codex, Claude Fable) found one blocker and many majors; all confirmed ones are fixed with tests. Final code: 1950 pytest and 765 bats passed, none failed; OpenCode and wheel tests fail on clean HEAD too (I-320, I-322). Hooks: all six Bash hooks together 104 ms, below the 150 ms threshold, nothing merged. Open: gains in tokens and time are unproven until real runs (tools/workflow_stats.py --since 2026-12-18); the last five fixes have no independent confirmation; the installed copy in ~/.claude is old until install.sh; minor I-323.

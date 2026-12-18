@@ -35,6 +35,7 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - [2026-10-07] [plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер»
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
 - [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
+- [2026-12-18] [plans/2026-12-18_refactor_claude-native-workflow.md](plans/2026-12-18_refactor_claude-native-workflow.md) — refactor — claude-native-workflow
 <!-- /mb-active-plans -->
 
 ## Recently done (last 10)
