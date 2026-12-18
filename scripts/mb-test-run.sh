@@ -139,7 +139,7 @@ NOT_RUN=()
 # Use mb-metrics.sh (no --run) for stack + test_cmd.
 # eval line format: key=value.
 METRICS_OUT="$(bash "$(dirname "$0")/mb-metrics.sh" "$DIR" 2>/dev/null || true)"
-STACK="$(printf '%s\n' "$METRICS_OUT" | awk -F= '$1=="stack"{print $2; exit}')"
+STACK="$(awk -F= '$1=="stack"{print $2; exit}' <<<"$METRICS_OUT")"  # no pipe: an early exit would be SIGPIPE
 [[ -z "$STACK" ]] && STACK="unknown"
 
 # Global accumulators.

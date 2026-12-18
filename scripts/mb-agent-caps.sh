@@ -257,7 +257,7 @@ cmd_resolve() {
   for t in "${eff_arr[@]}"; do
     [ "$t" = "claude-agent" ] && continue # final fallback, handled below
     caps_transport_available "$t" || continue
-    cand=$(printf '%s' "$map_lines" | awk -v t="$t" 'index($0,":")>0 { k=substr($0,1,index($0,":")-1); if (k==t) { print substr($0,index($0,":")+1); exit } }')
+    cand=$(awk -v t="$t" 'index($0,":")>0 { k=substr($0,1,index($0,":")-1); if (k==t) { print substr($0,index($0,":")+1); exit } }' <<<"$map_lines")
     if [ -n "$cand" ]; then
       candidates="$cand"
     else

@@ -176,7 +176,7 @@ assert_same_as_head() {
   make_bats_fixture
   printf '#!/usr/bin/env bash\necho xx\n' >"$SH/scripts/x.sh"
   run bash "$RUN" --dir "$SH" --changed-since HEAD --out json
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "rc $status: $output"; false; }
   echo "$output" | jq -e '.stack == "bats" and .selection == "targeted"'
   echo "$output" | jq -e '.selected == ["tests/test_x.bats"]'
   echo "$output" | jq -e '.tests_total == 1'
