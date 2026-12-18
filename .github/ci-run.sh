@@ -16,7 +16,7 @@ jobs="$(getconf _NPROCESSORS_ONLN)"
 
 # Files of shard k: greedy balance, heaviest file first onto the lightest shard.
 # Weight = test count; a `file_tags=slow` bats file counts 5x (install-heavy), a module of
-# _SLOW_MODULES in tests/pytest/conftest.py 10x (one shard with both big installers ran into the 45 min limit).
+# _SLOW_MODULES in tests/pytest/conftest.py 10x (install-heavy too).
 # ponytail: test count stands in for runtime; feed real per-file timings if shards drift apart.
 shard() {
   local pattern="$1" f c slow
@@ -32,7 +32,8 @@ shard() {
       load[i] += $1; if (i == k) print $2 }'
 }
 
-py_files() { ls tests/pytest/test_*.py hooks/tests/*_test.py; }
+# test_pi_native_install.py goes to every shard, a k/n part each (CI_SPLIT, tests/pytest/conftest.py).
+py_files() { find tests/pytest hooks/tests -maxdepth 1 \( -path 'tests/pytest/test_*.py' -o -name '*_test.py' \) ! -name test_pi_native_install.py; }
 
 case "$suite" in
   bats | bats-quick)
@@ -53,7 +54,7 @@ case "$suite" in
       args+=(--cov --cov-report=)
     fi
     # shellcheck disable=SC2046
-    python -m pytest "${args[@]}" $(shard '^\s*(async )?def test_' $(py_files)) ;;
+    CI_SPLIT="$k/$n" python -m pytest tests/pytest/test_pi_native_install.py "${args[@]}" $(shard '^\s*(async )?def test_' $(py_files)) ;;
   node)
     node --test tests/*.test.mjs ;;
   *) echo "unknown suite: $suite" >&2; exit 2 ;;

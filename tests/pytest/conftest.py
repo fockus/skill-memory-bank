@@ -168,6 +168,13 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(items):
+    # CI_SPLIT=<k>/<n> (.github/ci-run.sh): test_pi_native_install alone takes ~40 min, so every shard runs
+    # each n-th of its tests.
+    if split := os.environ.get("CI_SPLIT"):
+        k, n = map(int, split.split("/"))
+        big = [i for i in items if i.module.__name__.rpartition(".")[2] == "test_pi_native_install"]
+        dropped = {id(item) for at, item in enumerate(big) if at % n != k - 1}
+        items[:] = [item for item in items if id(item) not in dropped]
     for item in items:
         module = item.module.__name__.rpartition(".")[2]
         if module in _SLOW_MODULES:

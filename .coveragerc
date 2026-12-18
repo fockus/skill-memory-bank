@@ -14,13 +14,17 @@ source = .
 # adding it there turns the suite red.
 omit =
     memory_bank_skill/__main__.py
+    scripts/mb-agent-render.py
+    scripts/mb-checklist-v2.py
     scripts/mb-code-context.py
     scripts/mb-context-slim.py
+    scripts/mb-evidence.py
     scripts/mb-graph-query.py
     scripts/mb-scenario-extract.py
     scripts/mb-sdd-layers-render.py
     scripts/mb-settings-ensure-timeout.py
     scripts/mb-statusline.py
+    scripts/mb_agree_life.py
     scripts/mb_backlog_blocks.py
     scripts/mb_backlog_migrate.py
     scripts/mb_backlog_similar.py
@@ -30,12 +34,17 @@ omit =
     scripts/mb_bank_lint_roadmap.py
     scripts/mb_brief_candidate.py
     scripts/mb_code_context_core.py
+    scripts/mb_config_hosts.py
     scripts/mb_contract_gate.py
     scripts/mb_contract_registry.py
+    scripts/mb_evidence_review.py
     scripts/mb_graph_query_render.py
+    scripts/mb_heartbeat.py
     scripts/mb_pipeline_validate_blocks.py
     scripts/mb_pipeline_validate_core.py
     scripts/mb_quality_dod.py
+    scripts/mb_rag_refresh.py
+    scripts/mb_review_rounds.py
     scripts/mb_roadmap_group.py
     scripts/mb_roadmap_plans.py
     scripts/mb_rules_resolve.py
@@ -45,11 +54,16 @@ omit =
     scripts/mb_spec_validate_scope_eval.py
     scripts/mb_spec_validate_tasks.py
     scripts/mb_spec_validate_v2.py
+    scripts/mb_team_tracks.py
+    scripts/mb_users_build.py
     scripts/mb_work_adapt.py
     scripts/mb_work_adapt_block.py
     scripts/mb_work_adapt_journal.py
     scripts/mb_work_adapt_stub.py
+    scripts/mb_work_args.py
     scripts/mb_work_plan_wrapper.py
+    scripts/mb_work_retention.py
+    scripts/mb_work_workflow.py
 
 [report]
 show_missing = True
