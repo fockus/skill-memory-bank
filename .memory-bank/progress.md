@@ -5544,3 +5544,7 @@ Commits 4bfb4e3..f6aec3f on main. CI on a clean machine found what local runs hi
 - ✅ Stage 4 — Thin `/mb drive` loop and `/mb goal`
 - ✅ Stage 5 — Shorter instructions
 - ✅ Stage 6 — Hook latency
+
+## 2026-12-19 — release 5.8.2, installed in the owner's home
+
+v5.8.2 (c86ed37) is on PyPI and GitHub, the formula follows in b204c63. The install into ~/.claude stopped first: the OpenCode link's recorded identity holds st_dev, which macOS renumbered at the reboot of 2026-12-12 (fixed in c6e4b6d, after the tag). After the full install commands, both Workflow scripts (sha ok), 50 hook files and 30 hook registrations match the repository; foreign settings and hooks are unchanged.

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [5.8.3] — 2026-12-19
+
 - The installer recognizes its own OpenCode link and backup after a reboot renumbered the disk; it refused every later upgrade.
 - `block-dangerous.sh` no longer takes `curl … | shasum` for a pipe into a shell.
 

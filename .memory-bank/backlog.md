@@ -1292,6 +1292,10 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-325 — test_proxy_log_never_holds_the_token reads proxy.log before the proxy has written the refusal line: failed once in CI on 2026-12-18 [LOW, NEW, 2026-12-18]
 **Type:** IDEA
 
+
+### I-326 — install.sh: after an OpenCode-only install every plain install.sh silently stays OpenCode-only and the main manifest keeps stale OpenCode records, so a full upgrade needs MB_MANIFEST_PATH and a manual merge; say the scope loudly and adopt the newer records [MED, NEW, 2026-12-19]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)

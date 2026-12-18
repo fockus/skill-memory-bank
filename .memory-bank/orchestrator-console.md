@@ -24,5 +24,5 @@ Plan: plans/2026-12-13_fix_performance-simplification.md (16 stages) · executio
 - 2026-12-16: audit fixes 6474a28..c884207 and drive guards ea67749 (AGR-157) pushed to origin/main; bank files of this session left uncommitted (shared with other sessions' edits).
 
 ## Next
-- claude-native-workflow: closed and on main; release 5.8.2 and the install into ~/.claude follow a green CI.
+- claude-native-workflow: closed and on main; released in 5.8.2; 5.8.3 carries the installer fix (OpenCode link after a reboot).
 - Owner approval → pilot run → Stage 8 → close 2/16 → verify → commit/install on the owner's word.
