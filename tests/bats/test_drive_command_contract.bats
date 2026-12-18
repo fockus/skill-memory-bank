@@ -14,7 +14,7 @@ load 'lib/mb_corpus'
 setup() {
   REPO_ROOT="$MB_DISCUSS_REPO_ROOT"
   DOC="$REPO_ROOT/commands/drive.md"
-  GOAL_MD="$REPO_ROOT/commands/goal.md"
+  GOAL_MD="$REPO_ROOT/commands/mb-goal.md"
   ROUTER_DOC="$BATS_TEST_TMPDIR/mb_corpus.md"
   mb_corpus > "$ROUTER_DOC"
 

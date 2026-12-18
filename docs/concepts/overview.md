@@ -17,7 +17,7 @@ things at once:
 3. **A 25-command dev toolkit** — `/mb`, `/start`, `/done`, `/plan`,
    `/discuss`, `/sdd`, `/work`, `/config`, `/profile`, `/commit`, `/pr`,
    `/review`, `/test`, `/refactor`, `/doc`, `/changelog`, `/catchup`,
-   `/adr`, `/contract`, `/security-review`, `/api-contract`,
+   `/adr`, `/contract`, `/mb-security-review`, `/api-contract`,
    `/db-migration`, `/observability`, `/roadmap-sync`,
    `/traceability-gen`.
 

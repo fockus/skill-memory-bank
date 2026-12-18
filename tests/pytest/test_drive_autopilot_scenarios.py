@@ -283,7 +283,7 @@ def test_REQ_046__drive_commands_resolve_paths_and_match_the_scripts() -> None:
     drive_section = mb_md.split("### drive", 1)[1].split("\n### ", 1)[0]
     agents_line = next(line for line in (ROOT / "adapters/_lib_agents_md.sh").read_text().splitlines()
                        if "`/mb drive`" in line)
-    blocks = fences(drive_md) + fences((ROOT / "commands/goal.md").read_text()) + fences(drive_section)
+    blocks = fences(drive_md) + fences((ROOT / "commands/mb-goal.md").read_text()) + fences(drive_section)
     for text in [*blocks, agents_line]:
         assert '$(dirname "$0")' not in text
         assert not re.search(r"\bBANK=\.memory-bank\b", text)

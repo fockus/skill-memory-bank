@@ -10,7 +10,7 @@ Scaffold the Dynamic Flow goal primitive — the durable `goal.md` (end-state +
 `project.md` (slow-changing non-negotiable constraints read at flow start) — then
 validate the goal.
 
-> Phase-1 scope: scaffold + validate only. The full `/goal` lifecycle
+> Phase-1 scope: scaffold + validate only. The full goal lifecycle
 > (`status | init | set | done | list`) is out of scope here and lands in a
 > later phase. This command does NOT pick a route or run a flow.
 
@@ -71,6 +71,15 @@ A criterion may carry indented link sub-bullets; checkbox counting ignores them:
 - In a goal with links, a criterion without one is unmet (`no evidence link`). A goal without any
   link keeps plain checkbox counting.
 - `/mb drive` needs a `check:` on every criterion: its planning gate refuses one linked by `plan:` alone.
+
+**Claude Code.** After a valid goal print one line the user may enter: Claude Code's own `/goal` keeps a session working
+until a condition holds, but it only reads the conversation and runs no command, so the condition asks for the output:
+
+```text
+/goal `bash <skill>/scripts/mb-goal-acceptance.sh <goal> <bank>` was run after the last edit and its output shows "ok":true, or stop after 20 turns
+```
+
+It is an extra for a single session. `/mb drive` does not need it: its own Stop hook holds the run.
 
 `scripts/mb-goal-acceptance.sh <goal> <bank>` reports it; `--tick` also writes each linked box to its
 result, `--ticks-only` counts boxes without reading plans or running checks.

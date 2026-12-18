@@ -47,7 +47,7 @@ Check for (in added lines only):
 - Debug residue: `fmt.Println`, `console.log`, `debugger;`, `print(` (language-appropriate)
 - `TODO` / `FIXME` / `HACK` markers in new code
 - Commented-out code blocks
-- Hardcoded secrets (use the grep shape from `/security-review`)
+- Hardcoded secrets (use the grep shape from `/mb-security-review`)
 - Files that should not be committed: `.env`, `*.pem`, `*.key`, `credentials.json`
 
 If any match appears, show the findings and ask whether to continue.

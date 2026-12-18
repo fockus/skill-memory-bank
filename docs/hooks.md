@@ -14,11 +14,11 @@ session-memory contract described in `references/session-memory.md`.
 ### 1. `hooks/mb-protected-paths-guard.sh` — block writes to protected paths
 
 **Event:** `PreToolUse`
-**Matchers:** `tool_name ∈ {Write, Edit}` and the target path matches a glob in
+**Matchers:** `tool_name ∈ {Write, Edit, Bash}` and the target path (for Bash, a write target of the command) matches a glob in
 `pipeline.yaml:protected_paths` (default: `.env*`, `ci/**`, `.github/workflows/**`, `Dockerfile*`,
 `k8s/**`, `terraform/**`).
 
-Reads the tool-call JSON from stdin via `jq`, skips for any tool other than `Write`/`Edit`, skips
+Reads the tool-call JSON from stdin via `jq`, skips for any tool other than `Write`/`Edit`/`Bash`, skips
 entirely if `MB_ALLOW_PROTECTED=1` is set (mirroring `/mb work --allow-protected`), and delegates
 the actual glob match to `scripts/mb-work-protected-check.sh` so the rule definition lives in one
 place. By default (`MB_PROTECTED_MODE=ask`, the implicit default) a match doesn't block: it emits
@@ -31,7 +31,7 @@ instead.
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|Bash",
         "hooks": [
           { "type": "command", "command": "bash $CLAUDE_PROJECT_DIR/hooks/mb-protected-paths-guard.sh" }
         ]

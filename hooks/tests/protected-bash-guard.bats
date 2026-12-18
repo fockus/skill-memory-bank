@@ -42,6 +42,24 @@ _guard() {
   echo "$output" | grep -q 'permissionDecision'
 }
 
+@test "bash_guard: blocks redirect without a space" {
+  run _guard '{"tool_name":"Bash","tool_input":{"command":"echo k >.env"}}'
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'permissionDecision'
+}
+
+@test "bash_guard: blocks BSD sed inplace with an empty suffix" {
+  run _guard "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"sed -i '' 's|a|b|' .env\"}}"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'permissionDecision'
+}
+
+@test "bash_guard: allows stderr redirects and sed without inplace" {
+  run _guard '{"tool_name":"Bash","tool_input":{"command":"sed -n 1,5p .env.example >/dev/null 2>&1"}}'
+  [ "$status" -eq 0 ]
+  [ "$output" = "{}" ]
+}
+
 @test "bash_guard: allows plain read command" {
   run _guard '{"tool_name":"Bash","tool_input":{"command":"cat README.md"}}'
   [ "$status" -eq 0 ]

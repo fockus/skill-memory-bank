@@ -33,6 +33,24 @@ def test_hooks_json_contains_protected_paths_guard() -> None:
     assert any("mb-protected-paths-guard.sh" in c for c in cmds), cmds
 
 
+def test_protected_paths_guard_sees_shell_writes() -> None:
+    data = _load_hooks()
+    matchers = [
+        entry["matcher"]
+        for entry in data.get("hooks", data)["PreToolUse"]
+        if any("mb-protected-paths-guard.sh" in h["command"] for h in entry["hooks"])
+    ]
+    assert len(matchers) == 1
+    assert {"Write", "Edit", "Bash"} <= set(matchers[0].split("|"))
+
+
+# Claude Code built-ins that a command file of the same name would replace.
+def test_commands_do_not_shadow_builtin_goal_and_security_review() -> None:
+    names = {p.stem for p in (REPO_ROOT / "commands").glob("*.md")}
+    assert not names & {"goal", "security-review"}
+    assert {"mb-goal", "mb-security-review"} <= names
+
+
 def test_hooks_json_contains_plan_sync_post_write() -> None:
     cmds = _all_commands(_load_hooks())
     assert any("mb-plan-sync-post-write.sh" in c for c in cmds), cmds

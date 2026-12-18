@@ -396,7 +396,7 @@ executing() {
 }
 
 @test "test_REQ_046__drive_commands_resolve_paths_and_match_the_scripts" {
-  for cmd in drive goal; do
+  for cmd in drive mb-goal; do
     fences="$(awk '/^```bash/{f=1;next} /^```/{f=0} f' "$REPO/commands/$cmd.md")"
     [ -z "$(grep -E 'dirname "\$0"|BANK=\.memory-bank' <<<"$fences")" ]
   done

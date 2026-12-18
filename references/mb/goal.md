@@ -4,11 +4,11 @@ Loaded by `commands/mb.md` when the first word of `$ARGUMENTS` routes here. `$SK
 
 ## Router entries
 
-- `goal` — Scaffold `.memory-bank/goal.md` + `.memory-bank/project.md` from templates (copy-if-absent), then validate the goal with `scripts/mb-goal-validate.sh`. Phase-1 Dynamic Flow primitive (REQ-DF-001..005). See `commands/goal.md`
+- `goal` — Scaffold `.memory-bank/goal.md` + `.memory-bank/project.md` from templates (copy-if-absent), then validate the goal with `scripts/mb-goal-validate.sh`. Phase-1 Dynamic Flow primitive (REQ-DF-001..005). See `commands/mb-goal.md`
 
 ### goal
 
-Scaffold and validate the durable Dynamic Flow goal artifacts. See `commands/goal.md` for the full spec.
+Scaffold and validate the durable Dynamic Flow goal artifacts. See `commands/mb-goal.md` for the full spec.
 
 **Arguments:** none (always acts on `<bank>/goal.md` + `<bank>/project.md`).
 

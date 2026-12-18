@@ -486,13 +486,13 @@ The agent reads these rules at session start and follows them without you having
 | `/catchup` | Summarize recent changes since last session |
 | `/adr` | Architecture Decision Record template writer |
 | `/contract` | Contract-first workflow (Protocol/ABC → tests → impl) |
-| `/security-review` | OWASP-focused security audit pass |
+| `/mb-security-review` | OWASP-focused security audit pass |
 | `/api-contract` | API contract validation + breaking-change detection |
 | `/db-migration` | Safe DB migration planning (rollback, backfill) |
 | `/observability` | Logging / metrics / tracing audit for a module |
 | `/roadmap-sync` | Regenerate `roadmap.md` autosync block from plan frontmatter |
 | `/traceability-gen` | Regenerate REQ → Plan → Test traceability matrix |
-| `/goal` | Scaffold + validate the durable `goal.md`/`project.md` Dynamic Flow artifacts |
+| `/mb-goal` | Scaffold + validate the durable `goal.md`/`project.md` Dynamic Flow artifacts |
 | `/analyze-task` | Auto-classify goal + diff scope into a flow route (Dynamic Flow default entry point) |
 | `/critique` | Critique an artifact against an explicit checklist with validator-feedback retries (Dynamic Flow step) |
 | `/risk-find` | List concrete risks of a change and, for a defect, author the failing repro test (Dynamic Flow step) |

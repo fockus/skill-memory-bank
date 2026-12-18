@@ -91,7 +91,7 @@ if [ ! -f "$MANIFEST" ]; then
     exit 1
   fi
   echo -e "${RED}No manifest found.${NC} Manual cleanup:"
-  echo "  rm ~/.claude/commands/{mb,adr,plan,start,done,commit,review,test,doc,pr,changelog,catchup,refactor,security-review,contract,api-contract,db-migration,observability}.md"
+  echo "  rm ~/.claude/commands/{mb,adr,plan,start,done,commit,review,test,doc,pr,changelog,catchup,refactor,mb-security-review,contract,api-contract,db-migration,observability}.md"
   echo "  rm ~/.claude/agents/{mb-doctor,mb-manager,plan-verifier,mb-codebase-mapper}.md"
   echo "  rm ~/.claude/hooks/{block-dangerous,file-change-log}.sh"
   echo "  rm -rf ~/.claude/skills/{skill-memory-bank,memory-bank}"

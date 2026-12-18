@@ -14,7 +14,7 @@ setup() {
   BANK="$PROJECT/.memory-bank"
   mkdir -p "$BANK/plans/done" "$BANK/specs/demo"
   GOAL="$BANK/goal.md"
-  GOAL_MD="$REPO_ROOT/commands/goal.md"
+  GOAL_MD="$REPO_ROOT/commands/mb-goal.md"
   MB_DISCUSS_CLAUSES=()
   MB_DISCUSS_CLAUSES+=("goal-plan|mb_section|Evidence links|.plan: <bank-relative path>. is closed only when every work item it resolves to is done|plan:|s/only when every work item/when any work item/|REQ-023")
   MB_DISCUSS_CLAUSES+=("goal-check|mb_section|Evidence links|.check: <command>. runs from the project root only after every linked plan of the criterion is closed|check:|s/only after every linked plan/before any linked plan/|REQ-023")

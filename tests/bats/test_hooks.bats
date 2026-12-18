@@ -168,3 +168,78 @@ EOF
   run_hook "$BD" "$(payload_bash "git commit -m message")"
   [ "$status" -eq 0 ]
 }
+
+# Each line of stdin is one command; every one must end with the wanted exit code.
+expect_exit() {
+  local want="$1" cmd
+  while IFS= read -r cmd; do
+    run_hook "$BD" "$(payload_bash "$cmd")"
+    [ "$status" -eq "$want" ] || { echo "want $want, got $status: $cmd"; return 1; }
+  done
+}
+
+@test "block-dangerous: blocks a force push to main in every flag position" {
+  expect_exit 2 <<'CMDS'
+git push --force origin main
+git push -f origin main
+git push origin main --force
+git push origin master -f
+git push -uf origin main
+git push --force origin "main"
+git push --force origin HEAD:main
+git push origin +main
+git -C /tmp/repo push -f origin main
+cd repo && git push -f origin main
+sh -c 'git push --force origin main'
+echo "$(git push --force origin main)"
+git commit -m "fix" && git push --force origin main "x"
+CMDS
+}
+
+@test "block-dangerous: blocks commands that discard the whole working tree" {
+  expect_exit 2 <<'CMDS'
+git reset --hard
+git reset --hard HEAD~1
+git reset --hard abc123
+git -C repo reset --hard
+git checkout .
+git checkout -- .
+git checkout HEAD -- .
+git restore .
+git restore --staged --worktree .
+CMDS
+}
+
+@test "block-dangerous: ordinary git commands pass" {
+  expect_exit 0 <<'CMDS'
+git push origin main
+git push -u origin main
+git push --follow-tags origin main
+git push --force origin feature/x
+git push --force origin feature/x && git checkout main
+git reset HEAD file.txt
+git reset --soft HEAD~1
+git checkout main
+git checkout -- src/app.py
+git checkout .github
+git restore --staged .
+git restore src/app.py
+CMDS
+}
+
+@test "block-dangerous: a git command quoted as text is data" {
+  expect_exit 0 <<'CMDS'
+git commit -m "docs: never run git push --force origin main"
+grep -n 'git reset --hard HEAD~1' README.md
+git commit -m "hooks: explain git commit --no-verify"
+CMDS
+  run_hook "$BD" "$(payload_bash "$(printf "python3 - <<'E'\nfor c in ['git push --force origin main']:\n  print(c)\nE")")"
+  [ "$status" -eq 0 ]
+}
+
+@test "block-dangerous: quoted SQL and quoted shell code are still checked" {
+  expect_exit 2 <<'CMDS'
+psql -c "DROP TABLE users"
+bash -lc "git reset --hard"
+CMDS
+}

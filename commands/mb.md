@@ -90,7 +90,7 @@ With no index yet, offer `memory-bank rag init` once per project and use the gra
 | `idea-promote <I-NNN> <type>` | Promote an idea → plan | `references/mb/idea-promote.md` |
 | `adr <title>` | Capture Architecture Decision Record with auto-generated monotonic `ADR-NNN` ID in the ADR registry `adr.md` —... | `references/mb/adr.md` |
 | `agree <subcommand>` | Running list of agreements in `<bank>/agreements.md` (`add [--supersedes N] \| defer \| reject \| question \| resolve \| list \| sync`) (see `commands/agree.md`) | `references/mb/agree.md` |
-| `goal` | Scaffold `.memory-bank/goal.md` + `.memory-bank/project.md` from templates (copy-if-absent), then validate the goal... (see `commands/goal.md`) | `references/mb/goal.md` |
+| `goal` | Scaffold `.memory-bank/goal.md` + `.memory-bank/project.md` from templates (copy-if-absent), then validate the goal... (see `commands/mb-goal.md`) | `references/mb/goal.md` |
 | `analyze-task` | Auto-classify goal + git-diff scope into ONE route and write it into the `mb-flow` fence (default Dynamic Flow router) (see `commands/analyze-task.md`) | `references/mb/analyze-task.md` |
 | `flow <route>` | Explicitly select a route (skip auto-classification); the deterministic route-floor + firewall STILL apply (see `commands/flow.md`) | `references/mb/flow.md` |
 | `drive [--goal PATH] [--budget TOK] [--serial] [--host-serial] [--resume [RUN_ID]]` | Plan a goal with the user, then run it unattended: `scripts/mb-drive.sh next` prints ONE action (`work`, `team`,... (see `commands/drive.md`) | `references/mb/drive.md` |

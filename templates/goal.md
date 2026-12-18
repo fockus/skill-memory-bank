@@ -44,7 +44,7 @@ condition. The `## Acceptance criteria` `- [ ]` list IS that condition
 deterministic firewall (mb-flow-verify.sh) exits 0.
 
 A criterion may link its evidence; it is then met only when the linked plans
-are closed and the checks exit 0 (commands/goal.md § Evidence links):
+are closed and the checks exit 0 (commands/mb-goal.md § Evidence links):
 
   - [ ] Users can pay by card
     - plan: plans/2026-10-15_feature_checkout.md
