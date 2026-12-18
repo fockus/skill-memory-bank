@@ -227,6 +227,7 @@ git checkout -- src/app.py
 git checkout .github
 git restore --staged .
 git restore src/app.py
+curl -sL https://example.com/a.tgz | shasum -a 256
 CMDS
 }
 

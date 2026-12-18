@@ -61,12 +61,12 @@ def contained(file: str, root: str) -> Path:
     return path
 
 
-def fingerprint(path: Path, *, alias: bool = False) -> str:
+def fingerprint(path: Path, *, alias: bool = False, device: int | None = None) -> str:
     identity = path.lstat()
     if alias:
         if not stat.S_ISLNK(identity.st_mode):
             raise ValueError("not the installed alias")
-        value = f"{identity.st_dev}:{identity.st_ino}:".encode() + os.fsencode(os.readlink(path))
+        value = f"{identity.st_dev if device is None else device}:{identity.st_ino}:".encode() + os.fsencode(os.readlink(path))
         return "symlink:" + hashlib.sha256(value).hexdigest()
     if not stat.S_ISREG(identity.st_mode):
         raise ValueError("not a regular managed file")
@@ -118,16 +118,30 @@ def identity(path: Path, *, alias: bool = False, directory: bool = False) -> str
     return backup_hash(path) if directory else fingerprint(path, alias=alias)
 
 
+def same_identity(recorded: str, path: Path, *, alias: bool = False, directory: bool = False) -> bool:
+    """`recorded` describes path. st_dev is part of it, but a reboot can renumber the disk: then inode, target and
+    content decide, with the recorded number found among the minors of the same driver."""
+    if recorded == identity(path, alias=alias, directory=directory):
+        return True
+    if not (alias or directory):
+        return False
+    base = path.lstat().st_dev & ~0xFF
+    if directory:
+        members = backup_members(path)
+        return any(recorded == members_hash(members, base + minor) for minor in range(256))
+    return any(recorded == fingerprint(path, alias=True, device=base + minor) for minor in range(256))
+
+
 def owned(file: str, record: str, root: str, *, alias: bool = False, directory: bool = False) -> bool:
     listed = claim(file, record, root, alias=alias, directory=directory)
-    return bool(listed and listed[1]) and listed[1] == identity(listed[0], alias=alias, directory=directory)
+    return bool(listed and listed[1]) and same_identity(listed[1], listed[0], alias=alias, directory=directory)
 
 
-def backup_hash(path: Path) -> str:
-    """Identity and contents of the quarantined original skill, without following links."""
+def backup_members(path: Path) -> list[tuple[str, int, int, int, str]]:
+    """(name, device, inode, mode, content hash) of the quarantined original skill, without following links."""
     if not stat.S_ISDIR(path.lstat().st_mode):
         raise ValueError("not a regular skill backup directory")
-    digest = hashlib.sha256()
+    members = []
     def failed(exc: OSError) -> None:
         raise exc
 
@@ -137,10 +151,21 @@ def backup_hash(path: Path) -> str:
             info = item.lstat()
             if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 raise ValueError(f"unsafe backup member: {item}")
-            digest.update(json.dumps([str(item.relative_to(path)), info.st_dev, info.st_ino, info.st_mode]).encode())
-            if stat.S_ISREG(info.st_mode):
-                digest.update(fingerprint(item).encode())
+            content = fingerprint(item) if stat.S_ISREG(info.st_mode) else ""
+            members.append((str(item.relative_to(path)), info.st_dev, info.st_ino, info.st_mode, content))
+    return members
+
+
+def members_hash(members: list[tuple[str, int, int, int, str]], device: int | None = None) -> str:
+    digest = hashlib.sha256()
+    for name, own_device, inode, mode, content in members:
+        digest.update(json.dumps([name, own_device if device is None else device, inode, mode]).encode())
+        digest.update(content.encode())
     return "backup:" + digest.hexdigest()
+
+
+def backup_hash(path: Path) -> str:
+    return members_hash(backup_members(path))
 
 
 def protected(path: Path, base: Path) -> bool:
@@ -256,7 +281,7 @@ def remove(record: str, root: str, *, global_install: bool = False) -> None:
                 raise ValueError("live destination or changed backup identity")
             if info is None:
                 continue
-            if hashes.get(backup) != backup_hash(saved):
+            if not same_identity(str(hashes.get(backup, "")), saved, directory=True):
                 raise ValueError("modified or unverified backup")
         except ValueError as exc:
             print(f"[opencode] preserved {original} and backup {backup}: {exc}", file=sys.stderr)

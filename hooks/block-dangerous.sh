@@ -82,7 +82,7 @@ if echo "$COMMAND" | grep -qEi 'kill\s+-9\s+-1|killall\s+-9'; then
 fi
 
 # BLOCK: curl/wget pipe to shell without review
-if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)|wget\s+.*\|\s*(bash|sh|zsh)'; then
+if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)|wget\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)'; then
   echo "BLOCKED: piping remote script to shell — review script first" >&2
   exit 2
 fi

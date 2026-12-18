@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- The installer recognizes its own OpenCode link and backup after a reboot renumbered the disk; it refused every later upgrade.
+- `block-dangerous.sh` no longer takes `curl … | shasum` for a pipe into a shell.
+
 ## [5.8.2] — 2026-12-19
 
 - Claude Code: `/mb work` follows `references/claude/work.md` (AGR-158…160). The main session does standard work itself; large and extra plans run in the native Workflow `workflows/mb-work.js` (verifier and review side by side, one fix, one re-check, the decision from the gate's exit code; ensemble and judge for `extra` only). Other hosts keep the `commands/work.md` loop. Old behaviour on Claude Code: `--review`, `--judge` or `--stages`.
