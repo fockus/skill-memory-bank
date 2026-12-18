@@ -15,14 +15,17 @@ suite="$1" k="${2:-1}" n="${3:-1}"
 jobs="$(getconf _NPROCESSORS_ONLN)"
 
 # Files of shard k: greedy balance, heaviest file first onto the lightest shard.
-# Weight = test count; a `file_tags=slow` bats file counts 5x (install-heavy).
+# Weight = test count; a `file_tags=slow` bats file counts 5x (install-heavy), a module of
+# _SLOW_MODULES in tests/pytest/conftest.py 10x (one shard with both big installers ran into the 45 min limit).
 # ponytail: test count stands in for runtime; feed real per-file timings if shards drift apart.
 shard() {
-  local pattern="$1" f c
+  local pattern="$1" f c slow
   shift
+  slow="$(sed -n '/^_SLOW_MODULES = /,/^})/p' tests/pytest/conftest.py)"
   for f in "$@"; do
     c="$(grep -cE "$pattern" "$f" || true)"
     if grep -q 'file_tags=slow' "$f"; then c=$((c * 5)); fi
+    case "$slow" in *"\"$(basename "$f" .py)\""*) c=$((c * 10)) ;; esac
     printf '%s %s\n' "$c" "$f"
   done | sort -k1,1nr -k2 | awk -v k="$k" -v n="$n" '
     { i = 1; for (j = 2; j <= n; j++) if (load[j] < load[i]) i = j
