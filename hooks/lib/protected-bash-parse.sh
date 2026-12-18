@@ -33,7 +33,8 @@ def add_sed_operands(text: str) -> None:
         lexer.commenters = ''  # `#` inside a word is no comment; a real one only adds words
         tokens = list(lexer)
     except ValueError:  # an open quote, e.g. an apostrophe in a comment
-        tokens = re.findall(r"[();<>|&]+|[^\s();<>|&'\"]+", text)
+        words = re.findall(r"""[();<>|&]+|(?:'[^']*'|"[^"]*"|[^\s();<>|&'"])+""", text)
+        tokens = [re.sub("['\"]", "", word) for word in words]
     args = None
     for token in [*tokens, ";"]:
         if token != text and re.search(r"\s", token):  # quoted code: `bash -c "sed -i … .env"`

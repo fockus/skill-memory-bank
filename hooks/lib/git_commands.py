@@ -24,10 +24,11 @@ def _name(word: str) -> str:
     return word.lstrip("\\").rsplit("/", 1)[-1]
 
 
-def _heredoc(text: str, i: int) -> tuple[str, int]:
-    """Delimiter of the `<<` at i, quotes removed, and the position after it."""
+def _heredoc(text: str, i: int) -> tuple[str, bool, int]:
+    """Delimiter of the `<<` at i, whether its body is expanded, and the position after it."""
     m = re.compile(r"<<-?[ \t]*((?:\\.|'[^']*'|\"[^\"]*\"|[^\s'\"\\<>|&;()])+)").match(text, i)
-    return (re.sub(r"[\\'\"]", "", m[1]), m.end()) if m else ("", i + 2)
+    name = re.sub(r"[\\'\"]", "", m[1]) if m else ""
+    return name, bool(m) and name == m[1], m.end() if m else i + 2
 
 
 ARITHMETIC = re.compile(r"\$?\(\((?:[^()$`]|\$(?!\()|\([^()$`]*\))*\)\)")  # without a substitution
@@ -38,12 +39,12 @@ def commands(text: str) -> list[list[str]]:
     return _parse(text, 0, False, set())[0]
 
 
-def _quoted(text: str, i: int, open_quotes: set[int]) -> tuple[str, list[list[str]], int] | None:
-    """The double-quoted string at i: its text, the commands of its substitutions, the position after it."""
+def _quoted(text: str, i: int, open_quotes: set[int], end: str = '"') -> tuple[str, list[list[str]], int] | None:
+    """The string from i to `end`: its text, the commands of its substitutions, the position after it."""
     start, found, i = i, [], i + 1
     while i < len(text) and start not in open_quotes:
-        if text[i] == '"':
-            return text[start + 1 : i], found, i + 1
+        if text[i] == end:
+            return re.sub(r'\\(["\\$`])', r"\1", text[start + 1 : i]), found, i + 1
         if text[i] == "\\":
             i += 2
         elif m := ARITHMETIC.match(text, i) if text[i] == "$" else None:
@@ -52,7 +53,7 @@ def _quoted(text: str, i: int, open_quotes: set[int]) -> tuple[str, list[list[st
             inner, i = _parse(text, i + 2, True, open_quotes)
             found += inner
         elif text[i] == "`" and (m := re.compile(r"`((?:\\.|[^`\\])*)`", re.S).match(text, i)):
-            found += commands(m[1])
+            found += commands(re.sub(r"\\([\\$`])", r"\1", m[1]))
             i = m.end()
         else:
             i += 1
@@ -65,7 +66,7 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
     out: list[list[str]] = [[]]
     inner: list[list[str]] = []  # what `"$(…)"` runs
     word: str | None = None
-    docs: list[str] = []
+    docs: list[tuple[str, bool]] = []
     line = depth = 0  # line: index in `out` of the first command of this line
 
     def end_word() -> None:
@@ -106,18 +107,21 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             i += 3
         elif text.startswith("<<", i):
             end_word()
-            doc, i = _heredoc(text, i)
-            docs += [doc] if doc else []
+            doc, expands, i = _heredoc(text, i)
+            docs += [(doc, expands)] if doc else []
         elif ch == "\n":
             end_command()
-            runs = any(_name(w) in SHELLS for cmd in out[line:] for w in cmd)
+            runs = any(_name(w) in RUNNERS for cmd in out[line:] for w in cmd)
             i += 1
-            for doc in docs:
+            for doc, expands in docs:
                 m = re.compile(rf"^[ \t]*{re.escape(doc)}[ \t]*$", re.M).search(text, i)
                 if not m:  # never closed: perhaps no here-document at all, so the rest stays visible
                     break
+                body = text[i : m.start()]
                 if runs:
-                    out[-1:] = [*commands(text[i : m.start()]), []]
+                    out[-1:] = [*commands(body), []]
+                elif expands and (span := _quoted(f"\0{body}\0", 0, set(), "\0")):
+                    inner += span[1]
                 i = m.end()
             docs, line = [], len(out) - 1
         elif ch in ";|()`":

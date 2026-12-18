@@ -39,6 +39,9 @@ from git_commands import calls  # noqa: E402
         ('echo "$((1 << 2))"\ngit push', [("publish", "/r")]),
         ("echo $((1 << $(git push)))", [("publish", "/r")]),
         ('echo "$((1 + $(git push)))"', [("publish", "/r")]),
+        ('bash -c "bash -c \\"git push\\""', [("publish", "/r")]),
+        ("cat <<EOF\n$(git push)\nEOF", [("publish", "/r")]),
+        ("cat <<EOF | xargs -0 fish -c\ngit push\nEOF", [("publish", "/r")]),
         ("cat <<EOF\ngit push", [("publish", "/r")]),
         ("cat <<E\"O\"F\nbody\nEOF\ngit push", [("publish", "/r")]),
         ('"$(' * 40 + "\ngit push", [("publish", "/r")]),
@@ -63,6 +66,7 @@ def test_a_git_call_is_seen_in_its_own_repository(command, expected):
         'grep -n "git commit" README.md',
         "echo \"$(cat <<'EOF'\nsay \"git push\"; git push (now\nEOF\n)\"",
         "cat <<E'O'F\ngit push\nEOF",
+        "cat <<'EOF'\n$(git push)\nEOF",
     ],
 )
 def test_text_and_other_git_commands_are_no_call(command):

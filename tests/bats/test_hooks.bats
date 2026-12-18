@@ -253,6 +253,8 @@ echo "git reset --hard" | sh; true
 (echo "git reset --hard" | sh)
 x="$(bash -c 'git reset --hard')"
 x="`sh -c 'git reset --hard'`"
+bash -c "bash -c \"git reset --hard\""
+g'i't reset --hard
 python3 -c "import os; os.system('git reset --hard')"
 CMDS
 }
@@ -269,6 +271,6 @@ CMDS
 
 @test "block-dangerous: without the parser the raw text is checked" {
   cp "$BD" "$BATS_TEST_TMPDIR/block-dangerous.sh"
-  run_hook "$BATS_TEST_TMPDIR/block-dangerous.sh" "$(payload_bash "git reset --hard")"
+  run_hook "$BATS_TEST_TMPDIR/block-dangerous.sh" "$(payload_bash "true;git 'reset' --hard")"
   [ "$status" -eq 2 ]
 }

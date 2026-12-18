@@ -10,11 +10,11 @@ COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 [ -z "$COMMAND" ] && exit 0
 
 # The git checks read BARE, one simple command per line: quoted text (a commit message, a grep pattern) is data,
-# unless a shell or an interpreter runs it. Without the parser the raw text is checked, which only blocks more.
+# unless a shell or an interpreter runs it. Without the parser every quoted text is checked as a command.
 BARE=""
-if [[ "$COMMAND" == *[gG][iI][tT]* ]]; then
+if printf '%s' "$COMMAND" | tr -d "\"'\\\\\n" | grep -qi git; then
   BARE=$(printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/git_commands.py" --lines 2>/dev/null) \
-    || BARE="$COMMAND"
+    || BARE=$(printf '%s' "$COMMAND" | tr "\"';&|" '  \n\n\n')
 fi
 
 # git_lines <subcommand> — the lines that run it, with any global options (-C <dir>, -c <k=v>, …).
