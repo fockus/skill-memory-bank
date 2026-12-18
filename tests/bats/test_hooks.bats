@@ -235,6 +235,7 @@ CMDS
 git commit -m "docs: never run git push --force origin main"
 grep -n 'git reset --hard HEAD~1' README.md
 git commit -m "hooks: explain git commit --no-verify"
+git commit -m 'the `sh` wrapper no longer runs git reset --hard'
 CMDS
   run_hook "$BD" "$(payload_bash "$(printf "python3 - <<'E'\nfor c in ['git push --force origin main']:\n  print(c)\nE")")"
   [ "$status" -eq 0 ]
@@ -247,6 +248,11 @@ bash -lc "git reset --hard"
 bash -o pipefail -c "git reset --hard"
 echo "git reset --hard" | bash
 bash <<< "git push --force origin main"
+bash<<<"git reset --hard"
+echo "git reset --hard" | sh; true
+(echo "git reset --hard" | sh)
+x="$(bash -c 'git reset --hard')"
+x="`sh -c 'git reset --hard'`"
 python3 -c "import os; os.system('git reset --hard')"
 CMDS
 }

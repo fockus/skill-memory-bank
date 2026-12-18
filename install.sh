@@ -378,7 +378,7 @@ Options:
                           memory, subagent dispatch, GraphRAG promotion)
                           without an interactive prompt. Bare flag accepts
                           every offered host; a comma list (e.g. pi,opencode)
-                          scopes acceptance to those hosts only. `none` is the
+                          scopes acceptance to those hosts only. \`none\` is the
                           explicit opt-out. Same effect as the MB_WITH_EXTENSIONS
                           env var. Ignored unless --clients includes pi and/or
                           opencode. Recorded extension consent survives reinstall.

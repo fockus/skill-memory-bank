@@ -61,7 +61,8 @@ export async function registerNativeCommands(pi, skillDir, resolveLaunch) {
     if (!bank) throw new Error(`Memory bank absent: ${resolve(cwd, '.memory-bank')}`);
     return bank;
   };
-  const templates = new Set((await readdir(join(skillDir, 'commands'))).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)));
+  // A file that needs the mb- prefix in Claude Code (mb-goal.md) is still `/mb goal` and `/mb-goal` here.
+  const templates = new Map((await readdir(join(skillDir, 'commands'))).filter(f => f.endsWith('.md')).map(f => [f.slice(0, -3).replace(/^mb-/, ''), f]));
   const handle = async (command, raw, ctx) => {
     if (command === 'work' || command === 'verify') {
       // Cancel must not pay the argv-decoder subprocess latency; a late abort can
@@ -98,7 +99,7 @@ export async function registerNativeCommands(pi, skillDir, resolveLaunch) {
       return;
     }
     if (!templates.has(command) || command === 'mb') throw new Error(`Unknown MB command: ${command}`);
-    const instructions = await readFile(join(skillDir, 'commands', `${command}.md`), 'utf8');
+    const instructions = await readFile(join(skillDir, 'commands', templates.get(command)), 'utf8');
     pi.sendUserMessage(`${instructions}\n\nArguments (data): ${JSON.stringify(raw)}`);
   };
   pi.registerCommand('mb', { description: 'Native Memory Bank mechanics and explicit agentic templates',
@@ -106,7 +107,7 @@ export async function registerNativeCommands(pi, skillDir, resolveLaunch) {
       const match = args.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/);
       return handle(match?.[1] || 'context', match?.[2] || '', ctx);
     } });
-  for (const name of templates) {
+  for (const name of templates.keys()) {
     if (name === 'mb') continue;
     pi.registerCommand(`mb-${name}`, { description: `Memory Bank ${name} (${['work', 'start'].includes(name) ? 'native' : 'agentic'})`,
       handler: (args, ctx) => handle(name, args, ctx) });

@@ -22,17 +22,48 @@ def _name(word: str) -> str:
 
 
 def _heredoc(text: str, i: int) -> tuple[str, int]:
-    """Delimiter of the `<<` at i and the position after it."""
-    m = re.compile(r"<<-?[ \t]*(['\"]?)([^\s'\"<>|&;()]+)\1").match(text, i)
-    return (m[2].lstrip("\\"), m.end()) if m else ("", i + 2)
+    """Delimiter of the `<<` at i, quotes removed, and the position after it."""
+    m = re.compile(r"<<-?[ \t]*((?:\\.|'[^']*'|\"[^\"]*\"|[^\s'\"\\<>|&;()])+)").match(text, i)
+    return (re.sub(r"[\\'\"]", "", m[1]), m.end()) if m else ("", i + 2)
+
+
+ARITHMETIC = re.compile(r"\$?\(\((?:[^()]|\([^()]*\))*\)\)")
 
 
 def commands(text: str) -> list[list[str]]:
     """The simple commands of a script as word lists, quotes removed."""
+    return _parse(text, 0, False, set())[0]
+
+
+def _quoted(text: str, i: int, open_quotes: set[int]) -> tuple[str, list[list[str]], int] | None:
+    """The double-quoted string at i: its text, the commands of its substitutions, the position after it."""
+    start, found, i = i, [], i + 1
+    while i < len(text) and start not in open_quotes:
+        if text[i] == '"':
+            return text[start + 1 : i], found, i + 1
+        if text[i] == "\\":
+            i += 2
+        elif m := ARITHMETIC.match(text, i) if text[i] == "$" else None:
+            i = m.end()
+        elif text.startswith("$(", i):
+            inner, i = _parse(text, i + 2, True, open_quotes)
+            found += inner
+        elif text[i] == "`" and (m := re.compile(r"`((?:\\.|[^`\\])*)`", re.S).match(text, i)):
+            found += commands(m[1])
+            i = m.end()
+        else:
+            i += 1
+    open_quotes.add(start)  # tried once: nested open quotes stay cheap
+    return None
+
+
+def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list[list[str]], int]:
+    """Commands from i to the end, or to the `)` that closes a `$(` when nested, and the position after it."""
     out: list[list[str]] = [[]]
+    inner: list[list[str]] = []  # what `"$(…)"` runs
     word: str | None = None
     docs: list[str] = []
-    line = i = 0  # line: index in `out` of the first command of this line
+    line = depth = 0  # line: index in `out` of the first command of this line
 
     def end_word() -> None:
         nonlocal word
@@ -52,14 +83,21 @@ def commands(text: str) -> list[list[str]]:
                 word = (word or "") + text[i + 1 : i + 2]
             i += 2
         elif ch in "'\"":
-            m = re.compile(r"'([^']*)'" if ch == "'" else r'"((?:\\.|[^"\\])*)"', re.S).match(text, i)
-            if not m:  # an open quote: what follows may still run, so it stays visible
+            if ch == "'":
+                end = text.find("'", i + 1)
+                span = (text[i + 1 : end], [], end + 1) if end > 0 else None
+            else:
+                span = _quoted(text, i, open_quotes)
+            if not span:  # an open quote: what follows may still run, so it stays visible
                 i += 1
                 continue
-            word = (word or "") + m[1]
-            i = m.end()
+            word = (word or "") + span[0]
+            inner += span[1]
+            i = span[2]
         elif ch == "#" and word is None:
             i = (text.find("\n", i) + len(text) + 1) % (len(text) + 1)
+        elif text.startswith("((", i) and "<<" in ((m := ARITHMETIC.match(text, i)) or [""])[0]:
+            i = m.end()  # a shift, not a here-document
         elif text.startswith("<<<", i):
             end_word()
             i += 3
@@ -73,14 +111,18 @@ def commands(text: str) -> list[list[str]]:
             i += 1
             for doc in docs:
                 m = re.compile(rf"^[ \t]*{re.escape(doc)}[ \t]*$", re.M).search(text, i)
-                body = text[i : m.start() if m else len(text)]
-                i = m.end() if m else len(text)
+                if not m:  # never closed: perhaps no here-document at all, so the rest stays visible
+                    break
                 if runs:
-                    out[-1:] = [*commands(body), []]
+                    out[-1:] = [*commands(text[i : m.start()]), []]
+                i = m.end()
             docs, line = [], len(out) - 1
         elif ch in ";|()`":
             end_command()
             i += 1
+            if ch == ")" and nested and depth == 0:
+                break
+            depth += {"(": 1, ")": -1}.get(ch, 0)
         elif ch == "&":
             near = text[i - 1 : i] in ("<", ">") or text[i + 1 : i + 2] == ">"  # `2>&1`, `&>file`: no new command
             end_word() if near else end_command()
@@ -92,7 +134,7 @@ def commands(text: str) -> list[list[str]]:
             word = (word or "") + ch
             i += 1
     end_command()
-    return [c for c in out if c]
+    return [c for c in [*out, *inner] if c], i
 
 
 def calls(text: str, cwd: str) -> list[tuple[str, str]]:

@@ -11,14 +11,15 @@ COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 # The git checks read BARE, one simple command per line: quoted text with a space or a separator is data
 # (a commit message, a grep pattern) and becomes Q. Quoted code stays: $(…), and any quoted text when the
-# unquoted part runs a shell or an interpreter (`bash -o pipefail -c`, `… | sh`, `bash <<<`, `python -c`).
+# unquoted part or a "$(…)" runs a shell or an interpreter (`bash -o pipefail -c`, `… | sh`, `bash <<<`, `python -c`).
 BARE=$(echo "$INPUT" | jq -r '
   "\"(?<d>(\\\\.|[^\"\\\\])*)\"|\\x27(?<s>[^\\x27]*)\\x27" as $quoted
   | .tool_input.command
-  | if gsub($quoted; "Q") | test("(^|[\\s;&|(/])((ba|z|da|k|c|fi)?sh|eval|ssh|su|xargs)(\\s|$)|(python[0-9.]*|perl|ruby|node)\\s+(-\\S+\\s+)*-[ce]\\s")
+  | if gsub($quoted; if (.d // "") | test("\\$\\(|`") then .d else "Q" end)
+      | test("(^|[\\s;&|(/`])((ba|z|da|k|c|fi)?sh|eval|ssh|su|xargs)([\\s;&|()<>`]|$)|(python[0-9.]*|perl|ruby|node)\\s+(-\\S+\\s+)*-[ce]\\s")
     then gsub("[\"\\x27]"; "")
     else gsub($quoted; (.d // .s) as $q
-      | if ($q | test("[\\s;&|]")) and ($q | test("\\$\\(|`") | not) then "Q" else $q end)
+      | if ($q | test("[\\s;&|]")) and ((.d // "") | test("\\$\\(|`") | not) then "Q" else $q end)
     end' 2>/dev/null) || BARE="$COMMAND"
 # A redirection (`2>&1`, `&>log`) is no separator.
 BARE=$(printf '%s\n' "$BARE" | sed -E 's/[0-9]*[<>]&[0-9-]?/ /g; s/&>>?/ /g' | tr ';&|' '[\n*]')
@@ -26,7 +27,7 @@ BARE=$(printf '%s\n' "$BARE" | sed -E 's/[0-9]*[<>]&[0-9-]?/ /g; s/&>>?/ /g' | t
 # git_lines <subcommand> — the lines that run it, with any global options (-C <dir>, -c <k=v>, …).
 git_lines() {
   printf '%s\n' "$BARE" | grep -Ei \
-    "(^|[[:space:](/\\\\\`])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[^[:space:]]+))*[[:space:]]+$1([[:space:]]|\$)"
+    "(^|[[:space:](/<\\\\\`])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[^[:space:]]+))*[[:space:]]+$1([[:space:]]|\$)"
 }
 
 # BLOCK: destructive commands (exit 2)

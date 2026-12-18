@@ -11,6 +11,7 @@ repository), so nothing is written to the real one. Run it on an idle machine.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -91,8 +92,9 @@ def main(argv: list[str]) -> int:
             begin = time.perf_counter()
             running = [_start(command, repo, env) for command in commands]
             for process in running:
-                process.stdin.write(payload)
-                process.stdin.close()
+                with contextlib.suppress(BrokenPipeError):  # a hook may exit without reading its input
+                    process.stdin.write(payload)
+                    process.stdin.close()
             for process in running:
                 process.wait()
             together.append(time.perf_counter() - begin)

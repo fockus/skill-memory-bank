@@ -29,6 +29,14 @@ from git_commands import calls  # noqa: E402
         ("git commit -m \"$(cat <<'EOF'\nit's about git push\nEOF\n)\"", [("commit", "/r")]),
         ("cat <<< x; git push", [("publish", "/r")]),
         ("echo 'open; git push", [("publish", "/r")]),
+        ('x="$(git push)"', [("publish", "/r")]),
+        ('echo "a `git push` b"', [("publish", "/r")]),
+        ('echo "$(echo "$(git push)")"', [("publish", "/r")]),
+        ("echo $((1 << 2))\ngit push\n2))", [("publish", "/r")]),
+        ('echo "$((1 << 2))"\ngit push', [("publish", "/r")]),
+        ("cat <<EOF\ngit push", [("publish", "/r")]),
+        ("cat <<E\"O\"F\nbody\nEOF\ngit push", [("publish", "/r")]),
+        ('"$(' * 40 + "\ngit push", [("publish", "/r")]),
     ],
 )
 def test_a_git_call_is_seen_in_its_own_repository(command, expected):
@@ -48,6 +56,8 @@ def test_a_git_call_is_seen_in_its_own_repository(command, expected):
         "echo x # git push",
         "gh pr view",
         'grep -n "git commit" README.md',
+        "echo \"$(cat <<'EOF'\nsay \"git push\"; git push (now\nEOF\n)\"",
+        "cat <<E'O'F\ngit push\nEOF",
     ],
 )
 def test_text_and_other_git_commands_are_no_call(command):

@@ -100,8 +100,9 @@ def test_goal_collision_and_all_template_aliases(tmp_path):
     bank(tmp_path / ".memory-bank")
     result = host(tmp_path, tmp_path, args="goal quoted; value")
     assert "goal" not in result["commands"]
-    expected = {"mb-" + p.stem for p in (ROOT / "commands").glob("*.md") if p.stem != "mb"}
+    expected = {"mb-" + p.stem.removeprefix("mb-") for p in (ROOT / "commands").glob("*.md") if p.stem != "mb"}
     assert expected <= set(result["commands"]), result
+    assert not [c for c in result["commands"] if c.startswith("mb-mb-")]
     assert any(
         "quoted; value" in m.get("text", "") and "# /mb goal" in m.get("text", "")
         for m in result["messages"]
