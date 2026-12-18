@@ -1589,6 +1589,7 @@ def tintin_store(tmp_path_factory):
             "--prefix",
             str(store),
             TINTIN.removeprefix("npm:"),
+            "typebox@1.3.27",  # its peer, which --legacy-peer-deps leaves out; the version of the Pi SDK
             "--legacy-peer-deps",
             "--prefer-offline",
             "--no-audit",
