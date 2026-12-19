@@ -40,21 +40,23 @@ def _debug(label: str):
 def cmd_search(args) -> int:
     out = []
     timer = None
+    rebuild = None
     try:
         from searcher import resolve_backend, run_search
 
         backend = resolve_backend()
         index_dir = _index_dir(_mb_root())
-        auto = not os.environ.get("MB_SEMANTIC_BACKEND")
-        if auto and backend == "embeddings" and _needs_full_encode(index_dir):
-            # The auto-picked backend (AGR-148) never re-encodes the whole corpus inside
-            # a prompt (AGR-114): answer from the existing index with BM25 and let the
-            # rebuild run detached. An explicit choice keeps its own behaviour.
-            _rebuild_in_background(index_dir)
-            backend = "bm25"
-            timer = _arm_deadline(args.timeout, backend)
+        timer = _arm_deadline(args.timeout)  # covers catch-up + search
+        if backend == "embeddings":
+            # Encoding never runs inside a prompt (AGR-114): the host kills a slow hook and
+            # the work is lost. Answer from the index as it is, encode detached afterwards.
+            if _needs_full_encode(index_dir):
+                rebuild = "--full"
+                if not os.environ.get("MB_SEMANTIC_BACKEND"):  # auto-picked (AGR-148)
+                    backend = "bm25"
+            elif (index_dir / ".dirty").exists():
+                rebuild = "--incremental"
         else:
-            timer = _arm_deadline(args.timeout, backend)  # covers catch-up + search
             _catchup(index_dir, backend)
         out = run_search(
             index_dir,
@@ -69,29 +71,44 @@ def cmd_search(args) -> int:
     finally:
         if timer is not None:
             timer.cancel()
+    if rebuild:  # after the search: both need the machine-wide model lock
+        _rebuild_in_background(index_dir, rebuild)
     print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
 def _catchup(index_dir, backend: str) -> int:
-    """Catch-up reindex (I-132) when the index is marked dirty or missing.
-
-    Runs for BOTH backends so a `.dirty` marker never rots: BM25 is chunk-only
-    (no model); embeddings additionally takes the machine-wide model lock
-    inside ``index_sources``. All locks are non-blocking — a busy writer means
-    we just search the stale index and leave the marker for the next call."""
+    """Inline BM25 catch-up (I-132) when the index is marked dirty or missing: chunk-only,
+    no model. A busy writer means we just search the stale index and leave the marker for
+    the next call. Embeddings catch up in the background instead."""
     try:
         idx = Path(index_dir)
         if not (idx / ".dirty").exists() and (idx / "meta.jsonl").exists():
             return 0
-        from indexer import index_sources
-
-        res = index_sources(_mb_root(), idx, sources=None, full=False, backend=backend)
-        if not res.get("skipped"):
-            (idx / ".dirty").unlink(missing_ok=True)
+        _reindex_all(idx, backend=backend)
     except Exception:
         _debug("catchup")
     return 0
+
+
+def _reindex_all(idx: Path, full: bool = False, backend=None) -> bool:
+    """Index every source and consume `.dirty`. False when a lock was busy. A marker touched
+    while we were indexing stays: that change may not be in the index yet."""
+    from indexer import index_sources
+
+    def stamp():
+        try:
+            return (idx / ".dirty").stat().st_mtime_ns
+        except OSError:
+            return None
+
+    before = stamp()
+    res = index_sources(_mb_root(), idx, sources=None, full=full, backend=backend)
+    if res.get("skipped"):
+        return False
+    if before is not None and stamp() == before:
+        (idx / ".dirty").unlink(missing_ok=True)
+    return True
 
 
 REBUILD_MARK = ".rebuild-requested"
@@ -111,8 +128,8 @@ def _needs_full_encode(index_dir) -> bool:
     return model != want or not (idx / "vectors.npy").exists()
 
 
-def _rebuild_in_background(index_dir) -> None:
-    """Start `reindex --full` on the embeddings backend detached, at most once per
+def _rebuild_in_background(index_dir, mode: str) -> None:
+    """Start `reindex <mode>` on the embeddings backend detached, at most once per
     maintenance window: the mark stops every following prompt from starting another
     while one runs; the indexer's write lock still guards against a concurrent writer.
     ponytail: a failed rebuild is retried only after the window (MAINTENANCE_TIMEOUT)."""
@@ -132,8 +149,13 @@ def _rebuild_in_background(index_dir) -> None:
         mark.write_text(str(os.getpid()))
         script = os.environ.get("MB_SEMANTIC_REBUILD_BIN") or str(Path(__file__).resolve())
         subprocess.Popen(
-            [sys.executable, script, "reindex", "--full"],
-            env={**os.environ, "MB_ROOT": str(_mb_root()), "MB_SEMANTIC_BACKEND": "embeddings"},
+            [sys.executable, script, "reindex", mode],
+            env={
+                **os.environ,
+                "MB_ROOT": str(_mb_root()),
+                "MB_SEMANTIC_BACKEND": "embeddings",
+                "MB_SEMANTIC_LOCK_WAIT": "30",  # a timed-out search holds the lock until exit
+            },
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -143,12 +165,10 @@ def _rebuild_in_background(index_dir) -> None:
         _debug("rebuild")
 
 
-def _arm_deadline(timeout: float, backend: str):
+def _arm_deadline(timeout: float, grace: float = 5.0):
     """Hard process deadline (I-132): a stuck native model load must never
     outlive its budget as a multi-GB zombie. Fires only when the normal path is
-    stuck — emits an empty result and force-exits the whole process. The
-    embeddings budget is larger (model load + catch-up embedding) but still a
-    hard bound; the singleton model lock keeps concurrent callers on BM25."""
+    stuck — emits an empty result and force-exits the whole process."""
     import threading
 
     def _kill():
@@ -156,7 +176,6 @@ def _arm_deadline(timeout: float, backend: str):
         sys.stdout.flush()
         os._exit(0)
 
-    grace = 120.0 if backend == "embeddings" else 5.0
     t = threading.Timer(float(timeout) + grace, _kill)
     t.daemon = True
     t.start()
@@ -172,7 +191,7 @@ def _maintenance_deadline():
     from searcher import resolve_backend
 
     timeout = float(os.environ.get("MB_SEMANTIC_MAINTENANCE_TIMEOUT", "300"))
-    return _arm_deadline(timeout, resolve_backend())
+    return _arm_deadline(timeout, 120.0 if resolve_backend() == "embeddings" else 5.0)
 
 
 def cmd_stats(args) -> int:
@@ -203,12 +222,16 @@ def cmd_index(args) -> int:
 
 
 def cmd_reindex(args) -> int:
+    import time
+
     timer = None
     try:
-        from indexer import index_sources
-
         timer = _maintenance_deadline()
-        index_sources(_mb_root(), _index_dir(_mb_root()), sources=None, full=args.full)
+        give_up = time.monotonic() + float(os.environ.get("MB_SEMANTIC_LOCK_WAIT", "0"))
+        while not _reindex_all(_index_dir(_mb_root()), full=args.full):
+            if time.monotonic() >= give_up:
+                break
+            time.sleep(0.5)
     except Exception:
         _debug("reindex")
     finally:

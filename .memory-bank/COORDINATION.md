@@ -154,10 +154,10 @@ quarantine in `install.sh` after a concurrent revert. Scoped files touched by th
 Verification: `bats tests/e2e/test_install_uninstall.bats --filter 'OpenCode skill|legacy ~/.opencode'`
 PASS 3/3; `shellcheck -x install.sh` PASS; `bats tests/bats/test_mb_agent_caps.bats` PASS 19/19;
 `bats tests/bats/test_opencode_adapter.bats` PASS 46/46. Real cleanup applied after user approval:
-`/Users/fockus/.opencode/plugins/memory-bank.js` moved to
-`/Users/fockus/.opencode/.memory-bank-backups/plugins/memory-bank.js.pre-mb-backup.1784121581`.
+`~/.opencode/plugins/memory-bank.js` moved to
+`~/.opencode/.memory-bank-backups/plugins/memory-bank.js.pre-mb-backup.1784121581`.
 `opencode debug config` now lists only the project plugin
-`/Users/fockus/Apps/skill-memory-bank/.opencode/plugins/memory-bank.js`.
+`~/Apps/skill-memory-bank/.opencode/plugins/memory-bank.js`.
 
 COMMIT: `b55d6c0` (`fix(opencode): harden parity install and dispatch`). Scoped files:
 `adapters/opencode.sh`, `install.sh`, `scripts/mb-agent-caps.sh`,
@@ -2146,10 +2146,10 @@ Baseline на 0c0e50a (macOS, .venv python 3.14, bats 1.13.0):
 Работа графа в main проверена: 40 файлов графа без наших правок совпадают байт в байт, в 11 общих файлах сняты только строки, которые меняли мы.
 
 ## ACK · 2026-10-02 · Harness: native Codex hooks
-Подтверждаю действующий FREEZE на деструктивные git-операции. По запросу пользователя из Harness добавляю adapters/codex-native-hooks.py, hooks/mb-codex.py, tests/pytest/test_codex_native_hooks.py, references/codex-native-hooks.md и короткую ссылку в SKILL.md. Старые адаптеры и graph-semantic-adoption не меняю. Проверки и план: /Users/anton-one/Apps/harness/.memory-bank/plans/2026-10-02_fix_codex-memory-bank-hooks.md.
+Подтверждаю действующий FREEZE на деструктивные git-операции. По запросу пользователя из Harness добавляю adapters/codex-native-hooks.py, hooks/mb-codex.py, tests/pytest/test_codex_native_hooks.py, references/codex-native-hooks.md и короткую ссылку в SKILL.md. Старые адаптеры и graph-semantic-adoption не меняю. Проверки и план: ~/Apps/harness/.memory-bank/plans/2026-10-02_fix_codex-memory-bank-hooks.md.
 
 ## ACK · 2026-10-05 · Pi native integration — scoped adapter work, freeze preserved
-Pi native-integration session, requested and design-approved by Anton on 2026-10-05. ACK the active FREEZE: no rebase/reset/checkout/whole-tree stash, no commits or publication during this task. One writer, no concurrent product edits.
+Pi native-integration session, requested and design-approved by the owner on 2026-10-05. ACK the active FREEZE: no rebase/reset/checkout/whole-tree stash, no commits or publication during this task. One writer, no concurrent product edits.
 New scope: adapters/pi_native_*.ts|mjs, references/pi-native-integration.md, tests/pytest/test_pi_native_*.py and dedicated Pi test harness; existing Pi session/graph/subagent adapters and _lib_pi_{extensions,subagent,global}.sh only as required. Existing changes in semantic_index.py, install.sh, agents, hooks/mb-session-start.sh, hooks/mb-graph-nudge.sh, SKILL.md, commands/mb.md are foreign: do not overwrite; shared modifications need baseline comparison and explicit coordination. Prefer new narrowly scoped files and adapter-specific helpers. Baseline will capture all tracked/untracked content hashes and diff before any implementation. Planning/progress records are scoped additions; existing historical content stays intact. Installer tests run in sandboxed HOME. Product acceptance requires native commands, capture/restore/compaction, vector search, graph hooks, pi-subagents dispatch and negative review gates; no new libraries or optional wiki generation.
 
 ## ACK · 2026-10-05 · Pi native dual-backend scope; checkpoint preserved
@@ -2160,7 +2160,7 @@ Real host install/reload remains parent-owned after Stage 5 candidate gates; san
 
 ## STATUS · 2026-10-05 · Pi native timeout; partial checkpoint retained; same-protocol recovery
 Both original workflow b84105c3-491b-454e-8d2a-ad99bfa249e3 and Stage 1 child 51fc7ad7-e0fc-425e-a9db-eab9293f89b8 are terminal failed after the 3600000ms child deadline. Status confirmed process terminal observed and no active async capacity in this parent. No writer is active in this lane.
-Parent captured owned product files/hashes, partial-owned.diff, repo status, original Nico-only implementation report and terminal receipt under reports/pi-native-integration/timeout-20261005/. Shared cwd is /Users/anton-one/Apps/skill-memory-bank, branch main, ref e351a17b8f114bb985dcc2efbdd5709c731736e6, dirty; no worktree or destructive repair. All previous freezes and foreign ownership remain in effect.
+Parent captured owned product files/hashes, partial-owned.diff, repo status, original Nico-only implementation report and terminal receipt under reports/pi-native-integration/timeout-20261005/. Shared cwd is ~/Apps/skill-memory-bank, branch main, ref e351a17b8f114bb985dcc2efbdd5709c731736e6, dirty; no worktree or destructive repair. All previous freezes and foreign ownership remain in effect.
 AGR-057 scope handoff and plan synchronization are complete; five stages remain 0/5 accepted. workflow-dual-recovery.js is a validated same-protocol continuation: first attempt retained resume of the EXACT known child, preserve model/tools/session lineage and existing MB slot, new output labels, then independent verify/Codex review/judge/parent gates. No silent fallback, duplicate writer, state reset, original-evidence rewrite or real-host installation. Resume eligibility rejection or other infrastructure failure stops this recovery and is escalated.
 
 ## STATUS · 2026-10-05 · Pi dual-backend: explicit pause at host-binding blocker, Q-002

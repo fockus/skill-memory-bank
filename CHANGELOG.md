@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- The memory-recall hook no longer encodes new notes inside a prompt: it answers from the existing index and updates the embeddings in the background. The host killed the hook at its time limit, and the work started over on the next prompt. When the model misses its time budget, the hook answers with BM25 instead of nothing.
+
 ## [5.8.3] — 2026-12-19
 
 - The installer recognizes its own OpenCode link and backup after a reboot renumbered the disk; it refused every later upgrade.

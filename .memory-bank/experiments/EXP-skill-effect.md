@@ -531,7 +531,7 @@ per run.
 ### Start command (for the owner)
 
 ```sh
-cd /Users/fockus/Apps/skill-memory-bank
+cd ~/Apps/skill-memory-bank
 bash tools/skill_benchmark/pilot/pilot.sh login   # once: paste the OpenCode Go key when Pi asks; it is stored only in ~/skill-benchmark-pilot-login
 bash tools/skill_benchmark/pilot/pilot.sh run     # DeepSeek V4.1 Flash, arms none and head, then host grading and the score table
 ```

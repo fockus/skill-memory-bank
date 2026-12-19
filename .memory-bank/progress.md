@@ -910,7 +910,7 @@
   - `ruff check settings tests/pytest memory_bank_skill` -> All checks passed!
   - `bash -n install.sh uninstall.sh hooks/*.sh scripts/*.sh adapters/*.sh` -> ok
   - `memory-bank doctor` -> `memory-bank-skill 3.1.0`
-  - `rg -n "[А-Яа-яЁё]" /Users/fockus/.local/pipx/venvs/memory-bank-skill/share/memory-bank-skill` -> no matches
+  - `rg -n "[А-Яа-яЁё]" ~/.local/pipx/venvs/memory-bank-skill/share/memory-bank-skill` -> no matches
 
 ## 2026-04-21
 
@@ -1912,10 +1912,10 @@ Legacy projects upgrade via `bash scripts/mb-spec-tasks-migrate.sh <topic> --app
 ## 2026-05-24
 
 ### Codex-only global install from fresh checkout
-- Cloned canonical repo `https://github.com/fockus/skill-memory-bank.git` into `/Users/fockus/Apps/skill-memory-bank` on `main` at `566d500`.
+- Cloned canonical repo `https://github.com/fockus/skill-memory-bank.git` into `~/Apps/skill-memory-bank` on `main` at `566d500`.
 - Repointed Codex global skill alias `~/.codex/skills/memory-bank` to this checkout, so future edits in the repo are picked up by Codex after restart.
 - Left the existing Claude/Cursor/Pi/OpenCode installation surfaces untouched because this session requested Codex-only setup.
-- Verified: `mb-deps-check.sh` passed with no missing deps; `python3 -m memory_bank_skill doctor` resolved bundle root to `/Users/fockus/Apps/skill-memory-bank`; `mb-context.sh --deep` loaded the active bank through the Codex alias.
+- Verified: `mb-deps-check.sh` passed with no missing deps; `python3 -m memory_bank_skill doctor` resolved bundle root to `~/Apps/skill-memory-bank`; `mb-context.sh --deep` loaded the active bank through the Codex alias.
 
 ## 2026-06-02
 
@@ -4157,7 +4157,7 @@ Remaining gaps: native event delivery needs user trust in /hooks; unrecorded con
 
 ## 2026-11-18 — team master-completion-wave1 · track E (DONE_WITH_CONCERNS)
 dynamic-flow T13: Pi and OpenCode sub-invoke
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E.md
 # Track E - dynamic-flow T13 (Pi/OpenCode sub-invoke)
 STATUS: DONE_WITH_CONCERNS
 
@@ -4171,7 +4171,7 @@ Concerns (Low): shellcheck on mb-fanout.sh clean; pi.sh/opencode.sh show only pr
 
 ## 2026-11-18 — team master-completion-wave1 · track A (DONE_WITH_CONCERNS)
 GraphRAG: nudge, cost-report graph share, work.md room
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A.md
 # Track A report — GraphRAG: nudge, cost-report graph share, work.md room
 
 STATUS: DONE_WITH_CONCERNS
@@ -4232,7 +4232,7 @@ The 2 pytest failures are identical before and after and are not mine: `test_pha
 
 ## 2026-11-18 — team master-completion-wave1 · track G (done)
 Pi settle-resume gate
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/G.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/G.md
 # Track G — Stage 20 Pi settle-resume gate: DONE_WITH_CONCERNS
 
 Files: adapters/pi_native_settle.mjs (new), adapters/pi_graph_rag_extension.ts (registers it),
@@ -4266,7 +4266,7 @@ logic by construction (it resumed on any fresh run).
 
 ## 2026-11-18 — team master-completion-wave1 · track D (DONE_WITH_CONCERNS)
 Split commands/mb.md for Opus 5.5 / Fable
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/D.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/D.md
 # Track D report — split commands/mb.md (master-completion Stage 12)
 
 STATUS: DONE_WITH_CONCERNS
@@ -4319,10 +4319,10 @@ Written: `commands/mb.md`, `references/mb/*.md` (48), `tests/pytest/mb_corpus.py
 
 ## 2026-11-18 — team master-completion-wave1 · track B (DONE)
 OpenSpec round-trip: decision draft
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B.md
 # Track B — OpenSpec round-trip: decision draft (master-completion Stage 8, first half)
 
-Files: /Users/fockus/Apps/skill-memory-bank/.memory-bank/context/openspec-adapter.md (only file edited): new section `## Round-trip (AGR-101)`, plus short pointers on D-01, the hard constraint, the out-of-scope line and OQ-1. No code, no tests, nothing staged.
+Files: ~/Apps/skill-memory-bank/.memory-bank/context/openspec-adapter.md (only file edited): new section `## Round-trip (AGR-101)`, plus short pointers on D-01, the hard constraint, the out-of-scope line and OQ-1. No code, no tests, nothing staged.
 
 Tests: n/a. This is a design-only stage with no code change, so it has no red→green step. Every claim about current behaviour cites a file and line in the section's "What the code does today" list (capability lost parse.py:135-148; kind lost convert.py:437-440/358-360/487-495; RENAMED not emitted on first import convert.py:372-383; _flatten convert.py:66-68; Covers/Role convert.py:529-530 and lost on re-import :261-264; OpenSpec ticks ignored convert.py:239-241/267-271; whole-file rewrite mb-openspec.py:331-344; resolver mb-work-resolve.sh:242-252, mb_work_source.py:16-18/42-68).
 
@@ -4357,7 +4357,7 @@ STATUS: DONE
 
 ## 2026-11-18 — team master-completion-wave1 · track A2 (DONE)
 GraphRAG: graph in every /mb work dispatch; dispatch status; Pi fixture
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A2.md
 # A2 report: master-completion Stages 5-6
 
 STATUS: DONE (Claude SubagentStart half recorded as unconfirmed, not wired)
@@ -4387,7 +4387,7 @@ SKILL.md still needs a link to references/work-loop-reference.md (Track A status
 
 ## 2026-11-18 — team master-completion-wave1 · track E2 (DONE_WITH_CONCERNS)
 dynamic-flow T14: critique, risk-find, final-report
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E2.md
 # E2 report — dynamic-flow T14
 
 STATUS: DONE_WITH_CONCERNS
@@ -4401,7 +4401,7 @@ STATUS: DONE_WITH_CONCERNS
 
 ## 2026-11-18 — team master-completion-wave1 · track F1 (DONE_WITH_CONCERNS)
 Close S7 svp-brief and S8 svp-contract-test-loop
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F1.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F1.md
 # F1 report: Stage 16, close S7 svp-brief and S8 svp-contract-test-loop
 
 STATUS: DONE_WITH_CONCERNS (S8 T5 verify line is a HANDOVER, not applied)
@@ -4433,7 +4433,7 @@ Spec-only change; the red was the validator output (rc=1 with the listed message
 
 ## 2026-11-18 — team master-completion-wave1 · track C (DONE)
 mb-team review until clean
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/C.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/C.md
 # Track C — mb-team review until clean (master-completion Stage 11, implementer step)
 
 STATUS: DONE_WITH_CONCERNS
@@ -4453,15 +4453,15 @@ STATUS: DONE_WITH_CONCERNS
 | nit: board BLOCKED not scoped to a team | Yes (`mb_team_status.py:101`, `mb_team_ops.py:48` match by track id only) | minor | Backlog. The fix would touch `mb_team_status.py`, which is 296 lines and close to the SRP limit |
 
 ## Files
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb_team_render.py`: `shlex.quote` on every path in a copy-paste command
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb-team-checkpoint.sh`: restore hint uses `%q`, git and arc on separate lines
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb_vcs.sh`: one header comment line (arc scoping is checked only against the shim)
-- `/Users/fockus/Apps/skill-memory-bank/commands/team.md`: §7 commit, arc caveat (2 lines)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/mb-team/design.md`: §C3 lock root, and the example path
-- `/Users/fockus/Apps/skill-memory-bank/tests/pytest/test_mb_team_render.py`: +1 test
-- `/Users/fockus/Apps/skill-memory-bank/tests/pytest/test_mb_team_config.py`: +1 test (see the concern about the formatter)
-- `/Users/fockus/Apps/skill-memory-bank/tests/bats/test_mb_team_checkpoint.bats`: +3 tests, no-push scope widened
-- `/Users/fockus/Apps/skill-memory-bank/tests/bats/test_mb_team_review.bats`: one assertion tightened
+- `~/Apps/skill-memory-bank/scripts/mb_team_render.py`: `shlex.quote` on every path in a copy-paste command
+- `~/Apps/skill-memory-bank/scripts/mb-team-checkpoint.sh`: restore hint uses `%q`, git and arc on separate lines
+- `~/Apps/skill-memory-bank/scripts/mb_vcs.sh`: one header comment line (arc scoping is checked only against the shim)
+- `~/Apps/skill-memory-bank/commands/team.md`: §7 commit, arc caveat (2 lines)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/mb-team/design.md`: §C3 lock root, and the example path
+- `~/Apps/skill-memory-bank/tests/pytest/test_mb_team_render.py`: +1 test
+- `~/Apps/skill-memory-bank/tests/pytest/test_mb_team_config.py`: +1 test (see the concern about the formatter)
+- `~/Apps/skill-memory-bank/tests/bats/test_mb_team_checkpoint.bats`: +3 tests, no-push scope widened
+- `~/Apps/skill-memory-bank/tests/bats/test_mb_team_review.bats`: one assertion tightened
 
 ## Tests (failing before, passing after)
 
@@ -4635,7 +4635,7 @@ STATUS: DONE
 
 ## 2026-11-18 — team master-completion-wave1 · track B2 (DONE_WITH_CONCERNS)
 OpenSpec import keeps what export needs + sync sidecar
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B2.md
 # B2 — OpenSpec import keeps what export needs + sync sidecar (Stage 8 code)
 
 STATUS: DONE_WITH_CONCERNS
@@ -4738,7 +4738,7 @@ Manual check against real pre-sidecar output: I imported the golden fixture with
 
 ## 2026-11-18 — team master-completion-wave1 · track G2 (DONE_WITH_CONCERNS)
 pi-dynamic-workflows: borrow ideas + isolated spike
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/G2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/G2.md
 # G2 report
 STATUS: DONE_WITH_CONCERNS (live spike could not run: isolated dir has no provider auth; measurements from source; verdict no-go)
 
@@ -4754,7 +4754,7 @@ Concerns: (Med) live fanout-synthesize and cost comparison not measured; install
 
 ## 2026-11-18 — team master-completion-wave1 · track F2 (DONE_WITH_CONCERNS)
 S4 svp-roadmap-backlog-db remainder
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F2.md
 # F2 report — S4 svp-roadmap-backlog-db remainder (T9, T7, T3, T8, T4, T5)
 
 STATUS: DONE_WITH_CONCERNS
@@ -4810,7 +4810,7 @@ Remaining S4 bats (backlog_*, promote_v2, bank_lint, docs): green.
 
 ## 2026-11-18 — team master-completion-wave1 · track H2 (DONE)
 Opus run: duplicate I-NNN lint
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/H2.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/H2.md
 # H2 — duplicate I-NNN lint (backlog I-296 slice)
 
 STATUS: DONE
@@ -4865,7 +4865,7 @@ Plus one `grep` to find docs that list the lint codes: only the lint file and a 
 
 ## 2026-11-18 — team master-completion-wave1 · track H1 (DONE)
 Fable run: J-1 symlinked default checkpoint dir
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/H1.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/H1.md
 # Track H1 — J-1 symlinked default checkpoint dir
 
 ## Files
@@ -4930,7 +4930,7 @@ STATUS: DONE
 
 ## 2026-11-18 — team master-completion-wave1 · track F3a (DONE_WITH_CONCERNS)
 S5 rebaseline on ADaPT-lite (spec only)
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F3a.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F3a.md
 # F3a report: svp-adapt-escalation rebased on ADaPT-lite (master-completion Stage 18a)
 
 STATUS: DONE_WITH_CONCERNS
@@ -4940,10 +4940,10 @@ Concern (Med, orchestrator): `tests/pytest/test_spec_corpus_battery.py` now fail
 `"svp-adapt-escalation"` line from `KNOWN_FAILING` (file is orchestrator-owned, not touched).
 
 ## Files
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/requirements.md` (rebase map, amended REQ-002..006 wording, scenarios 1-11 in English, frontmatter `blocked_by` without `svp-parallel-engine`)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/design.md` (677 → ~270 lines; Seams block outside fences; Eval lines byte-identical to tasks.md)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/tasks.md` (5 tasks, all Eval/Scope/Budget in the svp-sdd-core grammar)
-- `/Users/fockus/Apps/skill-memory-bank/references/adapt.md` (§ Lite slice: status table only)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/requirements.md` (rebase map, amended REQ-002..006 wording, scenarios 1-11 in English, frontmatter `blocked_by` without `svp-parallel-engine`)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/design.md` (677 → ~270 lines; Seams block outside fences; Eval lines byte-identical to tasks.md)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/tasks.md` (5 tasks, all Eval/Scope/Budget in the svp-sdd-core grammar)
+- `~/Apps/skill-memory-bank/references/adapt.md` (§ Lite slice: status table only)
 - No code, no tests, no stage, no commit. `adapt.verify_fail_cycles: 3` untouched.
 
 ## REQ map (code evidence from `scripts/mb_work_adapt.py`, graph fresh)
@@ -5003,7 +5003,7 @@ Stage 18b (code, role backend): Tasks 2-5 in order, one writer on `scripts/mb_wo
 
 ## 2026-11-18 — team master-completion-wave1 · track B3 (DONE_WITH_CONCERNS)
 OpenSpec export, three-way sync, export --new
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B3.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B3.md
 # B3 — OpenSpec export, three-way sync, export --new (Stage 9)
 
 STATUS: DONE_WITH_CONCERNS
@@ -5229,7 +5229,7 @@ STATUS: DONE_WITH_CONCERNS
 
 ## 2026-11-18 — team master-completion-wave1 · track A3 (DONE)
 Graph: tests through sh entry points + argparse edges (I-297)
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A3.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A3.md
 # A3 — Graph: tests through sh entry points + argparse edges (I-297)
 
 STATUS: DONE_WITH_CONCERNS
@@ -5284,7 +5284,7 @@ STATUS: DONE
 
 ## 2026-11-18 — team master-completion-wave1 · track B4 (DONE)
 /mb work over an OpenSpec change; docs
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B4.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/B4.md
 # B4 report: /mb work over an OpenSpec change (Stage 10)
 STATUS: DONE
 Graph: 0 queries (small shell change, read directly)
@@ -5322,7 +5322,7 @@ Evidence: bats resolve+openspec 32 ok, 0 not ok; pytest test_openspec_*.py 147 p
 
 ## 2026-11-19 — team master-completion-wave1 · track F3b (DONE)
 S5 svp-adapt-escalation remainder (code)
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F3b.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/F3b.md
 # F3b report: svp-adapt-escalation T2-T5 (code)
 
 STATUS: DONE
@@ -5357,7 +5357,7 @@ Evidence: S5 tests + lite rules + size contract + doc tests (proportional_verifi
 
 ## 2026-11-19 — team master-completion-wave1 · track Z (DONE_WITH_CONCERNS)
 Stage 19: fix full-suite regressions
-Report: /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/Z.md
+Report: ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/Z.md
 # Track Z report — Stage 19 regressions
 
 STATUS: DONE_WITH_CONCERNS

@@ -7,7 +7,7 @@ model, the call degrades to BM25 instead of loading a second multi-GB copy.
 
 The embeddings time budget is enforced with a daemon thread (portable; GNU
 `timeout`/`gtimeout` absent on stock macOS): if the work misses the budget the
-caller gets `[]` immediately and the stalled thread is abandoned. The CLI adds
+caller gets the BM25 answer and the stalled thread is abandoned. The CLI adds
 a hard process deadline on top, so an abandoned native load cannot linger.
 """
 
@@ -145,7 +145,8 @@ def _embed_search(index_dir, query, top_k, min_score, timeout, embedder, lock_fh
         if t.is_alive():
             owner["transferred"] = True  # the worker's finally releases the flock
             _HELD_LOCKS.append(lock_fh)  # backstop: never-finishing load → exit releases
-            return box["out"]
+    if owner["transferred"]:
+        return _bm25_fallback(index_dir, query, top_k)  # a late model is not "nothing found"
     lock_fh.close()
     return box["out"]
 

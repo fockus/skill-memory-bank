@@ -73,12 +73,12 @@ def test_run_search_returns_match(tmp_path):
     assert out and out[0]["text"] == "kamal deploy"
 
 
-def test_run_search_times_out_returns_empty_quickly(tmp_path):
+def test_run_search_times_out_answers_with_bm25_quickly(tmp_path):
     idx = _build_index(tmp_path)
     t0 = time.monotonic()
     out = run_search(idx, "kamal", top_k=1, min_score=0.0, timeout=0.2, embedder=_SlowEmbedder())
     elapsed = time.monotonic() - t0
-    assert out == []
+    assert out and "kamal" in out[0]["text"]  # BM25 answers for the late model
     assert elapsed < 1.0  # returned promptly, did not wait the full 2s
 
 
@@ -97,7 +97,7 @@ def test_stuck_model_load_keeps_the_flock_held(tmp_path):
 
     idx = _build_index(tmp_path)
     out = run_search(idx, "kamal", top_k=1, min_score=0.0, timeout=0.2, embedder=_SlowEmbedder())
-    assert out == []
+    assert out and "kamal" in out[0]["text"]  # BM25 answers for the late model
     lock = tmp_path / "model.lock"  # pinned by the autouse fixture
     with open(lock, "w") as fh, pytest.raises(OSError):
         fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -113,7 +113,7 @@ def test_timed_out_worker_releases_the_flock_after_late_finish(tmp_path):
     idx = _build_index(tmp_path)
     emb = _GatedEmbedder()
     out = run_search(idx, "kamal", top_k=1, min_score=0.0, timeout=0.2, embedder=emb)
-    assert out == []
+    assert out and "kamal" in out[0]["text"]  # BM25 answers for the late model
     lock = tmp_path / "model.lock"  # pinned by the autouse fixture
     with open(lock, "w") as fh:
         with pytest.raises(OSError):  # load still in flight → flock stays held
