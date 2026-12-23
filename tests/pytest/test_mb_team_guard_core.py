@@ -282,3 +282,9 @@ def test_claude_hook_matches_the_core_decision_end_to_end(proj, tmp_path):
 
     sub = _hook(proj, tmp_path, {**edit, "agent_id": "a1"})
     assert sub.returncode == 0 and sub.stdout.strip() == ""
+
+
+def test_light_model_gets_no_commit_reminder(proj):
+    _register(proj)
+    assert _shell(proj, "git commit -m x", model="claude-opus-5-6") == ALLOW
+    assert _shell(proj, "git commit -m x", model="gpt-6.3-astra")["decision"] == "deny"

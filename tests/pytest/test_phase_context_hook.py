@@ -290,3 +290,10 @@ def test_resync_flips_the_claude_blocks_with_the_hook_state(tmp_path: Path) -> N
     settings.write_text(json.dumps(_settings_with(True)), encoding="utf-8")  # re-enabled
     claude, _, _ = blocks()
     assert not any(line in claude for line in NINE)
+
+
+def test_phase_rules_reach_only_a_strict_model(env: dict[str, str]) -> None:
+    edit = {"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": "a.py"}}
+    for model, shown in (("claude-opus-5-6", False), ("gpt-6.3-astra", False), ("deepseek-v4", True)):
+        out = _context(_hook(env, {**edit, "session_id": model, "model": model}))
+        assert bool(out) is shown, model

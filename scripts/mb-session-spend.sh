@@ -205,6 +205,8 @@ cmd_clear() {
   local state
   state="$(state_path "$bank")"
   rm -f "$state"
+  # By hand there is no session id: clear the count of every session.
+  [ -n "${MB_SPEND_SESSION:-}" ] || rm -f "$bank"/tmp/session-spend/*.json
 }
 
 main() {

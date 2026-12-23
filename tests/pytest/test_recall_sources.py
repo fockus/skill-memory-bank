@@ -154,3 +154,29 @@ def test_large_backlog_is_indexed_in_the_background_not_in_the_prompt(bank: Path
         time.sleep(0.05)
     assert log.read_text() == "bm25 reindex --incremental"
     assert not (bank / ".index" / "meta.jsonl").exists()
+
+
+def test_text_marked_private_later_leaves_the_index_file(bank: Path) -> None:
+    index = bank / ".index"
+    report = bank / "reports" / "client.md"
+    report.write_text("# Клиент\n\nzanzibarword secret sentence\n", encoding="utf-8")
+    index_sources(bank, index, backend="bm25")
+    assert b"zanzibarword" in (index / "postings.sqlite").read_bytes()
+    report.write_text("# Клиент\n\n<private>zanzibarword secret sentence</private>\n", "utf-8")
+    index_sources(bank, index, backend="bm25")
+    assert b"zanzibarword" not in (index / "postings.sqlite").read_bytes()
+
+
+def test_pass_killed_between_its_files_is_repaired(bank: Path) -> None:
+    index = bank / ".index"
+    index_sources(bank, index, backend="bm25")
+    manifest = (index / "manifest.json").read_text()
+    (bank / "agreements.md").write_text("- AGR-001: Kafka для событий\n", encoding="utf-8")
+    index_sources(bank, index, backend="bm25")
+    (index / "manifest.json").write_text(manifest)  # as if the process died before writing it
+    index_sources(bank, index, backend="bm25")
+    sources = [
+        json.loads(line)["source"] for line in (index / "meta.jsonl").read_text().splitlines()
+    ]
+    assert sources.count("agreements.md") == 1
+    assert set(PLACES) <= set(sources)

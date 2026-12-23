@@ -21,7 +21,9 @@ def _init_mb(tmp_path: Path) -> Path:
 def _spend(*args: str, mb: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(SPEND_SH), *args, "--mb", str(mb)],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -32,7 +34,10 @@ def _run(payload: dict, env: dict | None = None) -> subprocess.CompletedProcess[
     return subprocess.run(
         ["bash", str(HOOK)],
         input=json.dumps(payload),
-        capture_output=True, text=True, env=e, check=False,
+        capture_output=True,
+        text=True,
+        env=e,
+        check=False,
     )
 
 
@@ -101,3 +106,23 @@ def test_each_session_has_its_own_count(tmp_path: Path) -> None:
     assert _run(one, env=env).returncode == 0
     assert _run(one, env=env).returncode == 2
     assert _run(two, env=env).returncode == 0, "a full session must not block its neighbour"
+
+
+def test_only_a_strict_model_is_counted(tmp_path: Path) -> None:
+    mb = _init_mb(tmp_path)
+    _spend("init", "--soft", "1", "--hard", "2", mb=mb)
+    env = {"MB_SESSION_BANK": str(mb)}
+    for model, code in (("claude-opus-5-6", 0), ("gpt-6.3-astra", 0), ("deepseek-v4.1-flash", 2)):
+        assert _run({**_task("x" * 100), "model": model}, env=env).returncode == code, model
+
+
+def test_clear_by_hand_lifts_the_stop_of_a_session(tmp_path: Path) -> None:
+    mb = _init_mb(tmp_path)
+    (mb / "pipeline.yaml").write_text(
+        "sprint_context_guard:\n  soft_warn_tokens: 100\n  hard_stop_tokens: 200\n"
+    )
+    env = {"MB_SESSION_BANK": str(mb)}
+    task = {**_task("x" * 1000), "session_id": "one"}
+    assert _run(task, env=env).returncode == 2
+    _spend("clear", mb=mb)
+    assert _run({**task, "tool_input": {"prompt": "small"}}, env=env).returncode == 0

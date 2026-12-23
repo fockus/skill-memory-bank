@@ -167,6 +167,7 @@ To opt in for a session: `MB_WORK_MODE=slim claude` (or `/mb work --slim`, which
 - Estimates running session token spend by accumulating the character length of every dispatched Task prompt (rule of thumb: 1 token ≈ 4 chars). State is persisted per session (`<bank>/tmp/session-spend/<session_id>.json`; without a session id `<bank>/.session-spend.json`) via `scripts/mb-session-spend.sh`.
 - Bank discovery: `MB_SESSION_BANK` env var (when set), else `${PWD}/.memory-bank` if present. Otherwise the hook is a no-op.
 - Lazy-initialises `mb-session-spend.sh` with the soft / hard thresholds from `pipeline.yaml:sprint_context_guard.{soft_warn_tokens, hard_stop_tokens}` (defaults 150 000 / 190 000) on the first invocation.
+- Counts only for a model of the `strict` level (`scripts/mb-guard-level.sh`, by the `model` field of the event; no field = strict).
 - Exit codes:
   - `0` below soft, or in the soft warn band (warning to stderr only, dispatch proceeds).
   - `2` at or above the hard stop — the dispatch is blocked with a message recommending `/mb done` + `/compact` + `/mb start`.

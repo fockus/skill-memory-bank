@@ -163,6 +163,9 @@ def write_postings(index_dir, blocks: dict, changed=None) -> None:
     if changed is None:
         path.unlink(missing_ok=True)
     with contextlib.closing(sqlite3.connect(path, timeout=10)) as db, db:
+        db.execute(
+            "PRAGMA secure_delete = ON"
+        )  # text later marked <private> must leave the file too
         if changed is None:
             db.executescript(_SCHEMA)
         for source in blocks if changed is None else changed:
@@ -186,6 +189,7 @@ def write_postings(index_dir, blocks: dict, changed=None) -> None:
                     "INSERT INTO post SELECT id, ?, ? FROM word WHERE term = ?",
                     [(chunk, f, t) for t, f in counts.items()],
                 )
+        db.execute("DELETE FROM word WHERE id NOT IN (SELECT word FROM post)")
         db.execute("DELETE FROM state")
         db.execute("INSERT INTO state VALUES (?)", (_stamp(index_dir),))
 

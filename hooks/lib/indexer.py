@@ -190,6 +190,11 @@ def _load_meta_state(index_dir: Path) -> dict:
                 "sha": info["sha"],
                 "meta": [meta[i] for i in info.get("rows", [])],
             }
+        # A pass killed between the two files leaves rows under the wrong source: start over.
+        if sum(len(b["meta"]) for b in blocks.values()) != len(meta) or any(
+            row.get("source") != src for src, b in blocks.items() for row in b["meta"]
+        ):
+            return {}
         return blocks
     except Exception:
         return {}

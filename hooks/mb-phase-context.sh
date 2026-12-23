@@ -13,6 +13,8 @@
 # or project), or in a project without a Memory Bank (AGR-138: no architecture defaults,
 # only the principles and "match the existing code"), they are replaced by the effective
 # lines (`mb-rules.sh render --phase=build`).
+# Only for a model of the strict level (scripts/mb-guard-level.sh; a payload without `model` counts as
+# strict): a strong model has these rules in its Key rules block already.
 # Fail-open: any failure prints `{}` and exits 0; nothing here ever blocks a tool.
 # Hosts without this hook keep the build rules inline in their Key rules block.
 
@@ -64,6 +66,11 @@ esac
 [ -n "$PHASE" ] || _silent
 [ -f "$PHASES_DIR/$PHASE.md" ] || _silent
 
+CWD="$(_field cwd)"
+[ -n "$CWD" ] || CWD="${CLAUDE_PROJECT_DIR:-$PWD}"
+LEVEL="$(bash "$SKILL_ROOT/scripts/mb-guard-level.sh" "$(_field model)" "${MB_PATH:-$CWD/.memory-bank}" 2>/dev/null)" || LEVEL=strict
+[ "$LEVEL" = strict ] || _silent
+
 SESSION="$(_field agent_id)"
 [ -n "$SESSION" ] || SESSION="$(_field session_id)"
 [ -n "$SESSION" ] || SESSION="${CLAUDE_SESSION_ID:-$(date +%Y%m%d 2>/dev/null || echo day)}"
@@ -77,8 +84,6 @@ find "$STATE_DIR" -maxdepth 1 -name '*.phase' -mmin +1440 -delete 2>/dev/null ||
 
 TEXT="$(cat "$PHASES_DIR/$PHASE.md")"
 if [ "$PHASE" = build ]; then
-  CWD="$(_field cwd)"
-  [ -n "$CWD" ] || CWD="${CLAUDE_PROJECT_DIR:-$PWD}"
   # Effective lines only when a profile or a missing local bank can change them; the defaults
   # need no python. MB_AGENT lets the renderer find a global-storage bank in the registry.
   BANK="${MB_PATH:-$CWD/.memory-bank}"

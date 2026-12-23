@@ -71,6 +71,7 @@ def to_event(payload: dict) -> dict:
         "cwd": str(payload.get("cwd") or os.getcwd()),
         "session_id": str(payload.get("session_id") or ""),
         "is_subagent": bool(payload.get("agent_id")),
+        "model": str(payload.get("model") or ""),
         "phase": "pre_tool",
     }
 

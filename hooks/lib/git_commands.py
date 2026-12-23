@@ -89,7 +89,10 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
                 word = (word or "") + text[i + 1 : i + 2]
             i += 2
         elif ch in "'\"":
-            if ch == "'":
+            if ch == "'" and text[i - 1 : i] == "$":  # $'…': a backslash escapes the quote
+                m = re.compile(r"'((?:\\.|[^'\\])*)'", re.S).match(text, i)
+                span = (m[1], [], m.end()) if m else None
+            elif ch == "'":
                 end = text.find("'", i + 1)
                 span = (text[i + 1 : end], [], end + 1) if end > 0 else None
             else:

@@ -6,7 +6,8 @@
 # to <bank>/.session-spend.json via scripts/mb-session-spend.sh. Reads the
 # soft / hard thresholds from pipeline.yaml:sprint_context_guard (defaults
 # 150k / 190k tokens). The count belongs to the session_id of the event: one
-# count for the whole bank let parallel sessions block each other.
+# count for the whole bank let parallel sessions block each other. It counts only
+# for a model of the strict level (scripts/mb-guard-level.sh).
 #
 # Bank discovery order:
 #   1. $MB_SESSION_BANK env var (explicit override, used by tests + /mb work)
@@ -39,6 +40,12 @@ elif hit="$(mb_hook_resolve_mb_path "${PWD:-}" 2>/dev/null || true)" && [ -n "$h
   BANK="$hit"
 fi
 [ -z "$BANK" ] && exit 0
+
+LEVEL_SH="$(mb_skill_script_path "mb-guard-level.sh" "$HOOK_DIR" || true)"
+if [ -n "$LEVEL_SH" ] && [ -f "$LEVEL_SH" ]; then
+  LEVEL="$(bash "$LEVEL_SH" "$(echo "$INPUT" | jq -r '.model // empty')" "$BANK" 2>/dev/null || echo strict)"
+  [ "$LEVEL" = strict ] || exit 0
+fi
 
 SPEND_SH="$(mb_skill_script_path "mb-session-spend.sh" "$HOOK_DIR" || true)"
 if [ -z "$SPEND_SH" ] || [ ! -f "$SPEND_SH" ]; then

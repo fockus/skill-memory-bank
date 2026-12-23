@@ -3,7 +3,7 @@
 
     decide(event) -> {"decision": "allow" | "deny" | "context", "message": str}
 
-event: tool (edit | write | shell | none), path, command, cwd, session_id, is_subagent (bool, set by the
+event: tool (edit | write | shell | none), path, command, cwd, session_id, model, is_subagent (bool, set by the
 host adapter), phase (pre_tool | prompt). Hosts: Claude Code (hooks/mb-team-guard.py), Hermes, pi, OpenCode
 (spawn `python3 scripts/mb_team_guard_core.py`: one JSON event on stdin, one JSON decision on stdout, exit 0).
 
@@ -11,7 +11,7 @@ A session becomes an orchestrator when one of its shell commands runs `mb-team.s
 commands/team.md), or always with MB_ORCHESTRATOR=1. For such a session (a subagent always passes):
   - edit/write of a file inside the project tree but outside the bank -> deny (delegate it as a track);
   - a shell command that writes there (mb_team_guard_shell.py, heuristic) -> deny the same way;
-  - `git commit` -> deny once per session, with the board and a pointer to `team commit`;
+  - `git commit` -> deny once per session (not for a light model), with the board and a pointer to `team commit`;
   - otherwise the first allowed call (or the first `prompt` phase) returns references/team-orchestrator-rules.md
     as a `context` message, once per session.
 Opt-out: MB_TEAM_GUARD=off, or `team_guard=off` in <bank>/.mb-config. Any error fails open (allow, "").
@@ -222,6 +222,14 @@ def drives_team(cmd: str) -> bool:
     return False
 
 
+def light(ev: dict, bank: str) -> bool:
+    out = subprocess.run(
+        ["bash", str(HERE / "mb-guard-level.sh"), str(ev.get("model") or ""), bank],
+        capture_output=True, text=True, timeout=10,
+    )  # fmt: skip
+    return out.stdout.strip() == "light"
+
+
 def violation(ev: dict, cwd: str, sid: str, st: dict) -> str:
     """The deny message for an edit/write/shell event of an orchestrator session, '' when it may go on."""
     from mb_team_guard_shell import inside, tree_write
@@ -237,8 +245,8 @@ def violation(ev: dict, cwd: str, sid: str, st: dict) -> str:
     cmd = str(ev.get("command") or "")
     if hit := tree_write(cmd, cwd, st["tree"], st["bank"]):
         return delegate(f"shell write to {hit}", st)
-    # A reminder, not a gate: once per session. Per command it refused every new commit message.
-    if GIT_COMMIT.search(cmd) and once(sid or "env", "commit"):
+    # A reminder, not a gate: once per session, and none for a model of the light level.
+    if GIT_COMMIT.search(cmd) and not light(ev, st["bank"]) and once(sid or "env", "commit"):
         return commit_pointer(st)
     return ""
 
