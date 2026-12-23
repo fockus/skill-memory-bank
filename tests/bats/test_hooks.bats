@@ -290,6 +290,7 @@ docker exec -i app-test-pg psql -U postgres -c 'DROP DATABASE IF EXISTS t1'
 docker exec -i app-test-pg psql -h localhost -U postgres -c 'DROP DATABASE IF EXISTS t1'
 docker rm -f app-test-pg; rm -rf ~/.cache/app/base
 docker exec app-it-pg psql -qU postgres -c "drop database if exists $1" -c "create database $1"; curl -s http://x.test/
+git -C /tmp/x log -S "rm -rf ~"
 rtk git commit -m "never run rm -rf ~" && git push origin fix/x 2>&1 | tail -3
 LC_ALL=C grep -rn "DROP TABLE" migrations
 sed -n '1,20p' a.md; grep -n "rm -rf ~" a.md
@@ -344,6 +345,10 @@ PATH=./bin; grep 'rm -rf ~' a.md
 path=./bin; grep 'rm -rf ~' a.md
 NULLCMD=sh; grep 'rm -rf ~' a.md
 O=--pre=./x; rg $O 'rm -rf ~' a.md
+rg {--pre=./x,-e} 'rm -rf ~' a.md
+rg 'rm -rf ~' *
+git -C $D log -S 'rm -rf ~'
+for PAGER in ./x; do git log -S 'rm -rf ~'; done
 for o in --pre=./x; do rg $o 'rm -rf ~' a.md; done
 git push --e='rm -rf ~' origin x
 sort --co='rm -rf ~' x

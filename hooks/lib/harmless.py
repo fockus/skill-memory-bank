@@ -83,6 +83,8 @@ NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
 RTK = ("cat", "git", "grep", "ls", "rg")
 # Variables that cannot make a program start another one. PAGER, PATH, GIT_* and the unknown can.
 SAFE_ENV = re.compile(r"(LC_\w+|LANG|TZ|NO_COLOR)=[^\s$`]*$")
+# The shell turns such a word into others: it may become an option, and nobody checked that one.
+EXPANDS = re.compile(r"[$`{*?\[]")
 KEYWORDS = frozenset(["if", "then", "elif", "else", "do", "while", "until", "{", "!", "time"])
 CLOSERS = frozenset(["fi", "done", "esac", "}"])
 SAFE_DEVICES = re.compile(r"/dev/(null|stdin|stdout|stderr|tty|fd/\d+)$")
@@ -100,7 +102,7 @@ def _program(words: list[str]) -> list[str]:
         words[:1] == ["timeout"] and words[1:2] and words[1].isdigit()
     ):
         words = words[3 if words[0] == "nice" else 2 :]
-    if words[:1] == ["git"] and words[1:2] == ["-C"]:
+    if words[:2] == ["git", "-C"] and words[2:3] and not EXPANDS.search(words[2]):
         words = ["git", *words[3:]]
     if words[:1] == ["rtk"] and words[1:2] and words[1] in RTK:
         words = words[1:]
@@ -109,13 +111,12 @@ def _program(words: list[str]) -> list[str]:
 
 def _knows(words: list[str], writes: bool) -> bool:
     words = _program(words)
-    if not words or words[0] in CLOSERS or words[0] in ("for", "case"):
+    if not words or words[0] in CLOSERS or words[0] == "case":
         return True
     name, rest = words[0], words[1:]
     if name == "export":
         return bool(rest) and all(map(SAFE_ENV.match, rest))
-    # An argument with a variable may turn out to be such an option.
-    if name in REFUSED and any(REFUSED[name].match(w) or re.search(r"[$`]", w) for w in rest):
+    if name in REFUSED and any(REFUSED[name].match(w) or EXPANDS.search(w) for w in rest):
         return False
     if name in TEXT:
         return True
