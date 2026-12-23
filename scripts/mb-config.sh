@@ -11,6 +11,7 @@
 #   publish_gate ∈ {block, warn, block-without-ci} — the push / PR gate (AGR-142); stored in the
 #     bank's .mb-config (`$MB_PATH` when set, else $MB_ROOT/.memory-bank); unset = ask once, `block`
 #   commit_gate ∈ {off, observe, block} — the commit gate (AGR-160), same file; unset = `observe`
+#   merge_gate ∈ {off, block} — exact-head GitHub merge gate, same file; unset = `off`
 #
 # Resolution order for `get lang` (highest → lowest):
 #   1. MB_LANG env var
@@ -40,6 +41,7 @@ Keys:
   lang          ∈ {en, ru, es, zh}
   publish_gate  ∈ {block, warn, block-without-ci}   (bank: $MB_PATH, else $MB_ROOT/.memory-bank)
   commit_gate   ∈ {off, observe, block}             (same file; default observe)
+  merge_gate    ∈ {off, block}                      (same file; default off)
 
 Resolution for `get lang` (highest → lowest):
   1. $MB_LANG                              (session override)
@@ -161,9 +163,12 @@ cmd_get() {
       # 4. default
       echo en
       ;;
-    publish_gate | commit_gate)
+    publish_gate | commit_gate | merge_gate)
       local mode default=block
-      [ "$key" = publish_gate ] || default=observe
+      case "$key" in
+        commit_gate) default=observe ;;
+        merge_gate) default=off ;;
+      esac
       mode="$(CONFIG_KEY="$key" read_config_value "$key")" || { echo "$default"; return 0; }
       printf '%s\n' "$mode"
       ;;
@@ -205,6 +210,12 @@ cmd_set() {
           echo "mb-config: invalid commit_gate='$val' (allowed: ${COMMIT_GATE_MODES[*]})" >&2
           exit 2
           ;;
+      esac
+      ;;
+    merge_gate)
+      case "$val" in
+        off | block) CONFIG_KEY=merge_gate write_config_value merge_gate "$val" ;;
+        *) echo "mb-config: invalid merge_gate='$val' (allowed: off block)" >&2; exit 2 ;;
       esac
       ;;
     *)

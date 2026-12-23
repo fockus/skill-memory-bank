@@ -39,7 +39,9 @@ def commands(text: str) -> list[list[str]]:
     return _parse(text, 0, False, set())[0]
 
 
-def _quoted(text: str, i: int, open_quotes: set[int], end: str = '"') -> tuple[str, list[list[str]], int] | None:
+def _quoted(
+    text: str, i: int, open_quotes: set[int], end: str = '"'
+) -> tuple[str, list[list[str]], int] | None:
     """The string from i to `end`: its text, the commands of its substitutions, the position after it."""
     start, found, i = i, [], i + 1
     while i < len(text) and start not in open_quotes:
@@ -100,8 +102,12 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             i = span[2]
         elif ch == "#" and word is None:
             i = (text.find("\n", i) + len(text) + 1) % (len(text) + 1)
-        elif text.startswith("((", i) and "<<" in ((m := ARITHMETIC.match(text, i)) or [""])[0]:
-            i = m.end()  # a shift, not a here-document
+        elif (
+            ch == "("
+            and (arithmetic := ARITHMETIC.match(text, i)) is not None
+            and "<<" in arithmetic[0]
+        ):
+            i += len(arithmetic[0])  # a shift, not a here-document
         elif text.startswith("<<<", i):
             end_word()
             i += 3
@@ -115,10 +121,14 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             i += 1
             for doc, expands in docs:
                 m = re.compile(rf"^[ \t]*{re.escape(doc)}[ \t]*$", re.M).search(text, i)
-                if not m:  # never closed: perhaps no here-document at all, so the rest stays visible
+                if (
+                    not m
+                ):  # never closed: perhaps no here-document at all, so the rest stays visible
                     break
                 body = text[i : m.start()]
-                span = _quoted(f"\0{body}\0", 0, set(), "\0") if expands and not runs else ("", [], 0)
+                span = (
+                    _quoted(f"\0{body}\0", 0, set(), "\0") if expands and not runs else ("", [], 0)
+                )
                 if runs or not span:  # not span: an open `$(`, so all of it stays visible
                     out[-1:] = [*commands(body), []]
                 else:
@@ -132,7 +142,9 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
                 break
             depth += {"(": 1, ")": -1}.get(ch, 0)
         elif ch == "&":
-            near = text[i - 1 : i] in ("<", ">") or text[i + 1 : i + 2] == ">"  # `2>&1`, `&>file`: no new command
+            near = (
+                text[i - 1 : i] in ("<", ">") or text[i + 1 : i + 2] == ">"
+            )  # `2>&1`, `&>file`: no new command
             end_word() if near else end_command()
             i += 1
         elif ch.isspace() or ch in "<>":
@@ -145,16 +157,45 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
     return [c for c in [*out, *inner] if c], i
 
 
+def _gh_merge(rest: list[str]) -> bool:
+    if rest[:2] == ["pr", "merge"]:
+        return rest[2:] not in (["--help"], ["-h"])
+    if rest[:1] != ["api"]:
+        return False
+    put = any(word.upper() in ("--METHOD=PUT", "-XPUT") for word in rest[1:]) or any(
+        flag in ("--method", "-X") and value.upper() == "PUT"
+        for flag, value in zip(rest[:-1], rest[1:], strict=True)
+    )
+    return put and any(re.search(r"(?:^|/)pulls/[^/]+/merge(?:\?|$)", word) for word in rest[1:])
+
+
+def _after_literal_cd(words: list[str], cwd: str) -> str:
+    if words[0] != "cd":
+        return cwd
+    args = words[2:] if words[1:2] == ["--"] else words[1:]
+    if len(args) != 1 or args[0].startswith("-"):
+        return cwd
+    destination = os.path.join(cwd, os.path.expanduser(args[0]))
+    return destination if os.path.isdir(destination) else cwd
+
+
 def calls(text: str, cwd: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
+    merge_cwd = cwd
     for words in commands(text):
+        merge_cwd = _after_literal_cd(words, merge_cwd)
         if any(_name(w) in SHELLS for w in words):
             for w in words:
                 found += calls(w, cwd) if re.search(r"\s", w) else []
         for n, w in enumerate(words):
             rest = words[n + 1 :]
-            if _name(w) == "gh" and rest[:2] == ["pr", "create"]:
-                found.append(("publish", cwd))
+            if _name(w) == "gh":
+                if rest[:2] == ["pr", "create"]:
+                    found.append(("publish", cwd))
+                elif _gh_merge(rest):
+                    # The parser is not a shell: also keep the starting directory in case the
+                    # preceding cd was inside a subshell or a branch that does not run.
+                    found.extend((("merge", merge_cwd), ("merge", cwd)))
             if _name(w).lower() != "git":
                 continue
             where = cwd
@@ -190,8 +231,14 @@ def lines(text: str, code: bool = False) -> list[str]:
 
 
 if __name__ == "__main__":
-    event = json.load(sys.stdin)
-    command = (event.get("tool_input") or {}).get("command") or ""
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        sys.exit(0)  # malformed hook payload: there is no command to classify
+    tool_input = event.get("tool_input") if isinstance(event, dict) else None
+    if not isinstance(tool_input, dict) or not isinstance(tool_input.get("command"), str):
+        sys.exit(0)
+    command = tool_input["command"]
     start = event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     if sys.argv[1:] == ["--lines"]:
         print("\n".join(lines(command)))
@@ -199,7 +246,14 @@ if __name__ == "__main__":
     try:
         found = calls(command, start)
     except RecursionError:  # nested beyond reason: any mention counts
-        found = [(k, start) for k, p in (("commit", r"git\b.*\bcommit"), ("publish", r"git\b.*\bpush|gh\s+pr\s+create"))
-                 if re.search(p, command, re.S)]
+        found = [
+            (kind, start)
+            for kind, pattern in (
+                ("commit", r"git\b.*\bcommit"),
+                ("publish", r"git\b.*\bpush|gh\s+pr\s+create"),
+                ("merge", r"gh\s+pr\s+merge|gh\s+api\b.*?/pulls/[^/]+/merge"),
+            )
+            if re.search(pattern, command, re.S)
+        ]
     for kind, where in found:
         print(kind, where, sep="\t")

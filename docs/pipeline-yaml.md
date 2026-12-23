@@ -32,6 +32,9 @@ first push or PR is refused once with a question for the user; a plain `git push
 `MB_PATH=<bank> bash scripts/mb-config.sh set publish_gate <mode>` (an invalid value is rejected; one
 found in the file falls back to `block` with a warning).
 
+The separate GitHub `merge_gate=block` setting opts in to exact-head evidence (default `off`).
+See [Publish phase](../rules/phases/publish.md) for recording evidence and requesting a guarded merge.
+
 ## roles — mapping a role to an agent
 
 ```yaml

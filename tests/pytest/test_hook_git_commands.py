@@ -1,4 +1,4 @@
-"""Which git calls of a shell command the commit and publish gates see (hooks/lib/git_commands.py)."""
+"""Which git and GitHub calls of a shell command the gates see (hooks/lib/git_commands.py)."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from hooks.lib.git_commands import calls
+
 LIB = Path(__file__).resolve().parents[2] / "hooks" / "lib"
-sys.path.insert(0, str(LIB))
-from git_commands import calls  # noqa: E402
 
 
 @pytest.mark.parametrize(
@@ -21,6 +21,8 @@ from git_commands import calls  # noqa: E402
         ("git add -A && /usr/bin/git -c core.pager=cat commit -am x", [("commit", "/r")]),
         ("git -C a commit -m x && git -C '/b c' push", [("commit", "/r/a"), ("publish", "/b c")]),
         ("gh pr create --fill", [("publish", "/r")]),
+        ("gh pr merge 42 --squash", [("merge", "/r")]),
+        ("gh api repos/owner/name/pulls/42/merge --method=PUT", [("merge", "/r")]),
         ("git push 2>&1 | tail -3", [("publish", "/r")]),
         ("echo a # don't\ngit push\necho 'b'", [("publish", "/r")]),
         ("echo it\\'s; git push", [("publish", "/r")]),
@@ -45,7 +47,7 @@ from git_commands import calls  # noqa: E402
         ('echo "`bash -c \\"git push\\"`"', [("publish", "/r")]),
         ("cat <<EOF | xargs -0 fish -c\ngit push\nEOF", [("publish", "/r")]),
         ("cat <<EOF\ngit push", [("publish", "/r")]),
-        ("cat <<E\"O\"F\nbody\nEOF\ngit push", [("publish", "/r")]),
+        ('cat <<E"O"F\nbody\nEOF\ngit push', [("publish", "/r")]),
         ('"$(' * 40 + "\ngit push", [("publish", "/r")]),
     ],
 )
@@ -65,8 +67,10 @@ def test_a_git_call_is_seen_in_its_own_repository(command, expected):
         "cat > f <<EOF\ngit push\nEOF",
         "echo x # git push",
         "gh pr view",
+        "gh api repos/owner/name/pulls/42/merge",
+        "gh pr merge --help",
         'grep -n "git commit" README.md',
-        "echo \"$(cat <<'EOF'\nsay \"git push\"; git push (now\nEOF\n)\"",
+        'echo "$(cat <<\'EOF\'\nsay "git push"; git push (now\nEOF\n)"',
         "cat <<E'O'F\ngit push\nEOF",
         "cat <<'EOF'\n$(git push)\nEOF",
     ],
@@ -75,7 +79,23 @@ def test_text_and_other_git_commands_are_no_call(command):
     assert calls(command, "/r") == []
 
 
+@pytest.mark.parametrize("payload", ["{", "[]", '{"tool_input": {"command": []}}'])
+def test_invalid_hook_payload_is_ignored(payload):
+    out = subprocess.run(
+        [sys.executable, str(LIB / "git_commands.py")],
+        input=payload,
+        text=True,
+        capture_output=True,
+        timeout=5,
+    )
+    assert (out.returncode, out.stdout, out.stderr) == (0, "", "")
+
+
 def test_a_command_nested_beyond_the_parser_still_counts():
-    event = json.dumps({"cwd": "/r", "tool_input": {"command": '"$(' * 3000 + "git push" + ')"' * 3000}})
-    out = subprocess.run([sys.executable, str(LIB / "git_commands.py")], input=event, text=True, capture_output=True)
+    event = json.dumps(
+        {"cwd": "/r", "tool_input": {"command": '"$(' * 3000 + "git push" + ')"' * 3000}}
+    )
+    out = subprocess.run(
+        [sys.executable, str(LIB / "git_commands.py")], input=event, text=True, capture_output=True
+    )
     assert out.stdout == "publish\t/r\n"

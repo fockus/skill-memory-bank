@@ -23,6 +23,7 @@ GIT_TIMEOUT = 120
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 TAIL = 20000
 RETAIN_DAYS = 14
+FULL_SUITE = "full-suite"
 TEST_DIRS = {"tests", "test", "__tests__", "spec", "specs"}
 
 
@@ -57,6 +58,15 @@ def bank_rel(top: str, bank: str) -> str:
     except ValueError:
         return ""
     return "" if str(rel) == "." or not candidate.is_dir() else rel.as_posix()
+
+
+def code_tree_clean(top: str, bank: str) -> bool:
+    """Check edits the tree hash cannot see, including dirty submodules."""
+    rel = bank_rel(top, bank)
+    paths = ["--", "."] + ([f":(exclude,literal){rel}"] if rel else [])
+    return not git(
+        top, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none", *paths
+    )
 
 
 def store_dir(top: str) -> Path:

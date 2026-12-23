@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # mb-publish-gate.sh — the push / PR gate of `mb-evidence.py check publish` (AGR-134, AGR-142) and the
-# commit gate of `check commit` (AGR-160).
+# commit gate of `check commit` (AGR-160) and the opt-in Bash merge route (AGR-166).
 #
 #   PreToolUse Bash (Claude Code)   `git commit` → `commit_gate=` in <bank>/.mb-config: observe (default)
 #                                   lets it through with one line when the tree has no passing test
 #                                   record, block refuses it, off is silent.
 #   PreToolUse Bash (Claude Code)   `git push` / `gh pr create` on HEAD; with no saved mode the
 #                                   command is refused once with the question for the agent (--ask).
+#   PreToolUse Bash (Claude Code)   direct `gh pr merge` or REST merge → with merge_gate=block,
+#                                   use `mb-evidence.py merge`, which verifies the PR head SHA.
 #   --pre-push <remote> <url>       git pre-push hook (adapters/git-hooks-fallback.sh: Pi, Codex,
 #                                   Kilo) → every pushed commit; nobody to ask, so an unset mode is
 #                                   the default `block` and the check prints how to change it.
@@ -49,18 +51,24 @@ fi
 
 INPUT="$(cat)"
 # Every Bash call comes through here: leave before the first python when no gated word is in it.
-case "$INPUT" in *push* | *commit* | *create*) ;; *) exit 0 ;; esac
+case "$INPUT" in *push* | *commit* | *create* | *merge*) ;; *) exit 0 ;; esac
 CALLS="$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/lib/git_commands.py" 2>/dev/null)" || exit 0
 [ -n "$CALLS" ] || exit 0
 
 # Every call is checked in its own repository (`git -C a commit && git -C b push`).
 NOTES=""
 while IFS=$'\t' read -r kind dir; do
-  if [ "$kind" = commit ]; then
-    allowed "$dir" commit || { printf '%s\n[MB] commit refused (AGR-160).\n' "$WARN" >&2; exit 2; }
-  else
-    allowed "$dir" publish --rev HEAD --ask || { printf '%s\n[MB] publication refused (AGR-142).\n' "$WARN" >&2; exit 2; }
-  fi
+  case "$kind" in
+    commit)
+      allowed "$dir" commit || { printf '%s\n[MB] commit refused (AGR-160).\n' "$WARN" >&2; exit 2; }
+      ;;
+    merge)
+      allowed "$dir" merge-route || { printf '%s\n' "$WARN" >&2; exit 2; }
+      ;;
+    publish)
+      allowed "$dir" publish --rev HEAD --ask || { printf '%s\n[MB] publication refused (AGR-142).\n' "$WARN" >&2; exit 2; }
+      ;;
+  esac
   [ -z "$WARN" ] || NOTES="$NOTES${NOTES:+$'\n'}$WARN"
 done <<<"$CALLS"
 [ -n "$NOTES" ] || exit 0

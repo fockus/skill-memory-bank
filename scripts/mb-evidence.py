@@ -26,6 +26,9 @@
   check commit      the commit gate of the current tree: exit 0 with a passing test record, or when only
                     documentation changed; else by `commit_gate=` in <bank>/.mb-config — observe (the
                     default): exit 0 and one warning line; block: exit 1; off: exit 0, silent (AGR-160).
+  merge <PR number> (--merge | --rebase | --squash)
+                    With merge_gate=block, require passing full-suite evidence for the current
+                    GitHub PR head SHA and request a direct merge only if that SHA still matches.
   digest            Print the current tree digest.
 
 Common: [--dir <repo>] [--mb <bank>]. Records: `git rev-parse --git-path mb-evidence`.
@@ -44,10 +47,11 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+import mb_evidence_merge as github_merge  # noqa: E402
 import mb_evidence_review as review  # noqa: E402
 import mb_evidence_store as store  # noqa: E402
 
-FULL = "full-suite"
+FULL = store.FULL_SUITE
 # CI that runs the full suite, as repository-root globs: `publish_gate=block-without-ci` only
 # warns when one exists (AGR-142).
 CI_FILES = (
@@ -65,6 +69,7 @@ CI_FILES = (
 )
 PUBLISH_MODES = ("block", "warn", "block-without-ci")  # <bank>/.mb-config publish_gate=
 COMMIT_MODES = ("off", "observe", "block")  # <bank>/.mb-config commit_gate=
+MERGE_MODES = ("off", "block")  # <bank>/.mb-config merge_gate=
 DOC_SUFFIXES = (".md", ".rst")  # not .txt: requirements.txt and fixtures are inputs
 
 
@@ -121,7 +126,12 @@ def cmd_test(args) -> int:
         command = f"affected-since:{args.changed_since}"
     else:
         command = FULL if args.full else shlex.join(args.command)
-    name = f"test-{tree}-{store.cmd_key(command)}.json"
+    head = _merge_test_head(top, args.mb, tree) if args.full else ""
+    name = (
+        github_merge.head_record(tree, head)
+        if head
+        else f"test-{tree}-{store.cmd_key(command)}.json"
+    )
     prior = store.read_record(st / name)
     wants_base = bool(args.against)
     reuse = _reusable(args, st, tree, prior)
@@ -148,6 +158,14 @@ def cmd_test(args) -> int:
         "no_behavior_change": args.no_behavior_change or None,
     }
     code = result["rc"]
+    if head:
+        record["head"] = head
+        if store.head(top) != head or not store.code_tree_clean(top, args.mb):
+            sys.stderr.write(
+                "[evidence] HEAD or the code tree changed during the tests; no merge evidence.\n"
+            )
+            record["passed"] = False
+            code = code or 1
     if wants_base and record["passed"]:
         rel_cwd = os.path.relpath(cwd, top)
         against = store.base_rerun(
@@ -221,6 +239,8 @@ def cmd_check(args) -> int:
         return _check_publish(args)
     if args.what == "commit":
         return _check_commit(args)
+    if args.what == "merge-route":
+        return _merge_route(args)
     top, st, tree = _ctx(args)
     test = _test_ok(st, tree, args.full) if args.what in ("test", "fast-track") else None
     rev = review.review_record(st, tree) if args.what in ("review", "fast-track") else None
@@ -284,6 +304,45 @@ def _gate_mode(
     return values[-1], cfg
 
 
+def _merge_enabled(top: str, bank: str) -> bool:
+    mode, _ = _gate_mode(top, bank, "merge_gate", MERGE_MODES, "block")
+    return mode == "block"
+
+
+def _merge_test_head(top: str, bank: str, tree: str) -> str:
+    if not _merge_enabled(top, bank):
+        return ""
+    head = store.git(top, "rev-parse", "--verify", "-q", "HEAD^{commit}", check=False)
+    if head and store.code_tree_clean(top, bank) and store.tree_digest(top, bank, head) == tree:
+        return head
+    return ""
+
+
+def _evidence_command(top: str, bank: str) -> str:
+    command = ["python3", str(SCRIPTS / "mb-evidence.py"), "--dir", top]
+    return shlex.join([*command, "--mb", bank] if bank else command)
+
+
+def _merge_route(args) -> int:
+    top = store.repo_top(args.dir)
+    if not top or not _merge_enabled(top, args.mb):
+        return 0
+    sys.stderr.write(
+        f"[evidence] merge_gate=block: use `{_evidence_command(top, args.mb)} merge PR_NUMBER --squash` "
+        "(or --merge / --rebase) after explicit approval; direct GitHub merge was refused.\n"
+    )
+    return 1
+
+
+def cmd_merge(args) -> int:
+    top = store.repo_top(args.dir)
+    if not top or not _merge_enabled(top, args.mb):
+        raise store.EvidenceError("merge requires merge_gate=block in this project's Memory Bank")
+    return github_merge.merge(
+        top, store.store_dir(top), args.pr, args.method, _evidence_command(top, args.mb)
+    )
+
+
 def _check_commit(args) -> int:
     """The commit gate (AGR-160): a commit of changed code should follow a passing test of that tree."""
     top = store.repo_top(args.dir)
@@ -321,10 +380,11 @@ def _check_publish(args) -> int:
     tree = store.tree_digest(top, args.mb, rev)
     ok = bool(_test_ok(st, tree, True))
     ci = _has_ci(top)
-    mode, cfg = (None, None) if ok else _gate_mode(top, args.mb, "publish_gate", PUBLISH_MODES, "block")
-    print(json.dumps({"rev": rev, "digest": tree, "ok": ok, "ci": ci, "mode": mode}))
     if ok:
+        print(json.dumps({"rev": rev, "digest": tree, "ok": ok, "ci": ci, "mode": None}))
         return 0
+    mode, cfg = _gate_mode(top, args.mb, "publish_gate", PUBLISH_MODES, "block")
+    print(json.dumps({"rev": rev, "digest": tree, "ok": ok, "ci": ci, "mode": mode}))
     runner = f"python3 {SCRIPTS / 'mb-evidence.py'} test --full"
     setter = (
         f"MB_PATH={shlex.quote(str(cfg.parent))} bash {SCRIPTS / 'mb-config.sh'} set publish_gate"
@@ -383,12 +443,19 @@ def main(argv: list[str]) -> int:
     r.add_argument("--reviewer", default="mb-reviewer")
     r.add_argument("--owner-ok", default="")
     c = sub.add_parser("check")
-    c.add_argument("what", choices=("test", "review", "fast-track", "publish", "commit"))
+    c.add_argument(
+        "what", choices=("test", "review", "fast-track", "publish", "commit", "merge-route")
+    )
     c.add_argument("--full", action="store_true")
     c.add_argument("--rev", default="")
     c.add_argument("--ask", action="store_true")
+    m = sub.add_parser("merge")
+    m.add_argument("pr")
+    methods = m.add_mutually_exclusive_group(required=True)
+    for method in ("merge", "rebase", "squash"):
+        methods.add_argument(f"--{method}", dest="method", action="store_const", const=method)
     sub.add_parser("digest")
-    for p in (t, r, c):
+    for p in (t, r, c, m):
         p.add_argument("--dir", default=argparse.SUPPRESS)
         p.add_argument("--mb", default=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -401,6 +468,8 @@ def main(argv: list[str]) -> int:
             return cmd_review(args)
         if args.cmd == "check":
             return cmd_check(args)
+        if args.cmd == "merge":
+            return cmd_merge(args)
         print(_ctx(args)[2])
         return 0
     except store.EvidenceError as exc:

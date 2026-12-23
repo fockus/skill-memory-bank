@@ -62,3 +62,5 @@ EOF
 ## 5. Show result
 
 Return the PR URL to the user.
+
+Merging is a separate, explicitly authorized action. If the project opted into `merge_gate=block`, follow the exact-head merge check in `rules/phases/publish.md`; a passing push or PR gate is not proof for a later merge.
