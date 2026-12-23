@@ -116,6 +116,7 @@
 - AGR-194 (2026-12-23, user-confirmed): The size budget of plans and specs (AGR-173) warns light and bounded models and blocks only strict ones, by the level table of AGR-190.
 - AGR-195 (2026-12-23, user-confirmed): The paused optimization plan is reordered by the measurements of 2026-12-21..23: next are the session-log hook time, review levels by risk with a judge only on a dispute, and a Stop hook that answers only for its own session; waking a cooled subagent is replaced by starting a new one with the report file; one-command done, silent-stop reminder, model ladder, /mb correct, rule enforcers and the review ledger wait.
 - AGR-196 (2026-12-23, user-confirmed): The wiki trial runs on one busy topic of a field project; the wiki mechanism should become automatic in Memory Bank if it proves useful.
+- AGR-197 (2026-12-23, user-confirmed): The dangerous-command guard gives quoted text and here-documents no excuse any more; only a plain cleanup, a disk image in a file and a DROP in a local test container pass. A rare extra refusal of a command that only names a dangerous string is accepted.
 
 ## Deferred
 

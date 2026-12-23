@@ -5584,3 +5584,10 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - **Review:** an independent Opus review found 12 defects, 5 blocking; three automatic security passes found 16 more ways around the excuse list of `block-dangerous.sh`. The list was cut down instead of patched case by case: test runners, unknown `rtk` commands and anything that writes a file and runs git or a script get no excuse. 7 of the 25 real refusals pass now.
 - **Tests:** full pytest run 6610 passed, 22 failed: 15 pass alone (load), 7 were red on `main` before; 5 of these are fixed, 2 Cursor tests fail only in a worktree of another name.
 - **Not checked:** Linux, the embeddings backend, DeepSeek.
+
+## 2026-12-23 — guard cut to three excuses, topic page delivered
+
+- **Done:** `block-dangerous.sh` gives quoted text no excuse any more (AGR-197); a plain cleanup, a disk image in a file and a `DROP` in a local test container still pass; 6 of the 25 real refusals pass. Merged into `main`, the installed copy updated. The topic page is in the field project's `dev`, corrected by the session that owns the topic.
+- **Learned:** two decisions of one day read as a conflict, because the pending file dates entries by day only; the page prompt now says that the lower entry is newer.
+- **Tests:** guard 22 of 22, topic pages 11 of 11, node 98 of 98, linters clean. The full suite was stopped by the owner to free the machine: pytest, bats, e2e and perf have not run on this `main`. The owner chose to merge and push first and to fix red tests afterwards.
+- **Next:** order in `orchestrator-console.md`; nothing of it starts before the owner says so.

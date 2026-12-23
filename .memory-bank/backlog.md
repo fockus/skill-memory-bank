@@ -1324,6 +1324,10 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-333 — mb_work_args refuses a non-Claude implementer model on route main, where no agent is dispatched; require a named model only for route workflow [LOW, NEW, 2026-12-20]
 **Type:** IDEA
 
+
+### I-334 — Commit a topic page after its automatic refresh: mb-topic.py refresh --due changes <bank>/wiki/ in the main checkout and nothing commits it, so other checkouts keep the old page [MED, NEW, 2026-12-23]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)

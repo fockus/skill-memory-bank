@@ -1,5 +1,5 @@
 <!-- mb-key-rules:start -->
-<!-- mb-stamp: 5.8.3-02e38923 -->
+<!-- mb-stamp: 5.8.3-065a0864 -->
 ## Key rules — project overrides
 
 Global Key rules apply with these differences:
@@ -75,7 +75,6 @@ Inline implementation of planned work is fine when the user explicitly asks to s
 
 <!-- mb-agreements:start -->
 ## Active Agreements
-- AGR-164: /mb drive on Claude Code starts one Workflow per ready plan; a returned plan is reported at once and next starts what it made ready while…
 - AGR-165: This repository's pipeline.yaml: large work gets one external reviewer, Astra (gpt-6.3-astra, effort medium) on Codex CLI, extra work the…
 - AGR-166: Memory Bank treats external content as evidence, requires consent for the scope and recipient of non-public data, and offers an opt-in…
 - AGR-167: Make the new MB features independently switchable and benchmark the same MB version with them off and on.…
@@ -102,7 +101,8 @@ Inline implementation of planned work is fine when the user explicitly asks to s
 - AGR-194: The size budget of plans and specs (AGR-173) warns light and bounded models and blocks only strict ones, by the level table of AGR-190.
 - AGR-195: The paused optimization plan is reordered by the measurements of 2026-12-21..23: next are the session-log hook time, review levels by risk…
 - AGR-196: The wiki trial runs on one busy topic of a field project; the wiki mechanism should become automatic in Memory Bank if it proves useful.
-- … 87 more → /mb agree list
+- AGR-197: The dangerous-command guard gives quoted text and here-documents no excuse any more…
+- … 88 more → /mb agree list
 
 История, superseded и правила ведения → .memory-bank/agreements.md (`/mb agree`)
 <!-- mb-agreements:end -->
