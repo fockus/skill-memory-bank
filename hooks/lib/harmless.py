@@ -81,6 +81,8 @@ SED_PRINT = re.compile(r"(\d+|\$|/[^/]*/)?(,(\d+|\$|/[^/]*/))?p$")
 WRITERS = ("tee", "cp", "mv", "uniq")
 NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
 RTK = ("cat", "git", "grep", "ls", "rg")
+# Variables that cannot make a program start another one. PAGER, PATH, GIT_* and the unknown can.
+SAFE_ENV = re.compile(r"(LC_\w+|LANG|TZ|NO_COLOR)=[^\s$`]*$")
 KEYWORDS = frozenset(["if", "then", "elif", "else", "do", "while", "until", "{", "!", "time"])
 CLOSERS = frozenset(["fi", "done", "esac", "}"])
 SAFE_DEVICES = re.compile(r"/dev/(null|stdin|stdout|stderr|tty|fd/\d+)$")
@@ -91,8 +93,8 @@ PLAIN = re.compile(r"[\w@%+=:,./*?-]+$")
 
 
 def _program(words: list[str]) -> list[str]:
-    """The command without leading keywords and plain `NAME=value` words."""
-    while words and (words[0] in KEYWORDS or re.match(r"\w+=[^\s$`]*$", words[0])):
+    """The command without leading keywords and harmless `NAME=value` words."""
+    while words and (words[0] in KEYWORDS or SAFE_ENV.match(words[0])):
         words = words[1:]
     if words[:2] == ["nice", "-n"] or (
         words[:1] == ["timeout"] and words[1:2] and words[1].isdigit()
@@ -105,13 +107,22 @@ def _program(words: list[str]) -> list[str]:
     return words
 
 
+def _shell_variable(word: str) -> bool:
+    """`S=/tmp/x` on its own: no program sees it, unless the name is in the environment already (zsh ties
+    `path` to PATH, so in any case)."""
+    m = re.match(r"(\w+)=[^\s$`]*$", word)
+    return bool(m) and m[1].upper() not in {k.upper() for k in os.environ}
+
+
 def _knows(words: list[str], writes: bool) -> bool:
     words = _program(words)
     if not words or words[0] in CLOSERS or words[0] in ("for", "case"):
         return True
     name, rest = words[0], words[1:]
     if name == "export":
-        return not any(re.search(r"[\s$`]", w) for w in rest)
+        return bool(rest) and all(map(SAFE_ENV.match, rest))
+    if all(map(_shell_variable, words)):
+        return True
     if name in REFUSED and any(map(REFUSED[name].match, rest)):
         return False
     if name in TEXT:
