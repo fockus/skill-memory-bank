@@ -1,6 +1,10 @@
 
 # Roadmap
 
+## First, when the work resumes
+
+1. [mb-economy-finish](plans/2026-12-23_feature_mb-economy-finish.md) — paused by the owner on 2026-12-23 (AGR-199). Start with Stage 1: green CI and the home-removal gap of the guard. Everything below waits for it.
+
 <!-- mb-roadmap-auto -->
 ## Now (in progress)
 
@@ -12,6 +16,7 @@
 - [performance-simplification](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification — progress=85% stages(done=13,in_progress=0,planned=3,total=16)
 - [agent-economy](plans/2026-12-20_feature_agent-economy.md) — feature — agent-economy — progress=20% stages(done=1,in_progress=0,planned=4,total=5)
 - [rule-enforcement](plans/2026-12-20_feature_rule-enforcement.md) — feature — rule-enforcement — progress=19% stages(done=1,in_progress=0,planned=4,total=5)
+- [mb-economy-finish](plans/2026-12-23_feature_mb-economy-finish.md) — feature — mb-economy-finish — progress=0% stages(done=0,in_progress=0,planned=6,total=6)
 
 ## Next (strict order — depends)
 
@@ -171,6 +176,7 @@ Umbrella-группа (D-31, bootstrap вручную — автоматика �
 - [2026-12-20] [plans/2026-12-20_feature_memory-benchmark.md](plans/2026-12-20_feature_memory-benchmark.md) — feature — memory-benchmark
 - [2026-12-20] [plans/2026-12-20_feature_epics.md](plans/2026-12-20_feature_epics.md) — feature — epics
 - [2026-12-20] [plans/2026-12-20_feature_review-policy.md](plans/2026-12-20_feature_review-policy.md) — feature — review-policy
+- [2026-12-23] [plans/2026-12-23_feature_mb-economy-finish.md](plans/2026-12-23_feature_mb-economy-finish.md) — feature — mb-economy-finish
 <!-- /mb-active-plans -->
 
 ## Архив

@@ -1,7 +1,7 @@
 # claude-skill-memory-bank: Статус проекта
 
-**Current phase:** Memory Bank costs less and helps more (AGR-190…196), resumed by the owner on 2026-12-23. On local `main`, not pushed: guards by model level, fast command guards, full-text search over the whole bank, `mb-exec.py` for external models, readable note names, topic pages. Installed hooks in `~/.claude/hooks` are up to date.
-**Focus:** the order of AGR-195: time of the session-log hook → review levels by risk, a judge only on a dispute → the Stop hook answers only for its own session → a cooled subagent is not woken → plan and spec size budget by level (AGR-194). Around 2026-12-25 repeat the 48-hour log measurement. Postponed: epics, the paid benchmark, new hosts, graph hints.
+**Current phase:** Memory Bank costs less and helps more (AGR-190…200) — **paused by the owner on 2026-12-23**. On `main` and on GitHub: guards by model level, fast command guards, full-text search over the whole bank, topic pages, the external-model runner; private names are out of the tree (AGR-198).
+**Focus:** resume with [plans/2026-12-23_feature_mb-economy-finish.md](plans/2026-12-23_feature_mb-economy-finish.md), Stage 1: green CI and the home-removal gap. No new features before the log measurement of Stage 2.
 **Blockers:** нет для текущей работы; действует репо-wide FREEZE на деструктивные git-операции (rebase / `reset --hard` / `checkout .` / whole-tree stash) — см. `COORDINATION.md`.
 
 ## Metrics
@@ -35,6 +35,7 @@
 - [2026-12-20] [plans/2026-12-20_feature_memory-benchmark.md](plans/2026-12-20_feature_memory-benchmark.md) — feature — memory-benchmark
 - [2026-12-20] [plans/2026-12-20_feature_epics.md](plans/2026-12-20_feature_epics.md) — feature — epics
 - [2026-12-20] [plans/2026-12-20_feature_review-policy.md](plans/2026-12-20_feature_review-policy.md) — feature — review-policy
+- [2026-12-23] [plans/2026-12-23_feature_mb-economy-finish.md](plans/2026-12-23_feature_mb-economy-finish.md) — feature — mb-economy-finish
 <!-- /mb-active-plans -->
 
 ## Recently done (last 10)

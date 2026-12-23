@@ -5597,3 +5597,9 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - **Done:** `main` is on GitHub. Names of private projects, home paths and private contacts are out of the bank, fixtures and docs in the current tree (AGR-198); the published history is not rewritten, by the owner's decision. The author contact in `pyproject.toml` stays.
 - **Guards:** two of three findings of the automatic security review are fixed (a disguised `rm` no longer excuses another one; the merge gate sees `gh -R`, GraphQL merges and a `cd` before a shell string). The third, the unconfined check of `mb-exec.py`, is in the backlog.
 - **Tests:** those that read the changed files: 861 pytest and 220 bats passed; guard 15 of 15, parser and merge gate 68 of 68. The full suite is left to CI.
+
+## 2026-12-23 — paused by the owner
+
+- **State:** everything done is on `main` and on GitHub, installed hooks in sync, no background work left. The guards got three more rounds of fixes after the automatic security reviews; two remaining ways around `git_commands.py` are accepted and recorded (I-340).
+- **Plan:** `plans/2026-12-23_feature_mb-economy-finish.md`, six stages, first in the roadmap (AGR-199). New backlog items: I-334…I-341.
+- **Not known yet:** the result of the full suite in CI for `58ef184`; whether Memory Bank saves tokens.

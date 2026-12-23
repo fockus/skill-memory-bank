@@ -1340,6 +1340,22 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-337 — block-dangerous.sh does not see a removal of the home directory written with a quoted HOME variable, with -fr or with split flags (found by the probe on 2026-12-23, older than the excuses) [HIGH, NEW, 2026-12-23]
 **Type:** IDEA
 
+
+### I-338 — The pre-commit hook prints about 40 lines about private blocks in files that are not staged, on every commit; print one line with the count [LOW, NEW, 2026-12-23]
+**Type:** IDEA
+
+
+### I-339 — Heavy local test runs of parallel sessions overload the machine: one machine-wide queue for them, or a rule that sends full suites to CI [MED, NEW, 2026-12-23]
+**Type:** IDEA
+
+
+### I-340 — Known limits of git_commands.py: a redirection before source and a GraphQL query with undeclared variables hide a git or merge call; suggest branch protection in the docs instead of more parsing [LOW, NEW, 2026-12-23]
+**Type:** IDEA
+
+
+### I-341 — OpenCode still counts dispatches in one shared counter, so parallel sessions can stop each other; count per session as Claude Code does [LOW, NEW, 2026-12-23]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)

@@ -93,3 +93,12 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 - ⬜ Stage 3 — Code quality without churn, and a record of what review finds
 - ⬜ Stage 4 — The implementer ladder as a setting
 
+<!-- mb-plan:2026-12-23_feature_mb-economy-finish.md -->
+## mb-economy-finish — 0/6
+- ⬜ Stage 1 — Green CI and the home-removal gap
+- ⬜ Stage 2 — Measure 48 hours of real work
+- ⬜ Stage 3 — Three small fixes
+- ⬜ Stage 4 — Privacy check before a push
+- ⬜ Stage 5 — Review by risk
+- ⬜ Stage 6 — A smaller bank
+
