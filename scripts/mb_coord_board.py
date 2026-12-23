@@ -3,14 +3,15 @@
 
 Usage (through mb-coord.sh, which resolves the bank and holds the append lock for compact):
   mb_coord_board.py active  <board> <tail_n>
-  mb_coord_board.py compact <board> <archive_dir> <keep_days> [--dry-run] [--quiet]
+  mb_coord_board.py compact <board> <archive_dir> <keep_days> [--dry-run] [--quiet] [--min-age=N]
 
 The board is live state, the archive is the journal. What stays on the board:
   - open items: a FREEZE without LIFT, a HANDOVER or BLOCKED without ACK, a legacy freeze;
   - the newest STATUS of each track that is not finished, while it is at most keep_days old or
-    its track is running in a team.json;
+    its track is running in a team.json or has an `active` console (mb_consoles.py);
   - the last MB_COORD_KEEP_LAST entries, so a sender still reads the answer it got;
-  - entries with no date in the heading (nothing tells how old they are).
+  - entries with no date in the heading (nothing tells how old they are);
+  - with a minimum age of N days (MB_COORD_MIN_AGE_DAYS, default 0), everything younger than that.
 Everything else moves verbatim to <archive_dir>/<YYYY-MM>.md, by the date in its heading.
 
 Who works on what is read from <bank>/reports/*/team.json, the state the team commands keep, not
@@ -30,6 +31,7 @@ from pathlib import Path
 
 # Explicit: `python3 -P` / PYTHONSAFEPATH do not put the script dir on sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mb_consoles import active_tracks  # noqa: E402
 from mb_coord_archive import archive  # noqa: E402
 from mb_fs_atomic import atomic_write  # noqa: E402
 
@@ -38,7 +40,9 @@ FREEZE_MARKER_RE = re.compile(r"FREEZE REQUEST|⚠️\s*FREEZE")
 DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 STALE_DAYS = int(os.environ.get("MB_COORD_STALE_DAYS", "7"))
 KEEP_LAST = int(os.environ.get("MB_COORD_KEEP_LAST", "10"))
-TRACK_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,31}):")
+MIN_AGE_DAYS = int(os.environ.get("MB_COORD_MIN_AGE_DAYS", "0"))
+# The track before the colon, in any script; an addressee after an arrow is not part of the name.
+TRACK_RE = re.compile(r"^([^\W_][\w -]{0,31}?)\s*(?:(?:→|->)[^:]{0,80})?:")
 TERMINAL = ("done", "done_with_concerns", "cancelled")
 HALTED = ("blocked", "needs_context")
 
@@ -200,15 +204,18 @@ def active(board: str, tail_n: int) -> int:
     return 0
 
 
-def _movable(entries: list[dict], teams: list[dict], cutoff: dt.date) -> list[dict]:
-    state: dict[str, bool] = {}  # track id -> still running, by the newest team that has it
+def _movable(
+    entries: list[dict], teams: list[dict], consoles: set[str], cutoff: dt.date, young: dt.date
+) -> list[dict]:
+    # track -> still running: an active console says yes, the newest team that has it decides
+    state: dict[str, bool] = dict.fromkeys(consoles, True)
     for team in teams:
         for t in team["tracks"]:
-            state[t["id"]] = not team["closed"] and t.get("status") not in TERMINAL
+            state[t["id"].casefold()] = not team["closed"] and t.get("status") not in TERMINAL
     newest: dict[str, int] = {}
     for e in entries:
         m = TRACK_RE.match(e["heading"].rsplit("·", 1)[-1].strip())
-        e["track"] = m.group(1) if m else ""
+        e["track"] = m.group(1).casefold() if m else ""
         if e["type"] == "STATUS":
             newest[e["track"]] = e["start"]
 
@@ -221,16 +228,34 @@ def _movable(entries: list[dict], teams: list[dict], cutoff: dt.date) -> list[di
     return [
         e
         for e in entries
-        if not e["open"] and e["date"] and e["start"] < recent and not live_status(e)
+        if not e["open"]
+        and e["date"]
+        and e["date"] <= young
+        and e["start"] < recent
+        and not live_status(e)
     ]
 
 
-def compact(board: str, archive_dir: str, keep_days: int, dry: bool, quiet: bool = False) -> int:
+def compact(
+    board: str,
+    archive_dir: str,
+    keep_days: int,
+    dry: bool,
+    quiet: bool = False,
+    min_age: int = MIN_AGE_DAYS,
+) -> int:
     # Byte-exact round trip: no newline translation, undecodable bytes survive.
     text = Path(board).read_bytes().decode("utf-8", "surrogateescape")
     teams = load_teams(Path(board).parent)
     header, entries = parse(text, teams)
-    moved = _movable(entries, teams, dt.date.today() - dt.timedelta(days=keep_days))
+    today = dt.date.today()
+    moved = _movable(
+        entries,
+        teams,
+        active_tracks(Path(board).parent),
+        today - dt.timedelta(days=keep_days),
+        today - dt.timedelta(days=min_age),
+    )
     moved_ids = {id(e) for e in moved}
     kept = [e for e in entries if id(e) not in moved_ids]
     if moved and not dry:
@@ -256,7 +281,15 @@ def main(argv: list[str]) -> int:
         return active(argv[1], int(argv[2]))
     if len(argv) >= 4 and argv[0] == "compact":
         flags = argv[4:]
-        return compact(argv[1], argv[2], int(argv[3]), "--dry-run" in flags, "--quiet" in flags)
+        ages = [int(f.partition("=")[2]) for f in flags if f.startswith("--min-age=")]
+        return compact(
+            argv[1],
+            argv[2],
+            int(argv[3]),
+            "--dry-run" in flags,
+            "--quiet" in flags,
+            *ages[-1:],
+        )
     print(__doc__, file=sys.stderr)
     return 1
 

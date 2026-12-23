@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+- One console per track: `mb-console.sh open <name> "<board track>"`, `list` (the registry) and `archive`. Files live in `consoles/`, or in `users/<nick>/consoles/` in a multi-user bank. When track consoles exist, session start lists them instead of showing one console as everybody's; a bank without them works as before.
+- `mb-coord.sh compact` recognizes track names in any script and with an addressee (`TRACK → X: …`): it took all of them for one track and archived live STATUS entries. A track with an `active` console keeps its newest STATUS, and `--min-age N` (`MB_COORD_MIN_AGE_DAYS`) keeps every entry younger than N days.
 - The memory-recall hook no longer encodes new notes inside a prompt: it answers from the existing index and updates the embeddings in the background. The host killed the hook at its time limit, and the work started over on the next prompt. When the model misses its time budget, the hook answers with BM25 instead of nothing.
 
 ## [5.8.3] — 2026-12-19

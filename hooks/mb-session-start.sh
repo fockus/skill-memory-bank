@@ -267,7 +267,24 @@ _console_live() {
 }
 
 MB_U="$(sc_user_dir "$MB" 2>/dev/null || printf %s "$MB")"
-if [ -s "$MB_U/orchestrator-console.md" ] && _console_live "$MB_U/orchestrator-console.md" "$MB_U"; then
+# Track consoles: a session cannot tell from here which track it runs, so it gets the registry
+# and picks its own; one console's text would read as "yours" to every other session.
+consoles=""
+if compgen -G "$MB/consoles/*.md" >/dev/null || compgen -G "$MB/users/*/consoles/*.md" >/dev/null; then
+  _mc="$HOOK_DIR/../scripts/mb_consoles.py"
+  [ -f "$_mc" ] || _mc="${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/scripts/mb_consoles.py"
+  consoles="$(python3 "$_mc" list "$MB" "$MB_U" 2>/dev/null | head -20)"
+  [ "$consoles" = "no track consoles" ] && consoles=""
+fi
+if [ -n "$consoles" ]; then
+  if [ -s "$MB_U/orchestrator-console.md" ] && _console_live "$MB_U/orchestrator-console.md" "$MB_U"; then
+    _rel="${MB_U#"$MB"}"; _rel="${_rel#/}"
+    consoles="$consoles
+- (no track named): ${_rel:+$_rel/}orchestrator-console.md"
+  fi
+  # shellcheck disable=SC2016 # literal backticks for markdown, no expansion wanted
+  ctx="$(printf '# Track consoles (one per track: read yours before any action, leave the others alone)\n\n%s\n\nNo row is yours: `mb-console.sh open <name> "<board track>"`.\n\n%s' "$consoles" "$ctx")"
+elif [ -s "$MB_U/orchestrator-console.md" ] && _console_live "$MB_U/orchestrator-console.md" "$MB_U"; then
   oc="$(head -c "${MB_CONSOLE_MAX_BYTES:-4000}" "$MB_U/orchestrator-console.md")"
   [ "$(wc -c < "$MB_U/orchestrator-console.md")" -gt "${MB_CONSOLE_MAX_BYTES:-4000}" ] && oc="$oc
 …[console truncated]…"

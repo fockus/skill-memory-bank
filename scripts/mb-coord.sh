@@ -7,7 +7,7 @@
 #   mb-coord.sh append --type <FREEZE|LIFT|HANDOVER|ACK|STATUS|BLOCKED|COMMIT> --title <t>
 #                      [--track <id>] [--body-file <f>] [--mb <path>]
 #   mb-coord.sh tracks --json [--mb <path>]
-#   mb-coord.sh compact [--keep-days N] [--dry-run] [--mb <path>]
+#   mb-coord.sh compact [--keep-days N] [--min-age N] [--dry-run] [--mb <path>]
 #
 # Why: `<bank>/COORDINATION.md` used to grow without bound (200 KB /
 # 2000 lines in this repo). Every agent was told to "read the board" before
@@ -43,7 +43,8 @@
 # The board is live state, not a journal. `append` compacts after every write: open items,
 # the newest STATUS of each unfinished track and the last MB_COORD_KEEP_LAST entries stay,
 # the rest moves verbatim to <bank>/archive/coordination/<YYYY-MM>.md. `active` starts with
-# the running tracks from reports/*/team.json; a finished track has no STATUS, and the
+# the running tracks from reports/*/team.json; a track whose console (mb-console.sh) is `active`
+# keeps its newest STATUS however old it is; a finished track has no STATUS, and the
 # contract freeze of a wave ends with its last track. Open items older than
 # MB_COORD_STALE_DAYS (7) are tagged `[stale Nd]`.
 # Board model: scripts/mb_coord_board.py (one parser for active and compact).
@@ -57,6 +58,7 @@
 #   MB_COORD_LOCK_TTL       seconds before a held lock is stale (default 120)
 #   MB_COORD_KEEP_LAST      newest entries that always stay on the board (default 10)
 #   MB_COORD_KEEP_DAYS      a session outside /mb team keeps its newest STATUS this long (default 1)
+#   MB_COORD_MIN_AGE_DAYS   entries younger than this never leave the board (default 0)
 #   MB_COORD_STALE_DAYS     active marks open items older than this stale (default 7)
 
 set -euo pipefail
@@ -290,7 +292,7 @@ cmd_append() {
 }
 
 cmd_compact() {
-  local keep_days="$KEEP_DAYS" dry="" mb_arg=""
+  local keep_days="$KEEP_DAYS" min_age="${MB_COORD_MIN_AGE_DAYS:-0}" dry="" mb_arg=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --keep-days)
@@ -299,6 +301,14 @@ cmd_compact() {
         ;;
       --keep-days=*)
         keep_days="${1#--keep-days=}"
+        shift
+        ;;
+      --min-age)
+        min_age="${2:-}"
+        shift 2
+        ;;
+      --min-age=*)
+        min_age="${1#--min-age=}"
         shift
         ;;
       --dry-run)
@@ -317,6 +327,7 @@ cmd_compact() {
     esac
   done
   case "$keep_days" in '' | *[!0-9]*) die "--keep-days expects a non-negative integer, got: '$keep_days'" ;; esac
+  case "$min_age" in '' | *[!0-9]*) die "--min-age expects a non-negative integer, got: '$min_age'" ;; esac
 
   local bank board lock token=""
   bank="$(mb_resolve_path "$mb_arg")"
@@ -331,7 +342,7 @@ cmd_compact() {
   HELD_LOCK="$lock" HELD_TOKEN="$token" # globals: the trap runs after the locals are gone
   trap '_lock_release "$HELD_LOCK" "$HELD_TOKEN"' EXIT
   "${MB_PYTHON:-python3}" "$SCRIPT_DIR/mb_coord_board.py" compact "$board" "$bank/archive/coordination" \
-    "$keep_days" $dry
+    "$keep_days" "--min-age=$min_age" $dry
 }
 
 cmd_tracks() {

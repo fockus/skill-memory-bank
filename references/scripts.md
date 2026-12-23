@@ -209,7 +209,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | Script | Purpose |
 |--------|---------|
 | `mb-team.sh` | `/mb team` dispatcher: `init`, `track add\|set`, `plan`, `prompt`, `next`, `status`, `collect`, `checkpoint`, `commit`, `verdict`, `known-red`, `close`, `review start\|gate\|external\|ingest`. Stateless `next` plus the single writer of `reports/<topic>/team.json`; refuses a cwd inside a bank; no push path |
-| `mb-console.sh` | `line <track> <status> <note>` rewrites the track's line in `orchestrator-console.md` under the built-in `console` lock (called by `track set`); `check` exits 1 above 40 lines (`MB_CONSOLE_MAX_LINES`) with a move-history-to-progress.md hint |
+| `mb-console.sh` | `line <track> <status> <note>` rewrites the track's line in `orchestrator-console.md` under the built-in `console` lock (called by `track set`); `check` exits 1 above 40 lines (`MB_CONSOLE_MAX_LINES`) with a move-history-to-progress.md hint; `open <name> [<track>]`, `list`, `archive <name>`: one console per track and their registry |
 | `mb-team-review.sh` | Team review cycles: `start` (cycle brief), `gate` (exit 0 clean / 1 fixes by owner track / 2 broken input / 3 review off), `external` (outside-reviewer prompt), `ingest` (validate `findings.json` + `prior-closure.json`) |
 | `mb-team-checkpoint.sh` | Checkpoint `create` (binary-safe diff from the baseline, untracked tarball under a size cap, manifest, sha256) and `verify`; restore commands are printed, never run |
 | `mb-lock.sh` | Named resource locks with a fair FIFO ticket queue: `run`, `acquire`, `release`, `maint`, `status`, `watch`, `break`. Live holders are never removed; disk preconditions, maintenance under the lock, stop threshold; exit 75 / 76 / 77 |
@@ -306,6 +306,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_backlog_similar.py` | Out-of-scope title similarity lookup used by `mb-idea.sh` |
 | `mb_bank_lint.py` | CLI engine of `mb-bank-lint.sh`: finding format, ordering, exit code |
 | `mb_coord_board.py` | Board parser behind `mb-coord.sh active` and `compact`: one rule for which entries are still open |
+| `mb_consoles.py` | Track consoles and their registry behind `mb-console.sh open`, `list`, `archive`; tells `mb_coord_board.py` which tracks are active |
 | `mb_coord_archive.py` | Month archives behind `mb-coord.sh compact`: checks every archive path, then appends and syncs before the board is replaced |
 | `mb_rag_diagnosis.py` | Side-effect-free health check shared by RAG status, retrieval and background updates: symlink-safe private-store paths, provider probing and corpus inventory |
 | `mb_python_placeholder_lines.py` | Placeholder lines of a Python file for `mb-rules-check.sh` and `mb-no-todo.sh`; an ellipsis in type hints, `Protocol` stubs and docstrings is not a placeholder |

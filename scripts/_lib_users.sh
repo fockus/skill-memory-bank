@@ -6,7 +6,7 @@
 
 # Personal entries of a bank, relative to the bank (or user) dir.
 # shellcheck disable=SC2034  # read by mb-users.sh
-MB_PERSONAL_FILES=(status.md checklist.md roadmap.md progress.md orchestrator-console.md plans notes)
+MB_PERSONAL_FILES=(status.md checklist.md roadmap.md progress.md orchestrator-console.md consoles plans notes)
 
 mb_users_enabled() { [ -d "${1:?bank}/users" ]; }
 
@@ -95,12 +95,14 @@ mb_bank_top_rel() {
 mb_line_once() { grep -qxF -- "$2" "$1" 2>/dev/null || printf '%s\n' "$2" >> "$1"; }
 
 # The orchestrator console is session working memory, never committed:
-# <bank>/orchestrator-console.md and users/*/orchestrator-console.md go to .gitignore.
+# <bank>/orchestrator-console.md, <bank>/consoles/ and their users/*/ twins go to .gitignore.
 mb_gitignore_console() {
   local top rel
   { read -r top; read -r rel; } < <(mb_bank_top_rel "${1:?bank}")
   mb_line_once "$top/.gitignore" "$rel/orchestrator-console.md"
   mb_line_once "$top/.gitignore" "$rel/users/*/orchestrator-console.md"
+  mb_line_once "$top/.gitignore" "$rel/consoles/"
+  mb_line_once "$top/.gitignore" "$rel/users/*/consoles/"
 }
 
 # Rebuild the shared views after a personal write; no-op outside users mode.
