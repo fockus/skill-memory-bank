@@ -237,7 +237,8 @@ def run(args) -> dict:
         after = snapshot(tree)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    answer = final_text((out / "run.log").read_text(encoding="utf-8", errors="replace"))
+    log = (out / "run.log").read_text(encoding="utf-8", errors="replace")
+    answer = final_text(log)
     (out / "answer.md").write_text(answer + "\n", encoding="utf-8")
     own = {out / name for name in ("prompt.md", "run.log", "answer.md", "check.log")}
     changed = [p for p in touched(tree, before, after) if Path(tree, p) not in own]
@@ -246,7 +247,9 @@ def run(args) -> dict:
     lines = [ln.strip().strip("*_`# ") for ln in answer.splitlines()]
     status = next((ln for ln in reversed(lines) if ln.upper().startswith("STATUS:")), "")[:300]
     if not failed and not answer:
-        failed = "no answer"
+        # The provider's own words (a used-up limit, a wrong key) instead of a bare "no answer".
+        reasons = re.findall(r'"(?:errorMessage|message)":\s*("(?:[^"\\]|\\.)*")', log)
+        failed = ("no answer: " + json.loads(reasons[-1]) if reasons else "no answer")[:300]
     if not failed and re.match(r"STATUS:\W*BLOCKED", status, re.I):
         failed = status
     if not failed and level == "strict" and not args.read_only and not status:
@@ -301,6 +304,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--read-only", action="store_true")
     parser.add_argument("--no-sandbox", action="store_true")
     args = parser.parse_args(argv)
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"  # __pycache__ of the run or its check is nobody's edit
     args.files = args.files or []
     try:
         result = run(args)

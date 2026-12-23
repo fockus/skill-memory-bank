@@ -199,3 +199,16 @@ def test_strict_model_must_end_with_a_status(tree: Path) -> None:
     args = (*FILES, "--check", "true")
     _, got = _run(tree, *args, do="echo two > src/a.txt", say="all good", model="x/deepseek-v4")
     assert (got["verdict"], got["status"]) == ("FAILED", "no STATUS line in the answer")
+
+
+def test_bytecode_of_the_check_is_not_an_edit(tree: Path) -> None:
+    (tree / "src" / "mod.py").write_text("x = 1\n")
+    _, got = _run(tree, *FILES, "--check", "cd src && python3 -c 'import mod' && cd .. && python3 -c 'import src.mod'",
+                  do="echo two > src/a.txt")  # fmt: skip
+    assert (got["verdict"], got["changed"]) == ("OK", ["src/a.txt"])
+
+
+def test_refused_model_call_reports_the_provider_reason(tree: Path) -> None:
+    line = '{"type":"message_end","message":{"role":"assistant","content":[],"errorMessage":"402: limit is used up"}}'
+    _, got = _run(tree, *FILES, do=f"echo '{line}'; exit 0")
+    assert (got["verdict"], got["status"]) == ("FAILED", "no answer: 402: limit is used up")
