@@ -100,7 +100,7 @@ A track runs its build in the background and keeps working:
 
 ```bash
 bash "$SKILL_DIR"/scripts/mb-lock.sh run build --owner D3 --mb /Users/me/proj/.memory-bank -- \
-  ./ya make -tt neuroexpert/backend/documents/internal/parsers/docx
+  ./ya make -tt service/backend/documents/internal/parsers/docx
 ```
 
 What it prints and returns:
@@ -153,12 +153,12 @@ Deadline: code by the freeze on 2026-10-15, delivery 2026-10-18.
 
 ## Contract between tracks
 Frozen on the board as `FREEZE · contract:sso-20261010`. Change it only through a HANDOVER to the orchestrator.
-- Token claim `harness_uid`: 1–128 chars of `[A-Za-z0-9._@:-]`, otherwise 403 in frontend, admin and Core.
-- User resolution: explicit binding → `harness_uid` with role `harness-user` → 403. org_id comes from `ORG_ID`, not the token.
-- Service client `harness-admin-users`: confidential, secret in a 0600 file passed as `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
+- Token claim `app_uid`: 1–128 chars of `[A-Za-z0-9._@:-]`, otherwise 403 in frontend, admin and Core.
+- User resolution: explicit binding → `app_uid` with role `app-user` → 403. org_id comes from `ORG_ID`, not the token.
+- Service client `app-admin-users`: confidential, secret in a 0600 file passed as `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
 
 ## Working tree
-- Edit only in /Users/me/arcadia-int (arc). /Users/me/arcadia3 is a clean mirror for bundles: do not touch.
+- Edit only in /Users/me/monorepo (arc). /Users/me/monorepo3 is a clean mirror for bundles: do not touch.
 - Run Memory Bank commands with `--mb /Users/me/proj/.memory-bank`, never from inside the bank directory.
 
 ## Rules
@@ -202,14 +202,14 @@ Questions for the orchestrator · Follow-ups.
 
 Brief (binding, read it first): /Users/me/proj/.memory-bank/reports/sso-20261010/brief.md
 Role: mb-backend · model opus · size large · Skill path: /Users/me/.claude/skills/memory-bank
-Working tree: /Users/me/arcadia-int · Bank: /Users/me/proj/.memory-bank
+Working tree: /Users/me/monorepo · Bank: /Users/me/proj/.memory-bank
 
 <!-- mb-stage:1 -->
 ## Task
-The admin users page lists Keycloak users of the delivery realm and assigns only `harness-user` and `harness-admin`
-through the service client `harness-admin-users`, reading its secret from `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
+The admin users page lists Keycloak users of the delivery realm and assigns only `app-user` and `app-admin`
+through the service client `app-admin-users`, reading its secret from `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
 
-**Files:** `neuroexpert/backend/harness-admin/**`, `neuroexpert/frontend/admin/src/pages/users/**`
+**Files:** `service/backend/app-admin/**`, `service/frontend/admin/src/pages/users/**`
 **Depends on:** K — realm and service client per the contract (read K.md before wiring the client).
 
 **DoD:**
@@ -247,7 +247,7 @@ ready: brief filled · resources defined · no glob overlap in wave 1
 ## 6. `/mb team status`
 
 ```
-team sso-20261010 · goal G-002 3/6 · tree /Users/me/arcadia-int (arc) · baseline 133e077c · budget off
+team sso-20261010 · goal G-002 3/6 · tree /Users/me/monorepo (arc) · baseline 133e077c · budget off
 ID  STATUS       PIPELINE              BOARD (latest)                        REPORT
 K   done         direct/tdd            STATUS 10-10 K: realm + mappers ready  K.md STATUS: DONE (collected)
 C   reviewing    direct/tdd            STATUS 10-10 C: tests green            C.md STATUS: DONE

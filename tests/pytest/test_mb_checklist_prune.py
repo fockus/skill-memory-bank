@@ -362,7 +362,7 @@ def test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing(
     assert not list(mb.glob(".checklist.md.bak.*"))
 
 
-def test_techflow_like_fixture_596_lines_compacts_and_signals_cap(tmp_path: Path) -> None:
+def test_large_bank_like_fixture_596_lines_compacts_and_signals_cap(tmp_path: Path) -> None:
     fixture = REPO_ROOT / "tests" / "fixtures" / "checklist-big.md"
     body = fixture.read_text(encoding="utf-8")
     assert len(body.splitlines()) == 596

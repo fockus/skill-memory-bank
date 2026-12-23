@@ -127,7 +127,7 @@ End to end (bats 9), on a git repository in a path with spaces: `init` → two `
 ## C6: path-scoped commit (after the ORCH decision)
 - `scripts/mb_vcs.sh`: `commit -m <msg> -- <path>...`. git → `git commit --only -m <msg> -- <paths>`; arc → `arc commit -m <msg> -- <paths>`. No message, no `--` or no paths → exit 2, nothing committed. Header usage line updated.
 - `scripts/mb_team_ops.py`: `commit` passes exactly the owned files collected from the tracks (`"--", *owned`).
-- Real arc (read-only probe on ~/arcadia-int, like stage 5): `arc commit --help` takes `[PATH]...`. `arc commit --dry-run -m probe -- <one modified path>` listed only that path under "Changes to be committed", with exit 0. I did not stage a foreign file in the real tree (it is the shared integration tree). That arc keeps a foreign staged file out of a path-scoped commit is covered only by the shim, which runs git underneath.
+- Real arc (read-only probe on ~/monorepo, like stage 5): `arc commit --help` takes `[PATH]...`. `arc commit --dry-run -m probe -- <one modified path>` listed only that path under "Changes to be committed", with exit 0. I did not stage a foreign file in the real tree (it is the shared integration tree). That arc keeps a foreign staged file out of a path-scoped commit is covered only by the shim, which runs git underneath.
 - The only caller of `mb_vcs.sh commit` is `mb_team_ops.py` (grep).
 
 Tests, written first:

@@ -55,8 +55,8 @@
     "shellcheck": "shellcheck scripts/mb-team-checkpoint.sh: clean. With -x --source-path=SCRIPTDIR: clean",
     "ruff": "ruff check, and ruff check --select E3 --preview, on test_mb_lock_queue.py and test_mb_team_state.py: clean",
     "scratch": [
-      "/private/tmp/claude-502/-Users-fockus-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c4r/run.sh",
-      "/private/tmp/claude-502/-Users-fockus-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c4r/run2.sh"
+      "/private/tmp/claude-502/-Users-person-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c4r/run.sh",
+      "/private/tmp/claude-502/-Users-person-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c4r/run2.sh"
     ]
   },
   "notes": "Not clean: one medium is open. C3-M1, C3-n1 and C2-n1 are closed with evidence. The 11 cycle-3 edge cases still pass: symlinks, relative paths, the repo root above a sub-tree, the prefix sibling, a dir outside the tree with spaces, and an in-tree dir with its own .gitignore. The rest of the fix diff adds no other regressions. C4-M1 is a narrow tightening of the new matcher: anchor names to the cid shape and accept regular files only. It needs one more bats case."

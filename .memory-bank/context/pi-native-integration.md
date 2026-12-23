@@ -1,6 +1,6 @@
 # Pi native Memory Bank integration — approved design
 
-Approved by Anton on 2026-10-05: «да. согласен» (AGR-055), provider inheritance correction (AGR-056), and «подключим Tintin и сразу же адаптируем меморибанк и под него тоже, как ты описал выше» (AGR-057). AGR-058 resolves Q-002: owner approved a separate opt-in SDK-managed Pi startup using the existing runtime/TUI and Nico/Tintin executors. This extends the approved Pi design, not the defaults for other hosts. Original Stage 1 evidence and the latest retained writer b3772376-ef7e-4a2f-81dd-f20a3051bfd5 remain preserved; no stage is accepted by the scope change.
+Approved by the owner on 2026-10-05: «да. согласен» (AGR-055), provider inheritance correction (AGR-056), and «подключим Tintin и сразу же адаптируем меморибанк и под него тоже, как ты описал выше» (AGR-057). AGR-058 resolves Q-002: owner approved a separate opt-in SDK-managed Pi startup using the existing runtime/TUI and Nico/Tintin executors. This extends the approved Pi design, not the defaults for other hosts. Original Stage 1 evidence and the latest retained writer b3772376-ef7e-4a2f-81dd-f20a3051bfd5 remain preserved; no stage is accepted by the scope change.
 
 ## Goal
 
@@ -48,7 +48,7 @@ Capture actual user input, completed turns/tools, touched files and outcomes in 
 
 ## Graph and vector search
 
-Wrap existing graph/code-context/search scripts as native tools with timeout, cancellation and explicit error/degradation results. Lifecycle runs existing catchup/nudge mechanisms where compatible, without claiming the local wiki graph indexes the whole product Arcadia tree. Diagnose the observed FastEmbed cache validation failure before changing caching. Cache model files persistently outside OS temp directories, honoring existing overrides; a cold query must not encode a full corpus in the foreground. No new libraries. BM25 is a clearly identified fallback; acceptance of vectors needs actual local embedding inference after process restart with downloads disabled. Expensive wiki/extra optional features remain opt-in.
+Wrap existing graph/code-context/search scripts as native tools with timeout, cancellation and explicit error/degradation results. Lifecycle runs existing catchup/nudge mechanisms where compatible, without claiming the local wiki graph indexes the whole product monorepo tree. Diagnose the observed FastEmbed cache validation failure before changing caching. Cache model files persistently outside OS temp directories, honoring existing overrides; a cold query must not encode a full corpus in the foreground. No new libraries. BM25 is a clearly identified fallback; acceptance of vectors needs actual local embedding inference after process restart with downloads disabled. Expensive wiki/extra optional features remain opt-in.
 
 ## Work and commands
 

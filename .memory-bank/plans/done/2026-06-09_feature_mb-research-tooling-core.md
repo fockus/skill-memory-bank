@@ -13,7 +13,7 @@ linked_specs: [specs/mb-research-tooling-core]
 
 ## Context
 
-**Problem:** `mb-research` lives outside the skill as a standalone, FaberlicApp-tuned skill
+**Problem:** `mb-research` lives outside the skill as a standalone, consumer-project-tuned skill
 (`~/.claude/skills/mb-research/SKILL.md`); it is not part of the agent roster and not shipped by
 `install.sh`. Separately, the optional graph/recall/semantic retrieval tools are only advertised in
 the shared-format `AGENTS.md` (`_lib_agents_md.sh` → `## GraphRAG-lite routing`) — they never reach
@@ -28,7 +28,7 @@ semantic index exists.
 
 **Related files:**
 - Design spec: [specs/mb-research-tooling-core/design.md](../specs/mb-research-tooling-core/design.md)
-- Source to port: `~/.claude/skills/mb-research/SKILL.md` (de-FaberlicApp before landing)
+- Source to port: `~/.claude/skills/mb-research/SKILL.md` (de-project before landing)
 - `agents/mb-engineering-core.md` (prepend pattern to mirror) · `agents/mb-reviewer.md` · `agents/plan-verifier.md`
 - `commands/work.md` (§3a implement prepend ~L154-166, §3c review dispatch) · `commands/mb.md` (`### verify` ~L342-354, command table)
 - `adapters/_lib_agents_md.sh` (`## GraphRAG-lite routing` — vocabulary SSoT) · `install.sh` (symlink install, `AGENT_COUNT` ~L254-259) · `SKILL.md` (agent roster)
@@ -97,11 +97,11 @@ semantic index exists.
 ---
 
 <!-- mb-stage:3 -->
-### Stage 3: `mb-research` agent — generalized, de-FaberlicApp'd port
+### Stage 3: `mb-research` agent — generalized, de-project'd port
 
 **What to do:**
 - Create `agents/mb-research.md` from the standalone SKILL, generalized: frontmatter `name: mb-research`, `tools: Bash, Read, Grep, Glob` (NO `Write`/`Edit`), `model: sonnet`, `color`.
-- Strip every "FaberlicApp" reference and project-specific example (L40); keep portable: routing table (graph-first → source), "When NOT to use", "Optional-source availability" (graceful degradation per source — context7/`gh`/graph/index all optional), execution patterns (narrow → single; broad → fan-out parallel subagents), anti-hallucination output discipline (`file:line` citations).
+- Strip every "consumer-project" reference and project-specific example (L40); keep portable: routing table (graph-first → source), "When NOT to use", "Optional-source availability" (graceful degradation per source — context7/`gh`/graph/index all optional), execution patterns (narrow → single; broad → fan-out parallel subagents), anti-hallucination output discipline (`file:line` citations).
 - Use the shared tool vocabulary + canonical script paths (consistency with Stage 1 partial).
 
 **Testing (TDD — tests BEFORE implementation):**
@@ -109,13 +109,13 @@ semantic index exists.
   - file exists; YAML frontmatter parses; `name: mb-research`.
   - `tools` includes `Bash`, `Read`, `Grep`, `Glob`; **excludes** `Write` and `Edit` (assert absence — research-not-write contract).
   - body contains routing tokens / script paths (`graph_impact`, `search_code`, `recall`, `mb-graph-query.py`).
-  - **zero** occurrences of `FaberlicApp` (L40 orphan-agent guard); no non-portable hardcoded project path.
+  - **zero** occurrences of `consumer-project` (L40 orphan-agent guard); no non-portable hardcoded project path.
   - portability clause present ("must still work in a repo with no Memory Bank" / fail-open).
   - anti-hallucination discipline present (`file:line`).
 
 **DoD (SMART):**
 - [x] `agents/mb-research.md` present, valid frontmatter, `name: mb-research`, `tools` excludes Write/Edit (89 lines).
-- [x] `grep -ci faberlic agents/mb-research.md` == 0; no hardcoded non-portable path (asserted).
+- [x] `grep -ci consumer-project agents/mb-research.md` == 0; no hardcoded non-portable path (asserted).
 - [x] 8 pytest cases in `test_mb_research_agent.py` (RED 0/8 → GREEN 8/8); listed in SKILL.md ## Agents (doc-counts green).
 - [x] file ≤ ~120 lines (89). Reviewer APPROVED (0/0/0), gate PASS, plan-verifier PASS (full suite 1156 passed).
 
@@ -174,17 +174,17 @@ semantic index exists.
 | Risk | Probability | Mitigation |
 |------|-------------|------------|
 | Prepend order regresses engineering-core primacy ("stricter wins") | M | Stage 2 test asserts core appears before tooling-core; primacy note retained |
-| Port leaves FaberlicApp residue / wrong `name:` (orphan-agent, L40) | M | Stage 3 test asserts 0× `FaberlicApp` + correct `name:` + portable paths |
+| Port leaves consumer-project residue / wrong `name:` (orphan-agent, L40) | M | Stage 3 test asserts 0× `consumer-project` + correct `name:` + portable paths |
 | Symlink install → codex/pi path resolution differs | L | Follow the existing `mb.md` canonical-path convention (already green in product); Stage 5 bats covers install validity |
 | install test flake from shared `.installed-manifest.json` (L64) | M | Reuse `_protect_repo_install_manifest` autouse fixture; run bats 2× for stability |
-| Double-trigger with user's local FaberlicApp `mb-research` skill | L | Migration note (spec §8) — user deletes standalone skill; out-of-scope cleanup |
+| Double-trigger with user's local consumer-project `mb-research` skill | L | Migration note (spec §8) — user deletes standalone skill; out-of-scope cleanup |
 | `tooling-core` bloats every dev-agent prompt | L | ≤ 80 lines, single section, KISS; fail-open keeps it advisory |
 
 ## Gate (plan success criterion)
 
 Full suite green with **no regression** from baseline (bats 744 ok / pytest 1135 passed) PLUS all
 new tests, AND all of:
-- `agents/mb-research.md` present — valid frontmatter, `name: mb-research`, `tools` excludes Write/Edit, 0× `FaberlicApp`.
+- `agents/mb-research.md` present — valid frontmatter, `name: mb-research`, `tools` excludes Write/Edit, 0× `consumer-project`.
 - `agents/mb-tooling-core.md` present — `partial: true`, 6 tokens + 4 paths + fail-open sentence.
 - `tooling-core` prepended in `commands/work.md` §3a (after engineering-core) and inlined for `mb-reviewer` (work.md §3c) + `plan-verifier` (mb.md `### verify`); both specialist files carry the fallback note.
 - `/mb research` registered in `commands/mb.md` (table row + `### research` section dispatching the agent).

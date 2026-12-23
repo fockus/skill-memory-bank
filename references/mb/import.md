@@ -10,7 +10,7 @@ Loaded by `commands/mb.md` when the first word of `$ARGUMENTS` routes here. `$SK
 
 Bootstrap Memory Bank from Claude Code JSONL transcripts. Cold-start in seconds instead of weeks of manual reconstruction.
 
-**Source:** `~/.claude/projects/<slug>/*.jsonl` — Claude Code stores all session transcripts there. The slug is derived from project paths (for example `-Users-fockus-Apps-X` for `/Users/fockus/Apps/X`).
+**Source:** `~/.claude/projects/<slug>/*.jsonl` — Claude Code stores all session transcripts there. The slug is derived from project paths (for example `-Users-person-Apps-X` for `/Users/person/Apps/X`).
 
 **Extract strategy:**
 
@@ -35,7 +35,7 @@ python3 ${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/scripts/mb-import.py
 **Typical cold-start flow:**
 
 ```
-User: /mb import --project ~/.claude/projects/-Users-fockus-Apps-myproject/ --since 2026-03-01
+User: /mb import --project ~/.claude/projects/-Users-person-Apps-myproject/ --since 2026-03-01
 → dry-run output:
   jsonls=5
   events=342
@@ -43,7 +43,7 @@ User: /mb import --project ~/.claude/projects/-Users-fockus-Apps-myproject/ --si
   notes=12
   mode=dry-run
 
-User: /mb import --project ~/.claude/projects/-Users-fockus-Apps-myproject/ --since 2026-03-01 --apply
+User: /mb import --project ~/.claude/projects/-Users-person-Apps-myproject/ --since 2026-03-01 --apply
 → writes progress.md (18 daily sections) + 12 notes → state saved
   jsonls=5 events=342 days=18 notes=12 mode=apply
 ```

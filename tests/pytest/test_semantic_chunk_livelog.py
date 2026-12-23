@@ -9,7 +9,7 @@ comma-joined path list with NO spaces) exceeded CHUNK_CHARS, the old
 (since the whole list is one "word" with no space to break on), and
 `_pack`'s overlap (`buf[-OVERLAP_CHARS:]`) compounded it with another raw
 char slice — both cut mid-path, e.g. producing a chunk that starts with
-`rs/fockus/Apps/...` instead of `/Users/fockus/Apps/...`.
+`rs/person/Apps/...` instead of `/Users/person/Apps/...`.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ sys.path.insert(0, str(REPO_ROOT / "hooks" / "lib"))
 
 from semantic_chunk import chunk_markdown  # noqa: E402
 
-# A path fragment missing its leading slash, e.g. "rs/fockus/Apps/foo.py" —
+# A path fragment missing its leading slash, e.g. "rs/person/Apps/foo.py" —
 # the telltale sign of a hard char-slice landing mid-path.
 _DECAPITATED_PATH_RE = re.compile(r"^[a-z]{2,}/")
 
@@ -34,13 +34,13 @@ def _bullet(hhmm: str, files: list[str]) -> str:
 
 def _build_livelog_fixture() -> str:
     small_files = [
-        "/Users/fockus/Apps/skill-memory-bank/hooks/lib/semantic_chunk.py",
-        "/Users/fockus/Apps/skill-memory-bank/hooks/lib/redact.py",
+        "/Users/person/Apps/skill-memory-bank/hooks/lib/semantic_chunk.py",
+        "/Users/person/Apps/skill-memory-bank/hooks/lib/redact.py",
     ]
     # Pad well past CHUNK_CHARS (1600) with many absolute paths, comma-joined
     # with NO spaces — mirrors the real Live-log bullet shape exactly.
     huge_files = [
-        f"/Users/fockus/Apps/skill-memory-bank/hooks/lib/file{i:03d}_module_name.py"
+        f"/Users/person/Apps/skill-memory-bank/hooks/lib/file{i:03d}_module_name.py"
         for i in range(60)
     ]
     bullets = [
@@ -94,8 +94,8 @@ def test_chunk_livelog_overlap_never_crosses_bullet() -> None:
     # The full path list must survive intact somewhere across the chunks —
     # no path was silently dropped or fused with its neighbor.
     joined = "\n".join(c["text"] for c in chunks)
-    assert "/Users/fockus/Apps/skill-memory-bank/hooks/lib/file000_module_name.py" in joined
-    assert "/Users/fockus/Apps/skill-memory-bank/hooks/lib/file059_module_name.py" in joined
+    assert "/Users/person/Apps/skill-memory-bank/hooks/lib/file000_module_name.py" in joined
+    assert "/Users/person/Apps/skill-memory-bank/hooks/lib/file059_module_name.py" in joined
 
 
 def test_chunk_markdown_plain_paragraph_unchanged() -> None:

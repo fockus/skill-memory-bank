@@ -13,7 +13,7 @@ delegates degree/rendering (674→660 L, shrank). `god-nodes.md` now splits Top
 symbols / Top modules and adds Communities (cohesion) + Bridge files (betweenness)
 when networkx present; `graph.json` nodes carry `community` ids. networkx is an
 optional dep (mb-deps-check.sh). Verified: 40 codegraph tests + full suite (959)
-green, ruff clean, dogfooded on FaberlicApp (77 communities; abstractions now
+green, ruff clean, dogfooded on consumer-project (77 communities; abstractions now
 surface above test-module hubs), `mb-graph-query` backward-compatible.
 
 Follow-ups (not in scope): git co-change edges, `--semantic` LLM code↔docs layer,

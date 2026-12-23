@@ -2,15 +2,15 @@
 
 Brief (binding, read it first): /Users/me/proj/.memory-bank/reports/sso-20261010/brief.md
 Role: mb-backend · model opus · size large · Skill path: /Users/me/.claude/skills/memory-bank
-Working tree: /Users/me/arcadia-int · Bank: /Users/me/proj/.memory-bank
+Working tree: /Users/me/monorepo · Bank: /Users/me/proj/.memory-bank
 
 <!-- mb-stage:1 -->
 ## Task
-The admin users page lists Keycloak users of the delivery realm and assigns only `harness-user` and `harness-admin`
-through the service client `harness-admin-users`, reading its secret from `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
+The admin users page lists Keycloak users of the delivery realm and assigns only `app-user` and `app-admin`
+through the service client `app-admin-users`, reading its secret from `KEYCLOAK_USERS_CLIENT_SECRET_FILE`.
 
 **Role:** backend
-**Files:** `/Users/me/arcadia-int/neuroexpert/backend/harness-admin/**`, `/Users/me/arcadia-int/neuroexpert/frontend/admin/src/pages/users/**`
+**Files:** `/Users/me/monorepo/service/backend/app-admin/**`, `/Users/me/monorepo/service/frontend/admin/src/pages/users/**`
 **Depends on:** K (read /Users/me/proj/.memory-bank/reports/sso-20261010/K.md before you rely on its work)
 
 **DoD:**

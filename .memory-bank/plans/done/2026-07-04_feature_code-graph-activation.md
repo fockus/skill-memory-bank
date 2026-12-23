@@ -6,8 +6,8 @@ status: done
 priority: HIGH
 backlog: I-087
 parallel_safe: true
-linked_report: .memory-bank/notes/2026-07-01_swarmline-gap-plans-created.md
-cross_repo: [taskloom, swarmline]
+linked_report: .memory-bank/notes/2026-07-01_project-b-gap-plans-created.md
+cross_repo: [project-a, project-b]
 ---
 
 # Feature: Code-Graph Activation (Path A — all four steps)
@@ -19,8 +19,8 @@ over 12 days (68 744 bash commands, 214 sessions): **0** calls to
 
 ## Goal
 
-After this feature: (1) `graph.json` exists and is **fresh** for taskloom +
-swarmline; (2) every graph artifact carries a **freshness stamp** and staleness is
+After this feature: (1) `graph.json` exists and is **fresh** for project-a +
+project-b; (2) every graph artifact carries a **freshness stamp** and staleness is
 checked against **git HEAD**, not only file mtime; (3) `/mb context` **advertises**
 the graph (freshness + counts + 2-3 ready commands) and the project worker agents
 **route structural questions to the graph first**; (4) a **non-blocking nudge**
@@ -28,8 +28,8 @@ redirects structural `grep`/`rg` to `mb-graph-query` when the graph is fresh.
 
 ### Confirmed root causes (verified in code, 2026-07-04)
 
-1. **Artifact stale/absent.** swarmline `graph.json` built 2026-04-25 (376 `.py`
-   changed since); taskloom `.memory-bank/codebase/` does **not** exist. The
+1. **Artifact stale/absent.** project-b `graph.json` built 2026-04-25 (376 `.py`
+   changed since); project-a `.memory-bank/codebase/` does **not** exist. The
    writer `mb-codegraph.py::_write_graph_jsonl` (lines 301-321) emits `node` +
    `edge` + additive `node-attr` rows only — **no `generated_at`, no commit** — so
    there is nothing to check freshness against except file mtime.
@@ -39,7 +39,7 @@ redirects structural `grep`/`rg` to `mb-graph-query` when the graph is fresh.
 3. **Worker agents don't know the graph.** Graph-first routing lives ONLY in
    `agents/mb-research.md` (lines 36-49) and `agents/mb-codebase-mapper.md` (lines
    43-67, the only staleness check: `stat` mtime vs `MB_GRAPH_STALE_HOURS=24`).
-   taskloom's project agents (`developer/architect/verifier/tester/analyst/
+   project-a's project agents (`developer/architect/verifier/tester/analyst/
    documentor`) grep by definition; skill role agents (`mb-developer/mb-backend/
    mb-frontend/mb-architect/mb-qa/plan-verifier`) carry no graph routing.
 4. **No enforcement + a counter-incentive.** No hook nudges toward the graph, and
@@ -64,7 +64,7 @@ backward-compatible wiring, not a new subsystem.
 ## Scope
 
 ### In scope
-- Build taskloom `graph.json` + `codebase/*.md`; refresh swarmline `graph.json`.
+- Build project-a `graph.json` + `codebase/*.md`; refresh project-b `graph.json`.
 - Additive `meta` header row in `graph.json` (`generated_at` + git `commit` +
   node/edge counts) — backward-compatible (all readers filter by row `type`).
 - Git-HEAD staleness helper + a `status` subcommand on `mb-graph-query.py`.
@@ -73,13 +73,13 @@ backward-compatible wiring, not a new subsystem.
   `post-commit` template (documented, **not** auto-installed).
 - `mb-context.sh` code-graph section (freshness + counts + ready commands; never
   injects graph contents).
-- Compact graph-first routing block in 6 skill role agents + 6 taskloom project
+- Compact graph-first routing block in 6 skill role agents + 6 project-a project
   agents (cross-repo).
 - Non-blocking `mb-graph-nudge.sh` PreToolUse hook (fires only when the graph is
   fresh; throttled; off-switch; fail-safe) + registration.
 
 ### Out of scope
-- tree-sitter install for non-Python languages (taskloom + swarmline are Python;
+- tree-sitter install for non-Python languages (project-a + project-b are Python;
   stdlib `ast` suffices). Non-Python coverage is a follow-up.
 - Reworking `mb-graph-query.py` query semantics or `mb-semantic-search` ranking.
 - Injecting graph contents into the prompt (the 7.5 MB artifact stays on disk).
@@ -87,7 +87,7 @@ backward-compatible wiring, not a new subsystem.
 - `--cochange` co-change edges by default (deferred — see Assumptions).
 
 ## Assumptions
-- **taskloom + swarmline are Python** → `mb-codegraph.py` stdlib `ast` path is
+- **project-a + project-b are Python** → `mb-codegraph.py` stdlib `ast` path is
   sufficient; tree-sitter absence does not block (verified: builder has a Python
   AST path; `codegraph_treesitter.py` is optional).
 - **`--docs` = YES, `--cochange` = deferred.** `--docs` enriches nodes with
@@ -118,20 +118,20 @@ backward-compatible wiring, not a new subsystem.
 ---
 
 <!-- mb-stage:1 -->
-## Stage 1: taskloom — build graph + codebase docs (ops, cross-repo)
+## Stage 1: project-a — build graph + codebase docs (ops, cross-repo)
 
 **Complexity:** M · **Time:** ~5 min · **Dependencies:** — · **Agent:** mb-developer (ops)
-**Repo:** `/Users/fockus/Apps/taskloom` (CROSS-REPO — do not commit skill-repo files here)
-**Files (created in taskloom):**
-- `/Users/fockus/Apps/taskloom/.memory-bank/codebase/{STACK,ARCHITECTURE,CONVENTIONS,CONCERNS}.md`
-- `/Users/fockus/Apps/taskloom/.memory-bank/codebase/graph.json`
-- `/Users/fockus/Apps/taskloom/.memory-bank/codebase/god-nodes.md`
+**Repo:** `~/Apps/project-a` (CROSS-REPO — do not commit skill-repo files here)
+**Files (created in project-a):**
+- `~/Apps/project-a/.memory-bank/codebase/{STACK,ARCHITECTURE,CONVENTIONS,CONCERNS}.md`
+- `~/Apps/project-a/.memory-bank/codebase/graph.json`
+- `~/Apps/project-a/.memory-bank/codebase/god-nodes.md`
 
 ### Tasks
 1. `/mb map` (focus `all`) → writes the four `codebase/*.md` (none exist today).
 2. Build the graph with docs enrichment (no `--cochange` — see Assumptions):
    ```bash
-   cd /Users/fockus/Apps/taskloom
+   cd ~/Apps/project-a
    PATH="$PWD/.venv/bin:$PATH" python3 ~/.claude/skills/memory-bank/scripts/mb-codegraph.py \
      --apply --docs .memory-bank src
    ```
@@ -150,34 +150,34 @@ backward-compatible wiring, not a new subsystem.
 - [ ] `god-nodes.md` lists ≥3 ranked nodes.
 
 ### Test scenarios (ops verification, not unit)
-- `verify_taskloom_graph_nonempty` — loader returns nodes>0 & edges>0.
-- `verify_taskloom_impact_query_resolves` — `impact` on a known symbol → `ok:true`.
+- `verify_project_a_graph_nonempty` — loader returns nodes>0 & edges>0.
+- `verify_project_a_impact_query_resolves` — `impact` on a known symbol → `ok:true`.
 
 ### Commands
 ```bash
-cd /Users/fockus/Apps/taskloom
+cd ~/Apps/project-a
 PATH="$PWD/.venv/bin:$PATH" python3 ~/.claude/skills/memory-bank/scripts/mb-codegraph.py --apply --docs .memory-bank src
 python3 ~/.claude/skills/memory-bank/scripts/mb-graph-query.py summary --graph .memory-bank/codebase/graph.json --out-dir /tmp/tl-graph
 ```
 
 ### Edge cases
-- taskloom has a `src/` layout (`src.root = "src"`) → pass `src` as `src_root`, not `.`.
+- project-a has a `src/` layout (`src.root = "src"`) → pass `src` as `src_root`, not `.`.
 - Do NOT commit generated `graph.json`/`codebase/*.md` unless the user asks (large
   artifact; git policy). Leave the tree state for the user to decide.
 
 ---
 
 <!-- mb-stage:2 -->
-## Stage 2: swarmline — refresh stale graph (ops, cross-repo)
+## Stage 2: project-b — refresh stale graph (ops, cross-repo)
 
 **Complexity:** S · **Time:** ~3 min · **Dependencies:** — (parallel with Stage 1) · **Agent:** mb-developer (ops)
-**Repo:** swarmline checkout (locate via the swarmline `.memory-bank/codebase/graph.json`)
-**Files (regenerated):** swarmline `.memory-bank/codebase/graph.json`, `god-nodes.md`
+**Repo:** project-b checkout (locate via the project-b `.memory-bank/codebase/graph.json`)
+**Files (regenerated):** project-b `.memory-bank/codebase/graph.json`, `god-nodes.md`
 
 ### Tasks
 1. Incremental refresh (reuses `.cache` — fast; 376 changed `.py` reparsed, rest cached):
    ```bash
-   cd <swarmline-root>
+   cd <project-b-root>
    PATH="$PWD/.venv/bin:$PATH" python3 ~/.claude/skills/memory-bank/scripts/mb-codegraph.py \
      --apply --docs .memory-bank <src_root>
    ```
@@ -185,22 +185,22 @@ python3 ~/.claude/skills/memory-bank/scripts/mb-graph-query.py summary --graph .
    `rm -rf .memory-bank/codebase/.cache` then re-run.
 
 ### DoD
-- [ ] swarmline `graph.json` mtime is today; `reparsed>0` printed by the builder.
+- [ ] project-b `graph.json` mtime is today; `reparsed>0` printed by the builder.
 - [ ] Loader returns `nodes>0` & `edges>0`.
 - [ ] `mb-graph-query.py summary` writes GRAPH_SUMMARY/IMPACT_MAP/TEST_LINKS with
       non-zero node/edge counts.
 
 ### Test scenarios (ops verification)
-- `verify_swarmline_graph_refreshed` — mtime today AND `reparsed>0`.
+- `verify_project_b_graph_refreshed` — mtime today AND `reparsed>0`.
 
 ### Commands
 ```bash
-cd <swarmline-root>
+cd <project-b-root>
 PATH="$PWD/.venv/bin:$PATH" python3 ~/.claude/skills/memory-bank/scripts/mb-codegraph.py --apply --docs .memory-bank <src_root>
 ```
 
 ### Edge cases
-- If swarmline is checked out inside a git worktree, the incremental build still
+- If project-b is checked out inside a git worktree, the incremental build still
   works (reparse is content-hash based, not git-based).
 
 ---
@@ -607,34 +607,34 @@ git diff --stat agents/mb-developer.md agents/mb-backend.md agents/mb-frontend.m
 ---
 
 <!-- mb-stage:9 -->
-## Stage 9: cross-repo rollout — taskloom project agents (ops)
+## Stage 9: cross-repo rollout — project-a project agents (ops)
 
-**Complexity:** S · **Time:** ~5 min · **Dependencies:** Stage 1 (taskloom graph exists), Stage 8 (block text finalized) · **Agent:** mb-developer (ops)
-**Repo:** `/Users/fockus/Apps/taskloom` (CROSS-REPO)
-**Files (in taskloom):** `.claude/agents/{developer,architect,verifier,tester,analyst,documentor}.md`
+**Complexity:** S · **Time:** ~5 min · **Dependencies:** Stage 1 (project-a graph exists), Stage 8 (block text finalized) · **Agent:** mb-developer (ops)
+**Repo:** `~/Apps/project-a` (CROSS-REPO)
+**Files (in project-a):** `.claude/agents/{developer,architect,verifier,tester,analyst,documentor}.md`
 
 ### Tasks
-1. Insert the SAME ≤10-line block from Stage 8 into each of the six taskloom agents,
-   adjusting the graph path to taskloom's layout (`.memory-bank/codebase/graph.json`,
+1. Insert the SAME ≤10-line block from Stage 8 into each of the six project-a agents,
+   adjusting the graph path to project-a's layout (`.memory-bank/codebase/graph.json`,
    `src` root as needed).
 2. Verify each file references `mb-graph-query.py`.
 
 ### DoD
-- [ ] All six taskloom agents contain the `Code-graph routing` sentinel + `impact` command
-      (`grep -l 'Code-graph routing' /Users/fockus/Apps/taskloom/.claude/agents/*.md` → 6 files).
-- [ ] taskloom `/mb context` (Stage 7 code) shows the graph as **fresh** (Stage 1).
+- [ ] All six project-a agents contain the `Code-graph routing` sentinel + `impact` command
+      (`grep -l 'Code-graph routing' ~/Apps/project-a/.claude/agents/*.md` → 6 files).
+- [ ] project-a `/mb context` (Stage 7 code) shows the graph as **fresh** (Stage 1).
 - [ ] No skill-repo files changed in this stage.
 
 ### Test scenarios (ops verification)
-- `verify_taskloom_agents_have_graph_block` — all six files match the sentinel.
+- `verify_project_a_agents_have_graph_block` — all six files match the sentinel.
 
 ### Commands
 ```bash
-grep -l 'Code-graph routing' /Users/fockus/Apps/taskloom/.claude/agents/*.md | wc -l   # expect 6
+grep -l 'Code-graph routing' ~/Apps/project-a/.claude/agents/*.md | wc -l   # expect 6
 ```
 
 ### Edge cases
-- taskloom is a separate git repo → its own commit/PR policy applies; do not
+- project-a is a separate git repo → its own commit/PR policy applies; do not
   commit without the user's go. Flag the diff for review.
 
 ---
@@ -727,9 +727,9 @@ PATH="$PWD/.venv/bin:$PATH" /bin/bash "$(command -v bats)" tests/bats/test_mb_gr
 
 ## Success metrics (review 2 weeks after rollout)
 - **Adoption:** ≥20 real `mb-graph-query` invocations in `~/.claude/bash-audit.log`
-  across taskloom + swarmline (baseline: **0** over 12 days); ≥5 `mb-semantic-search`
+  across project-a + project-b (baseline: **0** over 12 days); ≥5 `mb-semantic-search`
   (baseline: **1**). Measure: `grep -c mb-graph-query ~/.claude/bash-audit.log`.
-- **Freshness:** taskloom + swarmline `/mb context` shows `Code graph: ✅ fresh`
+- **Freshness:** project-a + project-b `/mb context` shows `Code graph: ✅ fresh`
   (not `stale`, not `not built`) in normal use.
 - **Delivery:** `/mb context` emits the code-graph line in 100% of runs where a
   graph exists (Stage 7 test proves the mechanism).
@@ -739,8 +739,8 @@ PATH="$PWD/.venv/bin:$PATH" /bin/bash "$(command -v bats)" tests/bats/test_mb_gr
 
 ## Dependency graph
 ```
-Stage 1 (taskloom build) ──┐
-Stage 2 (swarmline refresh)│  (ops, parallel)
+Stage 1 (project-a build) ──┐
+Stage 2 (project-b refresh)│  (ops, parallel)
                            │
 Stage 3 (meta + read_meta) ── Stage 4 (freshness + status)
                                    │
@@ -748,7 +748,7 @@ Stage 3 (meta + read_meta) ── Stage 4 (freshness + status)
                      │             │               │               │
               Stage 5 (auto)  Stage 6 (git    Stage 7 (context   Stage 10 (nudge)
                                post-commit)    section)
-Stage 8 (skill agents) ── Stage 9 (taskloom agents)  [needs Stage 1 + Stage 8]
+Stage 8 (skill agents) ── Stage 9 (project-a agents)  [needs Stage 1 + Stage 8]
 ```
 
 ## Parallelization
@@ -767,7 +767,7 @@ Stages 1, 2, 3, 8 have no code dependency on each other → start together. Stag
 - Stage 10 is the only editor of `settings/hooks.json`.
 - Stages 5 / 7 / 10 / 6 edit disjoint files (`mb-session-start.sh` / `mb-context.sh`
   / `mb-graph-nudge.sh` + `settings/hooks.json` / `post-commit-codegraph.sh`) → no conflict.
-- Stages 8 (skill agents) and 9 (taskloom agents) are in different repos → no conflict.
+- Stages 8 (skill agents) and 9 (project-a agents) are in different repos → no conflict.
 
 ## Whole-feature verification
 ```bash
@@ -791,7 +791,7 @@ python3 scripts/mb-graph-query.py status --graph .memory-bank/codebase/graph.jso
 ```
 
 ## Feature DoD
-- [ ] taskloom `graph.json` + `codebase/*.md` built; swarmline `graph.json` refreshed.
+- [ ] project-a `graph.json` + `codebase/*.md` built; project-b `graph.json` refreshed.
 - [ ] Every new `graph.json` carries a `meta` row (`generated_at` + `commit` + counts);
       all readers ignore it (regression test green).
 - [ ] Staleness checked against git HEAD via `graph_freshness` + `mb-graph-query status`.
@@ -800,7 +800,7 @@ python3 scripts/mb-graph-query.py status --graph .memory-bank/codebase/graph.jso
 - [ ] Opt-in git post-commit template shipped + documented, NOT auto-installed.
 - [ ] `/mb context` advertises the graph (freshness + counts + ready commands),
       never injects contents.
-- [ ] 6 skill role agents + 6 taskloom agents carry the graph-first routing block.
+- [ ] 6 skill role agents + 6 project-a agents carry the graph-first routing block.
 - [ ] `mb-graph-nudge.sh` fires only when fresh, throttled, off-switchable, fail-safe,
       registered, coexists with rtk + block-dangerous.
 - [ ] Net new tests: +5 pytest (S3) +7 pytest (S4) +5 bats (S5) +3 bats (S6) +3 bats
@@ -809,27 +809,27 @@ python3 scripts/mb-graph-query.py status --graph .memory-bank/codebase/graph.jso
       ≤400 lines; no placeholders.
 
 ## Checklist (copy into checklist.md)
-- ⬜ I-087 Stage 1: build taskloom graph.json + codebase/*.md (ops, cross-repo)
-- ⬜ I-087 Stage 2: refresh swarmline graph.json incrementally (ops, cross-repo)
+- ⬜ I-087 Stage 1: build project-a graph.json + codebase/*.md (ops, cross-repo)
+- ⬜ I-087 Stage 2: refresh project-b graph.json incrementally (ops, cross-repo)
 - ⬜ I-087 Stage 3: meta header row in writer + read_meta in loader (backward-compat, TDD)
 - ⬜ I-087 Stage 4: freshness module + status subcommand (git-HEAD staleness, TDD)
 - ⬜ I-087 Stage 5: opt-in stale-graph dirty-marking in SessionStart (MB_GRAPH_AUTO=off default, TDD)
 - ⬜ I-087 Stage 6: opt-in git post-commit template, documented not auto-installed (TDD)
 - ⬜ I-087 Stage 7: mb-context.sh code-graph section — freshness + counts + commands (TDD)
 - ⬜ I-087 Stage 8: graph-first routing block in 6 skill role agents (doc test)
-- ⬜ I-087 Stage 9: cross-repo rollout — 6 taskloom project agents (ops)
+- ⬜ I-087 Stage 9: cross-repo rollout — 6 project-a project agents (ops)
 - ⬜ I-087 Stage 10: mb-graph-nudge.sh PreToolUse hook + registration (fresh-gated, throttled, TDD)
 
 ## Summary table
 | # | Stage | Step | Complexity | Agent | Deps | Status |
 |---|-------|------|-----------|-------|------|--------|
-| 1 | taskloom build graph + docs | 1 (artifacts) | M | ops | — | ⬜ |
-| 2 | swarmline refresh graph | 1 (artifacts) | S | ops | — | ⬜ |
+| 1 | project-a build graph + docs | 1 (artifacts) | M | ops | — | ⬜ |
+| 2 | project-b refresh graph | 1 (artifacts) | S | ops | — | ⬜ |
 | 3 | meta row + read_meta | 2 (freshness) | M | mb-backend | — | ⬜ |
 | 4 | freshness module + status cmd | 2 (freshness) | M | mb-backend | 3 | ⬜ |
 | 5 | SessionStart auto-rebuild (opt-in) | 2 (freshness) | M | mb-backend | 4 | ⬜ |
 | 6 | git post-commit template (opt-in) | 2 (freshness) | S | mb-developer | 4 | ⬜ |
 | 7 | mb-context.sh graph section | 3 (delivery) | M | mb-developer | 4 | ⬜ |
 | 8 | skill role agents routing block | 3 (delivery) | S | mb-developer | 4 | ⬜ |
-| 9 | taskloom agents routing block | 3 (delivery) | S | ops | 1, 8 | ⬜ |
+| 9 | project-a agents routing block | 3 (delivery) | S | ops | 1, 8 | ⬜ |
 | 10 | mb-graph-nudge PreToolUse hook | 4 (enforcement) | L | mb-backend | 4 | ⬜ |

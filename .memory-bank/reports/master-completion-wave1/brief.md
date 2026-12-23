@@ -1,6 +1,6 @@
 # master-completion wave 1: brief for track executors (2026-11-18)
 
-Plan: /Users/fockus/Apps/skill-memory-bank/.memory-bank/plans/2026-11-18_feature_master-completion.md
+Plan: ~/Apps/skill-memory-bank/.memory-bank/plans/2026-11-18_feature_master-completion.md
 Goal: none (team started with --no-goal).
 Decisions: AGR-101 (OpenSpec round-trip), AGR-102 (opus55 only Opus 5.5 / Fable), AGR-103 (master plan, shortcuts allowed, GraphRAG first), AGR-097 (standard track = executor with TDD + plan-verifier), AGR-084 (no release/tag); all in `.memory-bank/agreements.md`.
 Deadline: none
@@ -16,10 +16,10 @@ Deadline: none
 ## Tracks
 | Track | Role | Model | Size | Pipeline | Task | Depends on | Resources | Report |
 |---|---|---|---|---|---|---|---|---|
-| A | debugger | sonnet | standard | work · TDD · verifier | GraphRAG: nudge, cost-report graph share, work.md room | — | — | /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A.md |
-| C | developer | opus | large | work · TDD · verifier · lenses logic, tests, code_rules, security, scalability | mb-team review until clean | — | — | /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/C.md |
-| D | developer | sonnet | standard | work · TDD · verifier · review single | Split commands/mb.md for Opus 5.5 / Fable | — | — | /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/D.md |
-| E | developer | sonnet | standard | work · TDD · verifier | dynamic-flow T13: Pi and OpenCode sub-invoke | — | — | /Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E.md |
+| A | debugger | sonnet | standard | work · TDD · verifier | GraphRAG: nudge, cost-report graph share, work.md room | — | — | ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/A.md |
+| C | developer | opus | large | work · TDD · verifier · lenses logic, tests, code_rules, security, scalability | mb-team review until clean | — | — | ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/C.md |
+| D | developer | sonnet | standard | work · TDD · verifier · review single | Split commands/mb.md for Opus 5.5 / Fable | — | — | ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/D.md |
+| E | developer | sonnet | standard | work · TDD · verifier | dynamic-flow T13: Pi and OpenCode sub-invoke | — | — | ~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/E.md |
 
 ## Not doing
 - master-completion Stages 1, 5–10, 13, 15–19 (later waves).
@@ -34,8 +34,8 @@ Frozen on the board as `FREEZE · contract:master-completion-wave1`. Change it o
 - No track renames a heading that a test cuts text between.
 
 ## Working tree
-- Edit only in /Users/fockus/Apps/skill-memory-bank (git).
-- Run Memory Bank commands with `--mb /Users/fockus/Apps/skill-memory-bank/.memory-bank`, never from inside the bank directory.
+- Edit only in ~/Apps/skill-memory-bank (git).
+- Run Memory Bank commands with `--mb ~/Apps/skill-memory-bank/.memory-bank`, never from inside the bank directory.
 
 ## Rules
 - Failing test first, then code. Put the test command and its output before and after the change into the report.
@@ -58,11 +58,11 @@ Frozen on the board as `FREEZE · contract:master-completion-wave1`. Change it o
 - none
 
 ## Board
-`bash /Users/fockus/Apps/skill-memory-bank/scripts/mb-coord.sh append --mb /Users/fockus/Apps/skill-memory-bank/.memory-bank --track <track> --type STATUS|BLOCKED|HANDOVER --title '<one line>'`
+`bash ~/Apps/skill-memory-bank/scripts/mb-coord.sh append --mb ~/Apps/skill-memory-bank/.memory-bank --track <track> --type STATUS|BLOCKED|HANDOVER --title '<one line>'`
 STATUS when you start and when you finish; BLOCKED when you cannot continue; read
-`bash /Users/fockus/Apps/skill-memory-bank/scripts/mb-coord.sh active --mb /Users/fockus/Apps/skill-memory-bank/.memory-bank` before editing a file another track owns.
+`bash ~/Apps/skill-memory-bank/scripts/mb-coord.sh active --mb ~/Apps/skill-memory-bank/.memory-bank` before editing a file another track owns.
 
 ## Report
-`/Users/fockus/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/<track>.md`, a `STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT` line (the last one counts), then:
+`~/Apps/skill-memory-bank/.memory-bank/reports/master-completion-wave1/<track>.md`, a `STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT` line (the last one counts), then:
 Files · Tests (failing before → passing after, with output; each failing test marked new or known-red) · Remaining ·
 Questions for the orchestrator · Follow-ups.

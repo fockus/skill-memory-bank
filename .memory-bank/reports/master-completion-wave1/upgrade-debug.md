@@ -7,7 +7,7 @@ The two observed failures are independent:
 | # | Symptom | Root cause | Product bug? | Real users |
 |---|---------|------------|--------------|------------|
 | 1 | first install exits 1: `[opencode-io] [Errno 1] Operation not permitted: .../before-0`, "mb-rules: OpenCode rule rewrite failed" | `adapters/opencode_install_io.py:109` (HEAD) `os.chown(image, uid, gid)` copies the original file's group onto the rollback copy. An unprivileged user cannot set a group they are not a member of. | yes, fixed | rare: only when a managed OpenCode file has a group the user is not in (HOME under `/tmp` on macOS, setgid/shared dirs, files chgrp'd by an admin) |
-| 2 | upgrade exits 1: `[opencode-io] manifest HOME does not match current HOME` | harness artefact: the upgrade ran `install.sh` from the real checkout, whose co-located `.installed-manifest.json` belongs to `HOME=/Users/fockus` and records `opencode`. `install.sh:903-909` sets aside another HOME's manifest only when it has no OpenCode state. Otherwise the probe (`adapters/_framework.sh:121` -> `opencode_install_io.py:66` -> `opencode_files.py:294-295`) refuses, as 5d6116f intended. | no (by design) | no; a same-HOME upgrade is green |
+| 2 | upgrade exits 1: `[opencode-io] manifest HOME does not match current HOME` | harness artefact: the upgrade ran `install.sh` from the real checkout, whose co-located `.installed-manifest.json` belongs to `HOME=~` and records `opencode`. `install.sh:903-909` sets aside another HOME's manifest only when it has no OpenCode state. Otherwise the probe (`adapters/_framework.sh:121` -> `opencode_install_io.py:66` -> `opencode_files.py:294-295`) refuses, as 5d6116f intended. | no (by design) | no; a same-HOME upgrade is green |
 
 ## Q1: why the recovery dir is under /var/folders despite TMPDIR
 
@@ -38,7 +38,7 @@ Clean A/B, with the same snapshot of the working tree and the same wheel-group H
 
 ## Root cause of (2) and whether it depends on (1)
 
-Scenario B: the first install from the HEAD archive succeeds (HOME chgrp'd to staff, so (1) does not fire, `i1 rc=0`). The upgrade from `/Users/fockus/Apps/skill-memory-bank` still fails:
+Scenario B: the first install from the HEAD archive succeeds (HOME chgrp'd to staff, so (1) does not fire, `i1 rc=0`). The upgrade from `~/Apps/skill-memory-bank` still fails:
 
 ```
 i2 rc=1
@@ -46,7 +46,7 @@ i2 rc=1
 ```
 
 HOME values:
-- recorded: `jq .home /Users/fockus/Apps/skill-memory-bank/.installed-manifest.json` -> `/Users/fockus`, clients `[codex, opencode, pi, cursor]`.
+- recorded: `jq .home ~/Apps/skill-memory-bank/.installed-manifest.json` -> `~`, clients `[codex, opencode, pi, cursor]`.
 - seen by Python: `$S/.../B/home`. Nothing strips HOME; the caller passes it unchanged. The first install's own manifest (home = temp HOME) lives in `$S/head/.installed-manifest.json` (`mb_resolve_manifest_path`, `scripts/_lib.sh:864`), so the upgrade from a different source dir never sees it ("no previous install manifest — options inferred ...").
 
 So (2) does not depend on (1). It comes from using the real checkout as the upgrade source under a foreign HOME. It does not come from 44def21; 5d6116f deliberately keeps refusing when the other-HOME record has OpenCode state.
@@ -79,4 +79,4 @@ The full suite was not run (it belongs to `/mb verify` / pre-commit). Nothing wa
 3. Low, test hygiene: harnesses that install under a temp HOME must not use the real checkout as the source. Use a `git archive` snapshot or `MB_MANIFEST_PATH`, otherwise they hit (2).
 4. Info: on macOS, `mktemp -d` without `-p` ignores TMPDIR. Scripts that need TMPDIR honoured (sandboxes) should pass `-p "${TMPDIR:-/tmp}"`. This is not needed for this bug.
 
-Scratch evidence (logs): `/private/tmp/claude-502/-Users-fockus-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/upgdbg/{B,C,E,E2}/i*.log`, `.../upgdbg/bats-full.out`.
+Scratch evidence (logs): `/private/tmp/claude-502/-Users-person-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/upgdbg/{B,C,E,E2}/i*.log`, `.../upgdbg/bats-full.out`.

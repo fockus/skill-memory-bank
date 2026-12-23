@@ -177,7 +177,7 @@ def test_run_search_missing_graph_is_graceful(tmp_path: Path):
     "src/auth/auth.test.ts",
     "components/Cart.spec.js",
     "src/__tests__/hooks.py",
-    "faberlic-agent/tests/test_config.py",
+    "consumer-project-agent/tests/test_config.py",
     "internal/handler_test.go",
     "pkg/tests/helpers.py",
     "test_config.py",            # pytest prefix at repo root
@@ -191,7 +191,7 @@ def test_is_test_path_detects_test_files(path: str):
     "src/utils/latest.py",       # 'test' substring, not a test file
     "internal/contest.py",       # 'test' substring, not a test file
     "src/config/api.ts",
-    "faberlic-api/src/db.js",
+    "consumer-project-api/src/db.js",
 ])
 def test_is_test_path_rejects_non_test_files(path: str):
     assert ss.is_test_path(path) is False

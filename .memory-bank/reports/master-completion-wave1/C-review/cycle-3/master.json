@@ -65,7 +65,7 @@
   "verification": {
     "bats": "bats tests/bats/test_mb_team_checkpoint.bats tests/bats/test_mb_team_cli.bats tests/bats/test_mb_team_hardening.bats: 1..33, all ok, rc 0",
     "shellcheck": "shellcheck scripts/mb-team-checkpoint.sh: clean; with -x --source-path=SCRIPTDIR: clean",
-    "scratch": "/private/tmp/claude-502/-Users-fockus-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c3/run.sh"
+    "scratch": "/private/tmp/claude-502/-Users-person-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/c3/run.sh"
   },
   "notes": "Not clean: one medium is open. C2-M1 is closed for root and ancestor dirs, and symlinks, relative paths and prefix siblings are handled correctly. The open medium C3-M1 is the same 'user-configured dir is not dedicated' defect for an existing populated dir inside the tree, such as the bank itself or src. The fix is a small local guard plus one bats test. The fix diff adds no other regressions: the shell-quoted restore hint and the realpath filter are consistent with the guard."
 }

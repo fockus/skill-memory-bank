@@ -5,7 +5,7 @@
   "created": "2026-11-18T14:26:53Z",
   "goal": null,
   "plan": "plans/2026-11-18_feature_master-completion.md",
-  "tree": "/Users/fockus/Apps/skill-memory-bank",
+  "tree": "~/Apps/skill-memory-bank",
   "mirror": null,
   "vcs": "git",
   "baseline": "1815bcc1e16b5b2b5a1c9300c12953261198dd01",

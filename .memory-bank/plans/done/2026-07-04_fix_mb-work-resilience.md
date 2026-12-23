@@ -131,7 +131,7 @@ real sessions ran 5 rounds against a `max_cycles: 2` cap. No `.work-state.json` 
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_state.py -q
 shellcheck scripts/mb-work-state.sh
 test -x scripts/mb-work-state.sh
@@ -174,7 +174,7 @@ re-init inherits stale spend and stops early.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_budget.py -q
 shellcheck scripts/mb-work-budget.sh
 ```
@@ -219,7 +219,7 @@ compact has no state source.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -261,7 +261,7 @@ item silently `done` on resume; an abort before any flip re-dispatches the whole
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_checkbox.py -q
 shellcheck scripts/mb-work-checkbox.sh
 test -x scripts/mb-work-checkbox.sh
@@ -301,7 +301,7 @@ test -x scripts/mb-work-checkbox.sh
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -348,7 +348,7 @@ JSON-parse-fail Markdown fallback, not a normalizer. The parser also cannot cons
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_review_parse.py -q
 shellcheck scripts/mb-work-review-parse.sh
 ```
@@ -384,7 +384,7 @@ the doc does not switch to `--external` when the reviewer is a cross-model (code
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -421,7 +421,7 @@ closed alone, trace only in `progress.md`). The global `codex-reviewer` subagent
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_codex_preflight.py -q
 shellcheck scripts/mb-work-codex-preflight.sh
 test -x scripts/mb-work-codex-preflight.sh
@@ -462,7 +462,7 @@ unavailable; the Hard-stops table (`:390-402`) has no "cross-model gate degraded
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -533,7 +533,7 @@ work.md single-owner chain: Stage3 → Stage5 → Stage7 → Stage9 (sequential 
 
 ## Full verification
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 
 # T1–T4 unit/contract
 PATH="$PWD/.venv/bin:$PATH" pytest \

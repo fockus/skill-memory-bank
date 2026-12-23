@@ -158,7 +158,7 @@ GraphRAG-extension с подставленными путями; (5) доки н
 
 ### Команды проверки:
 ```bash
-cd /Users/fockus/Apps/skill-memory-bank
+cd /Users/person/Apps/skill-memory-bank
 python -m pytest tests/pytest/test_wheel_ships_templates.py -q
 PATH="$PWD/.venv/bin:$PATH" bats tests/e2e/test_pipx_install.bats
 # ручная проверка упаковки:

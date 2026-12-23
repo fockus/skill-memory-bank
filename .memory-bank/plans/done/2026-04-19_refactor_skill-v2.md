@@ -82,7 +82,7 @@
 
 **Что сделать:**
 - `commands/mb.md:70-103` (/mb update): заменить `.venv/bin/python -m pytest`, `.venv/bin/ruff check`, `find src/*.py` на `_lib.sh::detect_test_cmd` + `detect_lint_cmd`
-- `agents/mb-doctor.md:125-132`: аналогично, убрать `src/taskloom/`
+- `agents/mb-doctor.md:125-132`: аналогично, убрать `src/project-a/`
 - Graceful fallback: стек не определён → warning, не error
 - Опциональный `.memory-bank/metrics.sh` override: если существует — вызывается вместо auto-detect
 
@@ -95,7 +95,7 @@
 - Integration: реальный Go-проект (tests/fixtures/integration/go-project) даёт корректные метрики
 
 **DoD:**
-- [x] 0 упоминаний `.venv/bin`/`src/taskloom`/`pytest -q` в `commands/` и `agents/` (verified via Grep)
+- [x] 0 упоминаний `.venv/bin`/`src/project-a`/`pytest -q` в `commands/` и `agents/` (verified via Grep)
 - [x] `mb-metrics.sh` на unknown-стеке → warning на stderr, exit 0 (bats test 45)
 - [x] `.memory-bank/metrics.sh` override работает — `source=override` имеет priority 1 (bats test 45)
 - [x] 4 стека (python, go, rust, node) дают валидные метрики — bats tests 41-44 + manual smoke на fixtures

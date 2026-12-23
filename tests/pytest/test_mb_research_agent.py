@@ -1,6 +1,6 @@
 """Contract tests for the portable `mb-research` research subagent.
 
-`agents/mb-research.md` is a de-FaberlicApp'd, generalized port of the
+`agents/mb-research.md` is a de-project'd, generalized port of the
 standalone `mb-research` skill into a dispatchable Memory Bank agent. It
 researches code, project memory, library docs, prior art and the open web —
 graph-first, multi-source, file:line-grounded — and it NEVER writes code.
@@ -10,7 +10,7 @@ These tests assert the literal contract strings (not "should"):
 - the research-not-write tool contract (Bash/Read/Grep/Glob present,
   Write/Edit absent);
 - the routing vocabulary / canonical script fragments are referenced;
-- ZERO `FaberlicApp` occurrences (the orphan-agent guard, lesson L40);
+- ZERO `consumer-project` occurrences (the orphan-agent guard, lesson L40);
 - portability clause (must work with no Memory Bank — fail-open to Grep);
 - anti-hallucination discipline (`file:line` grounding).
 
@@ -90,9 +90,9 @@ def test_routing_vocabulary_and_script_fragments_present() -> None:
         assert fragment in text, f"missing routing fragment: {fragment}"
 
 
-def test_zero_faberlic_references_orphan_agent_guard() -> None:
+def test_zero_consumer_project_references_orphan_agent_guard() -> None:
     # Lesson L40 — a ported agent must carry no client-specific identifiers.
-    assert "faberlic" not in _read().lower(), "FaberlicApp reference leaked into the portable agent"
+    assert "consumer-project" not in _read().lower(), "consumer-project reference leaked into the portable agent"
 
 
 def test_portability_clause_no_memory_bank_fail_open() -> None:

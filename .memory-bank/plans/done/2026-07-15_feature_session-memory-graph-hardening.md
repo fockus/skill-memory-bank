@@ -112,7 +112,7 @@ bats tests/bats/test_mb_freshness.bats
 
 Root cause (`semantic_chunk.py:26-65`): `_split_long` flattens real `\n` into spaces and
 `_pack` overlap is a raw `buf[-OVERLAP_CHARS:]` char slice → an injected "Relevant Memory"
-line begins mid-path (`rs/fockus/Apps/…`) / mid-field. Fix: split a Live-log body on bullet
+line begins mid-path (`rs/person/Apps/…`) / mid-field. Fix: split a Live-log body on bullet
 boundaries (`\n- HH:MM`) into atomic units BEFORE generic packing, and never let overlap
 cross a bullet boundary (drop char-slice overlap for bullet-structured text; overlap by
 whole preceding bullet or none).

@@ -14,7 +14,7 @@ baseline_commit: 13684a831386fd36fa4b9f8df2475e89d2efa4ce
 
 ## Context
 
-**Problem.** A live audit of a real consumer project (FaberlicApp) surfaced six gaps in the
+**Problem.** A live audit of a real consumer project (consumer-project) surfaced six gaps in the
 Memory-Bank session-memory + tooling layer:
 - **G6 / A1** — `scripts/mb-note.sh` writes notes with **no YAML frontmatter** → `index.json`
   gets empty `tags` / null `importance`; notes are not tag-filterable.
@@ -139,7 +139,7 @@ and table/`mb-stage` contexts) and/or use a boundary that works for Cyrillic on 
 - Existing English-marker plans stay `ok`.
 
 **TDD:** extend `tests/bats/` (terminology) with prose-vs-marker fixtures — RED, then implement.
-**Verify:** bats green; re-run drift on FaberlicApp drops `terminology` to ok.
+**Verify:** bats green; re-run drift on consumer-project drops `terminology` to ok.
 
 ---
 

@@ -1,6 +1,6 @@
 # Track B — OpenSpec round-trip: decision draft (master-completion Stage 8, first half)
 
-Files: /Users/fockus/Apps/skill-memory-bank/.memory-bank/context/openspec-adapter.md (only file edited): new section `## Round-trip (AGR-101)`, plus short pointers on D-01, the hard constraint, the out-of-scope line and OQ-1. No code, no tests, nothing staged.
+Files: ~/Apps/skill-memory-bank/.memory-bank/context/openspec-adapter.md (only file edited): new section `## Round-trip (AGR-101)`, plus short pointers on D-01, the hard constraint, the out-of-scope line and OQ-1. No code, no tests, nothing staged.
 
 Tests: n/a. This is a design-only stage with no code change, so it has no red→green step. Every claim about current behaviour cites a file and line in the section's "What the code does today" list (capability lost parse.py:135-148; kind lost convert.py:437-440/358-360/487-495; RENAMED not emitted on first import convert.py:372-383; _flatten convert.py:66-68; Covers/Role convert.py:529-530 and lost on re-import :261-264; OpenSpec ticks ignored convert.py:239-241/267-271; whole-file rewrite mb-openspec.py:331-344; resolver mb-work-resolve.sh:242-252, mb_work_source.py:16-18/42-68).
 

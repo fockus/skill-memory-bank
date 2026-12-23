@@ -55,7 +55,7 @@ The comment in `_lib.sh` now matches the code. `shellcheck -x scripts/_lib.sh` i
 ## D3: venv `site --user-base` exit 1 (pre-existing, outside the plan)
 
 - **Cause:** with a venv's `python3`, `python3 -m site --user-base` prints the path but exits 1. Under bats `set -e` that kills `setup`. Adding `|| true` keeps the printed value, so `PYTHONUSERBASE` is byte-identical. Outside a venv the exit code is 0, so nothing changes there.
-- **Venv exit code:** `.venv/bin/python3 -m site --user-base` prints `/Users/anton-one/Library/Python/3.14` and exits with `rc=1`.
+- **Venv exit code:** `.venv/bin/python3 -m site --user-base` prints `~/Library/Python/3.14` and exits with `rc=1`.
 - **Before** (HEAD copy, venv first in PATH):
   - `test_mb_config_hosts`: `1..30 not_ok=30`, with ``PYTHONUSERBASE="$(python3 -m site --user-base)"' failed``;
   - `test_proportional_full_suite_once`: `1..8 not_ok=8`.
@@ -111,7 +111,7 @@ after fix:  next (as recorded): fix A   |  next (returned_at == gate.at): fix A
 
 ## Full suite
 
-- **Command:** `PATH="$PWD/.venv/bin:$PATH" bash scripts/mb-test-run.sh --dir . --out json`, run from `/Users/anton-one/Apps/skill-memory-bank`.
+- **Command:** `PATH="$PWD/.venv/bin:$PATH" bash scripts/mb-test-run.sh --dir . --out json`, run from `~/Apps/skill-memory-bank`.
 - **Time:** 01:35 to 05:20, 13502 s. Load average was about 44 because of parallel sessions.
 - **Result:** `stack=bats+python, tests_total=8609, tests_failed=17, runner_error=false`. The verifier's run had 188 failures.
 

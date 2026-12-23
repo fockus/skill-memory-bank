@@ -28,8 +28,8 @@ udir() { bash -c 'source "$1/scripts/_lib.sh"; mb_user_dir "$2"' _ "$REPO_ROOT" 
 
 @test "nick: git email is looked up in users.json" {
   mkdir -p "$MB/users"
-  printf '{"users": {"ant": {"emails": ["Anton@Example.com"]}}}\n' > "$MB/users/users.json"
-  git -C "$PROJECT" config user.email "anton@example.com"
+  printf '{"users": {"ant": {"emails": ["Alex@Example.com"]}}}\n' > "$MB/users/users.json"
+  git -C "$PROJECT" config user.email "alex@example.com"
   run nick
   [ "$status" -eq 0 ]
   [ "$output" = "ant" ]

@@ -104,6 +104,6 @@ scoped_commit_keeps_foreign_index() {
 
 @test "arc: real binary answers root and head when a mount exists" {
   command -v arc >/dev/null || skip "no arc"
-  A="$(ls -d "$HOME"/arcadia3 2>/dev/null | head -1)"; [ -n "$A" ] || skip "no arc mount"
+  A="${MB_TEST_ARC_MOUNT:-}"; [ -n "$A" ] || skip "no arc mount"
   run env MB_VCS=arc "$VCS" head --tree "$A"; [ "$status" -eq 0 ]; [[ "$output" =~ ^[0-9a-f]{40}$ ]]
 }

@@ -271,7 +271,7 @@ _payload_mf() {
 }
 
 @test "A2: whole bullet truncated to MB_SESSION_BULLET_MAX with trailing …, prefix intact" {
-  _make_files_jsonl 25 "/Users/fockus/Apps/proj/src/module/component/verylongfilename_" "short"
+  _make_files_jsonl 25 "/Users/person/Apps/proj/src/module/component/verylongfilename_" "short"
   _payload_mf
   run bash -c "bash '$HOOK' < '$TMP/in.json'"
   [ "$status" -eq 0 ]
@@ -288,7 +288,7 @@ _payload_mf() {
 }
 
 @test "A2: caps are opt-out via MB_SESSION_MAX_FILES / MB_SESSION_BULLET_MAX" {
-  _make_files_jsonl 25 "/Users/fockus/Apps/proj/src/module/component/verylongfilename_" "short"
+  _make_files_jsonl 25 "/Users/person/Apps/proj/src/module/component/verylongfilename_" "short"
   _payload_mf
   run bash -c "MB_SESSION_MAX_FILES=999 MB_SESSION_BULLET_MAX=99999 bash '$HOOK' < '$TMP/in.json'"
   [ "$status" -eq 0 ]

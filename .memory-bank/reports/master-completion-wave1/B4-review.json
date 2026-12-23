@@ -1,5 +1,5 @@
 {"status":"OK","verdict":"CHANGES_REQUESTED","model":"gpt-5.6-sol","effort":"high","rounds":1,
-"raw_output":"/private/tmp/claude-502/-Users-fockus-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/raw.txt",
+"raw_output":"/private/tmp/claude-502/-Users-person-Apps-skill-memory-bank/dc795ad2-23d2-4e73-bc4c-6c49e807e25c/scratchpad/raw.txt",
 "counts":{"blocker":0,"major":7,"minor":1,"info":0},
 "issues":[
 {"part":1,"severity":"major","file":"scripts/mb-work-resolve.sh","line":267,"description":"Native topic silently replaces an explicit OpenSpec target; imported topic linked to another change runs sync against that other source (AGR-105 violation).","recommendation":"Reject native or source-mismatched collisions with exit 1; validate openspec_source against change_dir before sync and request --as."},

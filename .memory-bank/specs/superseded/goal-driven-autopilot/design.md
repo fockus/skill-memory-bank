@@ -543,7 +543,7 @@ Stage: 2
 Plan: .memory-bank/plans/2026-05-23_feature_inventory-sync.md
 Covers: REQ-001, REQ-003
 
-Co-Authored-By: Anton Ivanov <fockus@gmail.com>
+Co-Authored-By: Anton Ivanov <author@example.com>
 ```
 
 Enables `/mb verify` to cross-check git history against plan, and

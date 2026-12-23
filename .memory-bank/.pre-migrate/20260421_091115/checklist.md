@@ -26,11 +26,11 @@
 - ✅ Bats-тесты для metrics: 10 тестов (`tests/bats/test_metrics.bats`), все green
 - ✅ Создан `scripts/mb-metrics.sh` — language-agnostic сборщик метрик (`source=auto`, key=value output)
 - ✅ Переписан `/mb update` в `commands/mb.md` — использует `mb-metrics.sh` + `--run` опцию
-- ✅ Переписан `agents/mb-doctor.md` — убран `src/taskloom/` и `.venv/bin/python`, использует `mb-metrics.sh`
+- ✅ Переписан `agents/mb-doctor.md` — убран `src/project-a/` и `.venv/bin/python`, использует `mb-metrics.sh`
 - ✅ Fallback на `.memory-bank/metrics.sh` реализован (priority 1), протестирован bats
 - ✅ Template `metrics.sh` задокументирован в `references/templates.md`
 - ✅ Smoke: 4 стека (python/go/rust/node) → валидные метрики; unknown → warning + exit 0
-- ✅ 0 вхождений `.venv/bin`/`src/taskloom`/`pytest -q` в `commands/` и `agents/` (только в `_lib.sh` как return value стека)
+- ✅ 0 вхождений `.venv/bin`/`src/project-a`/`pytest -q` в `commands/` и `agents/` (только в `_lib.sh` как return value стека)
 
 ## Этап 3: mb-codebase-mapper — memory-bank-native ✅
 

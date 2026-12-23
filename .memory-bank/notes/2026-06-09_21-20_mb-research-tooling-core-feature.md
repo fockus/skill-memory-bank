@@ -15,7 +15,7 @@ Date: 2026-06-09 21:20
 - Shipped 5-stage feature `mb-research-tooling-core` via `/mb work --auto`; every stage cleared mb-reviewer APPROVED + severity-gate PASS + plan-verifier PASS, plan-wide Gate MET.
 - Added `agents/mb-tooling-core.md` — a `partial: true` shared block teaching the 6 graph-first retrieval tools (`code_context`/`graph_neighbors`/`graph_impact`/`graph_tests`/`search_code`/`recall`) with a fail-open doctrine.
 - Wired tooling-core into the work engine: `commands/work.md` §3a prepend (engineering-core→tooling-core→role), §3c review dispatch, and `commands/mb.md ### verify`; added standalone fallback notes to `mb-reviewer` + `plan-verifier`.
-- Ported the standalone FaberlicApp `mb-research` skill into a portable first-class agent `agents/mb-research.md` (tools Bash/Read/Grep/Glob, no Write/Edit; 0× FaberlicApp residue) and registered `/mb research <query>`.
+- Ported the standalone consumer-project `mb-research` skill into a portable first-class agent `agents/mb-research.md` (tools Bash/Read/Grep/Glob, no Write/Edit; 0× consumer-project residue) and registered `/mb research <query>`.
 - Guarded install/cross-agent surfaces with `tests/bats/test_install_ships_research_tooling.bats`. Final: pytest 1161/0, bats 688/0.
 
 ## New knowledge

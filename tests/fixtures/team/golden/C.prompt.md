@@ -2,14 +2,14 @@
 
 Brief (binding, read it first): /Users/me/proj/.memory-bank/reports/sso-20261010/brief.md
 Role: mb-backend · model sonnet · size small · Skill path: /Users/me/.claude/skills/memory-bank
-Working tree: /Users/me/arcadia-int · Bank: /Users/me/proj/.memory-bank
+Working tree: /Users/me/monorepo · Bank: /Users/me/proj/.memory-bank
 
 <!-- mb-stage:1 -->
 ## Task
-Core resolves the user by explicit binding, then by `harness_uid` with role `harness-user`, otherwise answers 403.
+Core resolves the user by explicit binding, then by `app_uid` with role `app-user`, otherwise answers 403.
 
 **Role:** backend
-**Files:** `/Users/me/arcadia-int/neuroexpert/backend/core/auth/**`
+**Files:** `/Users/me/monorepo/service/backend/core/auth/**`
 **Depends on:** —
 
 **DoD:**

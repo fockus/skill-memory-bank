@@ -256,7 +256,7 @@ regression tests still pass.
 Run all new + existing security-adjacent tests on both shells:
 
 ```bash
-cd /Users/fockus/Apps/skill-memory-bank
+cd ~/Apps/skill-memory-bank
 
 # Stage 1 — RCE
 bats tests/bats/test_security_skill_root_injection.bats

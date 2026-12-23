@@ -24,7 +24,7 @@ STATUS: DONE_WITH_CONCERNS. Nothing staged or committed in the real repo. Base: 
 |---|---|---|
 | `commands/mb.md` | router row `team <subcommand>` | `/mb done` line (done-gates) |
 | `references/scripts.md` | Contents link, "Team runs and resource locks" section, 15 internal-lib rows (`mb_team_*`, `mb_lock_*`, `mb_pipeline_validate_team.py`, `mb_work_light.py`) | `mb-goal-state.sh` row; rows `_test_run_stacks.sh`, `mb_done_{gates,runtime,scope}.py`, `mb_review_cache.py` (H10 wrote them, but the scripts are done-gates and stay out of this commit) |
-| `.memory-bank/agreements.md` | AGR-097 line (Anton's /mb team decision, referenced by spec, plan and code comments) | AGR-096 (Codex session) |
+| `.memory-bank/agreements.md` | AGR-097 line (owner's /mb team decision, referenced by spec, plan and code comments) | AGR-096 (Codex session) |
 
 Left out entirely: `CLAUDE.md` (stamp + agreements block, done-gates/codex), `progress.md`, `checklist.md`, `COORDINATION.md` (chronological, mixed), all done-gates files (brief list + `mb_done_*`, `mb_review_cache.py`, `_test_run_stacks.sh`, `mb-goal-state.sh`, `mb_rules_check_lib.sh`, their tests), `.pi/**`, `reports/pi-native-integration/**`, `:memory:.ses`, other plans.
 

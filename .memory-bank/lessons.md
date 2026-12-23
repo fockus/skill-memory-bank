@@ -43,7 +43,7 @@ Skill без собственного `.memory-bank/` в репозитории 
 
 ### Language hardcode in "universal" tools (2026-04-19 / audit)
 
-Инструмент, позиционируемый как language-agnostic, но захардкоженный на `pytest`/`ruff`/`src/taskloom/` — ложное позиционирование. Либо честно ограничиться Python, либо реально детектировать стек (pyproject/go.mod/Cargo.toml/package.json).
+Инструмент, позиционируемый как language-agnostic, но захардкоженный на `pytest`/`ruff`/`src/project-a/` — ложное позиционирование. Либо честно ограничиться Python, либо реально детектировать стек (pyproject/go.mod/Cargo.toml/package.json).
 
 ### Optional dependency checks must validate the whole feature contract (2026-04-20 / verification)
 

@@ -14,14 +14,14 @@ created: 2026-11-20
 
 ## Context
 
-**Problem:** hermes-plugins roadmap Wave 0 (backlog I-012 there) blocks soul-composer. The Hermes memory-bank plugin (`hermes/memory-bank/__init__.py`) writes its rules block straight into `$HERMES_HOME/SOUL.md` (`_sync_soul_rules`, lines ~214-245), so a composer-built SOUL would get a second writer; its section cap `SECTION_CAP = 6000` (line 28) is above Hermes' 4000-chars-per-plugin-section limit (`agent/system_prompt.py:87`, 8000 total); `hermes` is missing from `KNOWN_AGENTS` in `scripts/mb_pipeline_validate_blocks.py:207`, so a pipeline with `agents: [hermes]` fails validation.
+**Problem:** project-g roadmap Wave 0 (backlog I-012 there) blocks soul-composer. The Hermes memory-bank plugin (`hermes/memory-bank/__init__.py`) writes its rules block straight into `$HERMES_HOME/SOUL.md` (`_sync_soul_rules`, lines ~214-245), so a composer-built SOUL would get a second writer; its section cap `SECTION_CAP = 6000` (line 28) is above Hermes' 4000-chars-per-plugin-section limit (`agent/system_prompt.py:87`, 8000 total); `hermes` is missing from `KNOWN_AGENTS` in `scripts/mb_pipeline_validate_blocks.py:207`, so a pipeline with `agents: [hermes]` fails validation.
 
 **Expected result:** soul-composer can take the memory-bank rules as a provider brick through `render_soul_brick() -> str`; the plugin never rewrites a SOUL.md that carries the composer header `<!-- soul-composer: build <hash> -->`; the plugin section fits 4000 chars; `hermes` is a known code agent.
 
 **Related files:**
 - `hermes/memory-bank/__init__.py`, `tests/pytest/test_hermes_plugin.py`
 - `scripts/mb_pipeline_validate_blocks.py` and its existing pipeline-validation tests
-- Contract source: `~/Apps/hermes-plugins/.memory-bank/specs/soul-composer/{requirements,design,tasks}.md` (REQ-005, scenario "providers skip their own sync", Task on provider bricks)
+- Contract source: `~/Apps/project-g/.memory-bank/specs/soul-composer/{requirements,design,tasks}.md` (REQ-005, scenario "providers skip their own sync", Task on provider bricks)
 
 ---
 

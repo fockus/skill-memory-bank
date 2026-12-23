@@ -15,7 +15,7 @@ created: 2026-09-05
 
 ## Context
 
-**Problem:** аудит [reports/2026-09-05_mb-work-cost-audit.md](../reports/2026-09-05_mb-work-cost-audit.md) показал, что стоимость `/mb work` ≈ *ходы × контекст на ход*, и обе половины раздуты самим скилом: `mb-context.sh` печатает core-файлы целиком без лимита (этот банк 112 KB ≈ 28k токенов, techflow 337 KB ≈ 84k), core-файлы растут вечно (`status.md` без ротации, `checklist.md` 596 строк при cap 120 — прунер не распознаёт структуру `<!-- mb-plan -->`/`## Stage N`), `COORDINATION.md` 204 KB велено читать каждому сабагенту, а governed-цикл стоит дефолтом в `pipeline.yaml` этого репо. Ни одна из этих цифр не измеряется штатно — `mb-session-spend.sh` считает только длины промптов.
+**Problem:** аудит [reports/2026-09-05_mb-work-cost-audit.md](../reports/2026-09-05_mb-work-cost-audit.md) показал, что стоимость `/mb work` ≈ *ходы × контекст на ход*, и обе половины раздуты самим скилом: `mb-context.sh` печатает core-файлы целиком без лимита (этот банк 112 KB ≈ 28k токенов, project-c 337 KB ≈ 84k), core-файлы растут вечно (`status.md` без ротации, `checklist.md` 596 строк при cap 120 — прунер не распознаёт структуру `<!-- mb-plan -->`/`## Stage N`), `COORDINATION.md` 204 KB велено читать каждому сабагенту, а governed-цикл стоит дефолтом в `pipeline.yaml` этого репо. Ни одна из этих цифр не измеряется штатно — `mb-session-spend.sh` считает только длины промптов.
 
 **Expected result:** (1) стоимость видна: `mb-cost-report.py` даёт per-session / per-role / per-item цифры из транскриптов Claude Code и фиксирует baseline; (2) дешёвый путь — дефолт: `workflow.default: execution`, governed — opt-in; (3) старт сессии и чтение доски укладываются в бюджет: `mb-context.sh` ≤ 40 KB на этом банке, `mb-coord.sh active` ≤ 4 KB; (4) core-файлы перестают расти: ротация `status.md`, прунер `checklist.md` понимает реальную структуру и укладывает файл в 120 строк.
 
@@ -25,7 +25,7 @@ created: 2026-09-05
 - `agents/mb-engineering-core.md` §11, `agents/mb-manager.md` (action `done`), `references/coordination.md`
 - `commands/mb.md`, `SKILL.md` § Tools (doc-count guard `test_doc_counts` — новый скрипт требует строки в SKILL.md в том же изменении, lesson 2026-06-09)
 - Анализаторы аудита: `/tmp/mb_analyze{,2,3,4,5}.py` — прототип Stage 1
-- Фикстура большого банка для тестов: `~/Apps/techflow/.memory-bank` (не трогать; копировать фрагменты в `tests/fixtures/`)
+- Фикстура большого банка для тестов: `~/Apps/project-c/.memory-bank` (не трогать; копировать фрагменты в `tests/fixtures/`)
 
 **Phase «mb-work-cost-diet» (3 спринта, зависимости строгие):**
 1. **Sprint 1 — context-diet + измерение** (этот файл): cost-report · fast-lane конфиг · бюджет `mb-context.sh` · ротация `status.md` · прунер `checklist.md` · `mb-coord.sh active` · **жёсткие капы core-файлов: хук + `actualize --strict`** (Stage 7) и **чеклист v2 — блок на план, закрытое → `progress.md` дословно** (Stage 5) — решение владельца 2026-09-06, AGR-043.
@@ -65,7 +65,7 @@ created: 2026-09-05
 
 **DoD (Definition of Done):**
 - [x] `python3 scripts/mb-cost-report.py --project tests/fixtures/cost-report --json` печатает JSON с ключами `sessions`, `roles`, `items`; числа совпадают с фикстурой (утверждения в тестах).
-- [x] На реальном каталоге `~/.claude/projects/-Users-anton-one-Apps-skill-memory-bank` отрабатывает < 10 s и без трейсбэка.
+- [x] На реальном каталоге `~/.claude/projects/-Users-person-Apps-skill-memory-bank` отрабатывает < 10 s и без трейсбэка.
 - [x] `.memory-bank/reports/2026-09-05_cost-baseline.json` записан; `progress.md` получил строку с ключевыми цифрами baseline.
 - [x] `commands/mb.md` (роутер) и `SKILL.md` § Tools содержат `cost`/`mb-cost-report.py`; `pytest tests/pytest/test_doc_counts.py tests/pytest/test_mb_cost_report.py` зелёный.
 - [x] `ruff check scripts/mb-cost-report.py` = 0 замечаний.
@@ -122,14 +122,14 @@ created: 2026-09-05
   - существующий `test_context_integration.bats` зелёный.
 
 **DoD:**
-- [x] `bash scripts/mb-context.sh .memory-bank | wc -c` ≤ 40 000 на этом банке (сейчас 111 655); `bash scripts/mb-context.sh ~/Apps/techflow/.memory-bank | wc -c` ≤ 60 000 (сейчас 336 887).
+- [x] `bash scripts/mb-context.sh .memory-bank | wc -c` ≤ 40 000 на этом банке (сейчас 111 655); `bash scripts/mb-context.sh ~/Apps/project-c/.memory-bank | wc -c` ≤ 60 000 (сейчас 336 887).
 - [x] `mb-context.sh --full` даёт байт-идентичный вывод с baseline-версией скрипта (сравнение в тесте через фикстуру).
 - [x] 8/8 bats зелёные, `shellcheck -x scripts/mb-context.sh` чист.
 - [x] `commands/mb.md` (строки `context`/`start`) и `docs/` упоминают `--full` и `context_max_bytes`.
 
 **Code rules:** KISS — обрезка в одной python-heredoc-функции по образцу `mb-checklist-prune.sh`; fail-open — ошибка обрезки → печатаем файл целиком.
 
-**Решение после замера (2026-09-05, AGR-039):** default 16384 давал на этом банке 48 532 B > 40 000; пользователь выбрал default 12288 для скила (этот банк 39 615 B, techflow 45 793 B), per-bank тумблер `.mb-config context_max_bytes=` из банка репо снят.
+**Решение после замера (2026-09-05, AGR-039):** default 16384 давал на этом банке 48 532 B > 40 000; пользователь выбрал default 12288 для скила (этот банк 39 615 B, project-c 45 793 B), per-bank тумблер `.mb-config context_max_bytes=` из банка репо снят.
 
 ---
 
@@ -197,7 +197,7 @@ created: 2026-09-05
   - `test_archive_append_unconfirmed_leaves_checklist_untouched` (lock занят → helper exit 0 без записи)
   - `test_cap_resolution_env_over_config_over_default`
   - `test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing`
-  - `test_techflow_like_fixture_596_lines_compacts_and_signals_cap` (фикстура `tests/fixtures/checklist-big.md`, обезличенная копия структуры techflow)
+  - `test_large_bank_like_fixture_596_lines_compacts_and_signals_cap` (фикстура `tests/fixtures/checklist-big.md`, обезличенная копия структуры project-c)
   - `test_apply_idempotent_second_run_noop`, `test_backup_written_on_apply`, `test_protected_sections_untouched`
 - `tests/bats/test_plan_sync_v2.bats`: `v2 block created for a new plan`, `existing block updated, not duplicated`, `k/n recomputed after a flip`; `test_plan_done_v2.bats`: `block moved to progress.md, not dropped`; `test_work_checkbox_v2.bats`: `flip marks the stage line in the checklist block`.
 
@@ -278,7 +278,7 @@ created: 2026-09-05
 | Risk | Probability | Mitigation |
 |------|-------------|------------|
 | Обрезка контекста скроет важную запись `status.md` | M | Обрезаем целыми секциями сверху; маркер с путём и `--full`; ротация (Stage 4) держит в `status.md` только свежее, так что «важное» и есть верхние секции |
-| Прунер/ротация испортят пользовательский банк | M | dry-run по умолчанию, backup при apply, идемпотентность в тестах, фикстура-копия techflow; открытые `⬜` под assert «множество до = после» |
+| Прунер/ротация испортят пользовательский банк | M | dry-run по умолчанию, backup при apply, идемпотентность в тестах, фикстура-копия project-c; открытые `⬜` под assert «множество до = после» |
 | Legacy-записи доски без тегов не парсятся как FREEZE | H (по факту так) | Untagged = STATUS by design; единственный живой FREEZE переоформляется тегированной записью через `append` в этой же сессии |
 | Смена `workflow.default` ломает прогоны группы sdd-vision-pipeline | L | Группа запускается явно `--workflow codex-governed`; пресет сохранён байт-в-байт; запись в CHANGELOG и `agreements` |
 | `test_doc_counts`/drift-чекеры красные из-за новых скриптов | M | Строки в `SKILL.md`/`commands/mb.md` в том же изменении (lesson 2026-06-09); `mb-drift.sh` в DoD каждой стадии с новым файлом |

@@ -15,7 +15,7 @@ linked_tasks: tasks.md
 
 ## Context
 
-The deep-search-v2 epic (FaberlicApp) was implemented with a harness-only, JavaScript `Workflow` tool: a MAP→SYNTHESIZE
+The deep-search-v2 epic (consumer-project) was implemented with a harness-only, JavaScript `Workflow` tool: a MAP→SYNTHESIZE
 file-collision DAG, worktree-isolated parallel tracks, a per-stage gate, and post-merge reconciliation. It worked, but
 three weaknesses surfaced (see the session retrospective): the orchestration is **not portable** (JS, harness-bound),
 **Memory Bank state drifted from git reality** (plans read `queued` after the epic shipped), and there was **no registry**

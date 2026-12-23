@@ -59,7 +59,7 @@ Only the main parent's naturally eligible process may use this command, after it
 ```sh
 # Set the already-installed reviewed package roots; no installation/download.
 export PI_SDK_ROOT=/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent
-export PI_NICO_ROOT=/Users/anton-one/.pi/agent/npm/node_modules/pi-subagents
+export PI_NICO_ROOT=~/.pi/agent/npm/node_modules/pi-subagents
 export PI_TINTIN_ROOT=/tmp/mb-pi-tintin-probe/package/package
 export PI_PROBE_PYTHON="$PWD/.venv/bin/python"
 python3 - <<'PY'

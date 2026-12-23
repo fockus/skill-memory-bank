@@ -240,7 +240,7 @@ def test_index_then_search_returns_relevant(tmp_path, monkeypatch):
     import semantic_embed
 
     # deterministic fake embedder: bag-of-words over a tiny vocab
-    vocab = ["deploy", "kamal", "expo", "webview", "цена", "faberlic"]
+    vocab = ["deploy", "kamal", "expo", "webview", "цена", "consumer-project"]
 
     def fake(texts):
         out = []

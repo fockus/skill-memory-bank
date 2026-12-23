@@ -10,7 +10,7 @@ backlog: I-087
 # Fix: Session-capture correctness + Memory-Bank drift hygiene
 
 Closes the session-memory and MB-drift findings from the 2026-07-04 cross-project audit
-(taskloom + swarmline), tracked as backlog **I-087**. Three tracks:
+(project-a + project-b), tracked as backlog **I-087**. Three tracks:
 
 - **Track A — Session-capture correctness** (the capture pipeline writes corrupt/bloated
   session files: bullets land after `## Summary`, no length caps, service messages logged
@@ -18,7 +18,7 @@ Closes the session-memory and MB-drift findings from the 2026-07-04 cross-projec
 - **Track B — Drift & enforcement** (nothing keeps `.memory-bank/` in step with code commits;
   checklist/status rot; memsearch double-summarizes per turn).
 - **Track C — One-off project remediation** (repair the two bloated session files, commit the
-  dangling MB tails, prune/actualize taskloom + swarmline, remove stray project dirs).
+  dangling MB tails, prune/actualize project-a + project-b, remove stray project dirs).
 
 All findings below were **confirmed against the current code at the cited lines on 2026-07-04**.
 Live metrics were re-measured and may differ in magnitude from the audit snapshot (state moved
@@ -29,7 +29,7 @@ on); the fixes are deterministic and act on live state, so exact counts are info
 Make session capture produce **one bounded, well-formed `## Live log` per session** (no writes
 after `## Summary`, hard caps on every field, no non-human turns), make MB drift **loud and
 actionable** (a deterministic freshness check + documented auto-commit recipe + a checklist
-auto-prune path), and **repair the existing damage** in taskloom and swarmline. After this work,
+auto-prune path), and **repair the existing damage** in project-a and project-b. After this work,
 resumed sessions are re-summarized correctly, session files stay small enough for `/mb recall`
 and the semantic index to stay useful, and a fresh agent reading `.memory-bank/` sees the true
 project state.
@@ -82,7 +82,7 @@ of the file, ignoring frontmatter `summarized`. When a session is resumed under 
 bullets land **after** `## Summary`. `sc_build_summary_src` (`hooks/lib/session-common.sh:166-173`)
 reads only the `## Live log` section and stops at the next `## ` heading, so those post-Summary
 bullets are **invisible to any re-summary**; and `summarized:true` (`mb-session-end.sh:42`,
-`mb-session-catchup.sh:72`) permanently blocks rebuild. Observed live: taskloom
+`mb-session-catchup.sh:72`) permanently blocks rebuild. Observed live: project-a
 `session/2026-06-22_2308_b4acaf96.md` = 137.9 KB, `## Live log` at line 13, `## Summary` at line
 16, **358 bullets after Summary**, `summarized:true` — the Summary describes only turn 1.
 
@@ -122,7 +122,7 @@ session start. `judged` is deliberately not reset (avoids re-spending Sonnet).
 
 **Verification:**
 ```bash
-cd /Users/fockus/Apps/skill-memory-bank
+cd ~/Apps/skill-memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats hooks/tests/session-turn.bats
 shellcheck hooks/mb-session-turn.sh hooks/lib/session-common.sh
 ```
@@ -221,7 +221,7 @@ shellcheck hooks/lib/extract-tools-files.sh
 **Confirmed:** `text_of` (`extract-tools-files.sh:48-60`) accepts any `type=="user"` non-`isMeta`
 record with text content as a "real" user turn. Service payloads like
 `<task-notification>…</task-notification>`, `<system-reminder>…`, `<command-name>…`,
-`<local-command-stdout>…` are logged as turns. In the swarmline 106.4 KB file ~99% of turns are
+`<local-command-stdout>…` are logged as turns. In the project-b 106.4 KB file ~99% of turns are
 this machine noise.
 
 - **Fix** `extract-tools-files.sh` `text_of()`: after extracting the joined text, if the whole
@@ -392,7 +392,7 @@ moved); untracked session files (backup, never `rm`).
 **Confirmed:** no hook compares MB freshness to code. `MB_AUTO_COMMIT`
 (`scripts/mb-auto-commit.sh:59`) is opt-in and wired nowhere; `session-end-autosave.sh:95-100`
 appends only a placeholder to `progress.md`; the Stop nudge (`settings/hooks.json:119`) prints an
-**unconditional** "run /mb done" recommendation every turn (noise, no specifics). Live taskloom:
+**unconditional** "run /mb done" recommendation every turn (noise, no specifics). Live project-a:
 last MB-touching commit `ddf9540`, HEAD `ff3381a`, **4 commits behind**, 7 dirty numstat + 9
 untracked porcelain entries under `.memory-bank/` (audit snapshot observed 11 behind / 404 dirty
 insertions; the check acts on live state).
@@ -497,8 +497,8 @@ Documentation Rules) — grep for other mentions before editing.
 templates (edit — rule), `tests/bats/test_compact_checklist.bats` (extend, FIRST)
 
 **Confirmed:** `scripts/mb-checklist-prune.sh:26` hard-cap = 120 lines but `:188` only **warns**;
-it is invoked solely from `/mb done` / `mb-plan-done` / `mb-compact`. Live: taskloom checklist
-**901 lines**, swarmline **680** (repo skill's own checklist is 216 → also over the 120 cap that
+it is invoked solely from `/mb done` / `mb-plan-done` / `mb-compact`. Live: project-a checklist
+**901 lines**, project-b **680** (repo skill's own checklist is 216 → also over the 120 cap that
 `tests/pytest/test_checklist_cap.py` asserts). The checklist duplicates progress (commit hashes,
 test counts).
 
@@ -573,35 +573,35 @@ across memsearch versions (verify before editing — do not guess).
 
 ## Track C — One-off project remediation (ops)
 
-> Ops stages operate on OTHER repos (`/Users/fockus/Apps/taskloom`,
-> `/Users/fockus/Apps/swarmline`). They consume **A7's repair tool** and the fixed pipeline
+> Ops stages operate on OTHER repos (`~/Apps/project-a`,
+> `~/Apps/project-b`). They consume **A7's repair tool** and the fixed pipeline
 > (A1–A4). Each MB commit follows the git policy: MB-only staging, honest message, never push.
 
-### Stage C1 — taskloom remediation
+### Stage C1 — project-a remediation
 
 **Complexity:** M · **~5 min** · **Zavisimosti:** A1, A2, A7 · **Agent:** developer (ops)
-**Files (taskloom repo):** `.memory-bank/checklist.md`, `.memory-bank/progress.md`,
+**Files (project-a repo):** `.memory-bank/checklist.md`, `.memory-bank/progress.md`,
 `.memory-bank/session/2026-06-22_2308_b4acaf96.md`; stray dirs under `~/.claude/projects/`
 
-**Confirmed:** taskloom is 4 commits behind the last MB-touching commit with dirty+untracked MB
+**Confirmed:** project-a is 4 commits behind the last MB-touching commit with dirty+untracked MB
 entries (audit snapshot: 11 behind / 404 dirty insertions); the closed stage **E7 / AUD-06a**
 still shows ⬜ in the checklist; the 137.9 KB bloated session file; stray empty project dir
-`~/.claude/projects/-Users-fockus-Apps-taskloom--memory-bank-specs` (0 jsonl).
+`~/.claude/projects/-Users-person-Apps-project-a--memory-bank-specs` (0 jsonl).
 
 - Repair the bloated session file: `bash scripts/mb-session-repair.sh --apply <137KB file>` (from
-  the skill repo, targeting taskloom's bank), verify it shrinks and `summarized:false`.
+  the skill repo, targeting project-a's bank), verify it shrinks and `summarized:false`.
 - Actualize `E7 / AUD-06a`: flip its checklist item to ✅ and append the closeout to
   `progress.md` (append-only) referencing HEAD `ff3381a`.
-- Run `bash scripts/mb-checklist-prune.sh --apply --mb /Users/fockus/Apps/taskloom/.memory-bank`
+- Run `bash scripts/mb-checklist-prune.sh --apply --mb ~/Apps/project-a/.memory-bank`
   (brings the 901-line checklist under cap).
-- Commit the dangling MB tail: `MB_AUTO_COMMIT=1 bash scripts/mb-auto-commit.sh --mb <taskloom bank>`
+- Commit the dangling MB tail: `MB_AUTO_COMMIT=1 bash scripts/mb-auto-commit.sh --mb <project-a bank>`
   (MB-only, honest `chore(mb):` message, no push).
 - Remove the stray empty project dir
-  `~/.claude/projects/-Users-fockus-Apps-taskloom--memory-bank-specs` after confirming
+  `~/.claude/projects/-Users-person-Apps-project-a--memory-bank-specs` after confirming
   `find … -name '*.jsonl' | wc -l` is 0.
 
 **DoD:**
-- [ ] taskloom session file repaired (<40 KB, bullets inside Live log, `summarized:false`, backup kept).
+- [ ] project-a session file repaired (<40 KB, bullets inside Live log, `summarized:false`, backup kept).
 - [ ] E7/AUD-06a ✅ in checklist + progress closeout appended (referencing `ff3381a`).
 - [ ] Checklist under the 120-line cap after prune.
 - [ ] Dangling MB changes committed as an MB-only `chore(mb)` commit (verified `git status` clean
@@ -610,7 +610,7 @@ still shows ⬜ in the checklist; the 137.9 KB bloated session file; stray empty
 
 **Verification:**
 ```bash
-cd /Users/fockus/Apps/taskloom
+cd ~/Apps/project-a
 wc -c .memory-bank/session/2026-06-22_2308_b4acaf96.md   # < 40000
 wc -l .memory-bank/checklist.md                          # <= 120
 git status --porcelain -- .memory-bank/                  # empty after commit
@@ -621,24 +621,24 @@ manually with an MB-only `git add .memory-bank/`; never sweep source into a `cho
 
 ---
 
-### Stage C2 — swarmline remediation
+### Stage C2 — project-b remediation
 
 **Complexity:** L · **~5 min** · **Zavisimosti:** A1, A2, A7 · **Agent:** developer (ops)
-**Files (swarmline repo):** `.memory-bank/status.md`, `.memory-bank/checklist.md`,
+**Files (project-b repo):** `.memory-bank/status.md`, `.memory-bank/checklist.md`,
 `.memory-bank/progress.md` (+ new `progress.archive.md`), `.memory-bank/BACKLOG.md` (+ extracted
 issue/ADR files), `.memory-bank/session/2026-06-30_2045_7a5b0e51.md`; stray dirs under
 `~/.claude/projects/`
 
-**Confirmed:** swarmline `status.md` says Epic C "waiting for go" though it is closed 9/9 in HEAD;
+**Confirmed:** project-b `status.md` says Epic C "waiting for go" though it is closed 9/9 in HEAD;
 checklist 680 lines; `progress.md` 260.5 KB (March verify-boilerplate ≈27%); `BACKLOG.md`
 201.9 KB with multi-KB inline RESOLVED items (I-066, I-072) and ADR-004/006/007; the 106.4 KB
 bloated session file; stray empty project dirs
-`…-swarmline--memory-bank`, `…-swarmline--memory-bank-plans`, `…-swarmline--memory-bank-reports`
+`…-project-b--memory-bank`, `…-project-b--memory-bank-plans`, `…-project-b--memory-bank-reports`
 (all 0 jsonl).
 
 - Actualize `status.md`: mark Epic C closed 9/9, refresh the "focus" line to current HEAD reality.
 - Repair the bloated session file: `bash scripts/mb-session-repair.sh --apply <106KB file>`.
-- Run `bash scripts/mb-checklist-prune.sh --apply --mb /Users/fockus/Apps/swarmline/.memory-bank`.
+- Run `bash scripts/mb-checklist-prune.sh --apply --mb ~/Apps/project-b/.memory-bank`.
 - Archive the March verify-boilerplate sections of `progress.md` into `progress.archive.md`
   (move, not delete — progress.md stays append-only for live entries; the archive keeps history).
 - Extract RESOLVED multi-KB items (I-066, I-072) and ADR-004/006/007 out of `BACKLOG.md` into
@@ -648,17 +648,17 @@ bloated session file; stray empty project dirs
 
 **DoD:**
 - [ ] `status.md` reflects Epic C closed 9/9 + current focus.
-- [ ] swarmline session file repaired (<40 KB, backup kept).
+- [ ] project-b session file repaired (<40 KB, backup kept).
 - [ ] Checklist under the 120-line cap after prune.
 - [ ] `progress.md` March boilerplate moved to `progress.archive.md` (live progress.md smaller,
       history preserved, no live entries rewritten).
 - [ ] I-066, I-072, ADR-004/006/007 extracted from BACKLOG.md into dedicated files with references left behind.
 - [ ] MB tail committed (MB-only `chore(mb)`), `git status` clean for `.memory-bank/`; nothing pushed.
-- [ ] Three stray `…-swarmline--memory-bank*` dirs removed (0 jsonl confirmed).
+- [ ] Three stray `…-project-b--memory-bank*` dirs removed (0 jsonl confirmed).
 
 **Verification:**
 ```bash
-cd /Users/fockus/Apps/swarmline
+cd ~/Apps/project-b
 wc -c .memory-bank/session/2026-06-30_2045_7a5b0e51.md   # < 40000
 wc -l .memory-bank/checklist.md                          # <= 120
 wc -c .memory-bank/progress.md .memory-bank/BACKLOG.md   # both materially smaller
@@ -673,7 +673,7 @@ never rewrite or reorder live entries; keep monotonic IDs intact when extracting
 ## Verification (full)
 
 ```bash
-cd /Users/fockus/Apps/skill-memory-bank
+cd ~/Apps/skill-memory-bank
 
 # Track A — capture correctness
 PATH="$PWD/.venv/bin:$PATH" bats \
@@ -717,8 +717,8 @@ bash --version; /bin/bash -c 'echo bash3.2-path-ok'
 - [ ] **B2** `MB_AUTO_COMMIT` + governed-pipeline actualization recipe documented + doc-tested.
 - [ ] **B3** opt-in checklist autoprune SessionEnd hook + "checklist = TODO only" rule.
 - [ ] **B4** memsearch per-turn summarize disabled; decision documented.
-- [ ] **C1** taskloom: session repaired, E7/AUD-06a actualized, checklist pruned, MB committed, stray dir removed.
-- [ ] **C2** swarmline: status actualized, session repaired, checklist pruned, progress/BACKLOG archived+split, MB committed, stray dirs removed.
+- [ ] **C1** project-a: session repaired, E7/AUD-06a actualized, checklist pruned, MB committed, stray dir removed.
+- [ ] **C2** project-b: status actualized, session repaired, checklist pruned, progress/BACKLOG archived+split, MB committed, stray dirs removed.
 - [ ] Every stage has a failing test committed BEFORE its fix (TDD evidence in git history).
 - [ ] All new bats/pytest pass on bash 3.2 AND bash 5.x; existing suites green (no regressions).
 - [ ] `shellcheck` clean on all changed shell files; every changed file ≤400 lines.
@@ -781,5 +781,5 @@ A3  (needs A2 cap)   A4    A5    A6      B1    B2(needs B1)   B3    B4
 - ⬜ I-087 B2: document `MB_AUTO_COMMIT` + governed-pipeline actualization recipe (bug 8b)
 - ⬜ I-087 B3: opt-in checklist autoprune SessionEnd hook + "TODO-only" rule (bug 9)
 - ⬜ I-087 B4: disable memsearch per-turn summarize + document decision (bug 10)
-- ⬜ I-087 C1: taskloom remediation (repair/actualize/prune/commit/cleanup)
-- ⬜ I-087 C2: swarmline remediation (status/repair/prune/archive/split/commit/cleanup)
+- ⬜ I-087 C1: project-a remediation (repair/actualize/prune/commit/cleanup)
+- ⬜ I-087 C2: project-b remediation (status/repair/prune/archive/split/commit/cleanup)

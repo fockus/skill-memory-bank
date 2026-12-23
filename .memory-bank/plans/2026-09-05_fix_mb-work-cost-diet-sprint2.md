@@ -31,7 +31,7 @@ created: 2026-09-05
 - `scripts/mb-estimate-lib.sh` (`mb_estimate_lib_context/spec`), `hooks/mb-context-slim-pre-agent.sh` + `scripts/mb-context-slim.py` (advisory-прототип `--slim`)
 - `scripts/mb-subinvoke-resolve.sh` (шаблоны `codex exec` / `pi -p …`), `scripts/mb-work-codex-preflight.sh`, `scripts/mb-fanout.sh`
 - `scripts/mb-graph-query.py` (`neighbors|tests|impact`, fail-open при stale — см. план graph-semantic-adoption)
-- Memory-ноты пользователя с гочами pi/codex: `~/.claude/projects/-Users-anton-one-Apps-harness/memory/pi-gpt56-headless-reviews.md`, `…jeeves-go/memory/pi-gpt56sol-hangs.md` (stdin EOF, `run_in_background` kill)
+- Memory-ноты пользователя с гочами pi/codex: `~/.claude/projects/-Users-person-Apps-project-i/memory/pi-gpt56-headless-reviews.md`, `…project-d/memory/pi-gpt56sol-hangs.md` (stdin EOF, `run_in_background` kill)
 
 Связь с планом `cost-multi-model` (roadmap Next): триаж даёт `model_hint`, `cost-multi-model` — provider-routing; не дублировать, `model_hint` — единственная точка выбора модели по размеру.
 

@@ -14,15 +14,15 @@ After: `bats tests/bats/test_mb_vcs.bats tests/bats/test_mb_team_checkpoint.bats
 (git fixture, shim arc, 2 MiB file with cap 1 MiB -> skipped_large + absent from tar, ignored file absent,
 one-byte tar corruption -> verify exit 1, unpack-and-compare restore, outside tree -> exit 2). shellcheck -x: clean.
 
-## Real arc probes (read-only, ~/arcadia3 and ~/arcadia-int; mounts ~/arcadia, arcadia2 are unmounted)
-- `arc root` -> /Users/anton-one/arcadia-int
+## Real arc probes (read-only, ~/monorepo3 and ~/monorepo; mounts ~/monorepo, monorepo2 are unmounted)
+- `arc root` -> ~/monorepo
 - `arc rev-parse HEAD` -> 40-hex (a24e0fb3...)
 - `arc status --short -u all` -> lines ` M path`, ` D path`, `?? path` (untracked; clean tree prints nothing)
 - `arc diff --git --binary HEAD` -> git-format diff; `arc diff --name-only HEAD` -> paths
 - `arc show HEAD:<path>` works
 - `arc ls-files -o` lists ignored files too (.ruff_cache), has no --exclude-standard, so the seam uses
   `arc status --short -u all` for untracked (matches C6).
-- Full end-to-end: checkpoint create+verify with the real arc on arcadia-int: vcs=arc, 187 tracked changes, 79 untracked, verify exit 0.
+- Full end-to-end: checkpoint create+verify with the real arc on monorepo: vcs=arc, 187 tracked changes, 79 untracked, verify exit 0.
 - add/commit for arc are mapped (`arc add`, `arc commit -m`) but NOT executed against the real arc (forbidden); shimmed only.
 
 ## Notes / left

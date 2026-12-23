@@ -68,14 +68,14 @@ Everything the tracks share — rules, contract, resources, limits — is in one
 {
   "schema": 1, "topic": "sso-20261010", "created": "2026-10-10T09:12:00Z",
   "goal": "G-001", "plan": "plans/2026-10-09_feature_onprem-corporate-sso.md",
-  "tree": "/Users/me/arcadia-int", "mirror": "/Users/me/arcadia3", "vcs": "arc",
+  "tree": "/Users/me/monorepo", "mirror": "/Users/me/monorepo3", "vcs": "arc",
   "baseline": "133e077c0755559b750221e967317f623e049c5f",
   "brief": "reports/sso-20261010/brief.md", "max_parallel": 6, "budget_run_id": null,
   "known_red": [{"id": "library/harness TestRace", "reason": "trunk data race", "since": "2026-10-09"}],
   "known_open": ["YDB recipe timeouts on Mac (environment)"],
   "tracks": [{
     "id": "A", "task": "...", "role": "backend", "agent": "mb-backend", "size": "standard",
-    "source": null, "files": ["neuroexpert/backend/harness-admin/**"], "deps": [], "resources": ["build"],
+    "source": null, "files": ["service/backend/app-admin/**"], "deps": [], "resources": ["build"],
     "pipeline": {"mode": "direct", "tdd": "required", "verifier": "plan-verifier", "review": "none", "lenses": [],
                  "models": {"executor": "sonnet", "verifier": "sonnet"}, "effort": "medium"},
     "provenance": {"mode": "preset:standard", "models.executor": "prompt"},
@@ -172,7 +172,7 @@ by a PATH shim. No other script calls git or arc directly for team operations.
 | trivial | direct | optional | none | none | mid | low | one-command check |
 | small | direct | required | none | none | mid | medium | one test per behavior, self-check |
 | standard | direct | required | plan-verifier | none | mid | medium | the `medium` depth (one verifier) without driving `/mb work` |
-| large | work | required | plan-verifier | lenses (all five) | premium | high | AGR-097 (Anton): same depth as `extra`; judge stays a `/mb work` option |
+| large | work | required | plan-verifier | lenses (all five) | premium | high | AGR-097 (owner): same depth as `extra`; judge stays a `/mb work` option |
 | extra | work | required | plan-verifier | lenses (all five) | premium | high | the `governed` depth; judge stays a `/mb work` option |
 
 Both `mode: work` presets set `work: orchestrated`; a track may pick `work: light` (`--mode work:light`).
@@ -381,7 +381,7 @@ Pipeline attributes: `--size --mode --tdd --verifier --review none|single|lenses
 | A track writes outside its globs | M | `commit` stages only owned files and lists the rest; review sees the foreign list |
 | Board entry is not a proof of identity | L | coordination, not authority (existing rule); orchestrator fact-checks claims |
 
-## 14. Open questions for Anton (block building)
+## 14. Open questions for the owner (block building)
 
 **Q1. Default pipeline of a `standard` track.**
 - A. `direct` + `plan-verifier` at track end, no per-track review — **recommended**: keeps the `medium` depth of

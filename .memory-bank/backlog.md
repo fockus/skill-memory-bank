@@ -590,7 +590,7 @@ proxy test → fixed → clean). Commits `89caee6`/`37a4409`/`27e4d6a`/`cd6c387`
 A1 splice-before-Summary + resummarize; A2 bullet/file caps; A3 user-cap 1000; A4 wrapper
 filter (+opt-out); A5 _recent cap; A6 summary window 60k; A7 mb-session-repair.sh + prune
 threshold; B1 mb-freshness.sh drift alarm; B2 auto-commit/freshness docs; B3 checklist
-autoprune hook; B4 memsearch per-turn summarize disabled. Track C: taskloom + swarmline
+autoprune hook; B4 memsearch per-turn summarize disabled. Track C: project-a + project-b
 sessions repaired + MB tails committed (MB-only, no push); content-archiving/stray-dir
 removal deferred → I-092._
 
@@ -615,16 +615,16 @@ Environment/`pi`-CLI-dependent; track + fix separately._
 ### I-091 — mb-checklist-prune can't collapse flat `- ✅` checklists → cross-project checklists stay over-cap [MED, NEW, 2026-07-04]
 
 _`mb-checklist-prune.sh` only collapses `### ` sections carrying a `plans/done/…` link with no
-`⬜`/`[ ]`. taskloom (904 lines) and swarmline (680 lines) use flat `## Stage` + `- ✅` items,
+`⬜`/`[ ]`. project-a (904 lines) and project-b (680 lines) use flat `## Stage` + `- ✅` items,
 so prune is a no-op and they never reach the 120-line cap. Found during I-087 Track C. Fix: add
 a flat-format collapse mode (fold a fully-`✅` `## Stage` block to a one-line `plans/done` link)._
 
-### I-092 — I-087 Track C residue: swarmline content-archiving + stray-dir cleanup (deferred) [MED, NEW, 2026-07-04]
+### I-092 — I-087 Track C residue: project-b content-archiving + stray-dir cleanup (deferred) [MED, NEW, 2026-07-04]
 
 _Deferred from I-087 Track C as too risky to auto-apply on the users' ACTIVE repos:
-(a) swarmline `progress.md` March verify-boilerplate → `progress.archive.md`; extract RESOLVED
+(a) project-b `progress.md` March verify-boilerplate → `progress.archive.md`; extract RESOLVED
 I-066/I-072 + ADR-004/006/007 from `BACKLOG.md` into dedicated files — large manual surgery on
-live domain files. (b) taskloom/swarmline stray `~/.claude/projects/*--memory-bank*` dirs were
+live domain files. (b) project-a/project-b stray `~/.claude/projects/*--memory-bank*` dirs were
 NOT removed: they hold nested session `tool-results/` (some dated today), contradicting the
 plan's "empty, 0 jsonl" premise. Do deliberately, with review._
 
@@ -984,7 +984,7 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 - [ ] `roles` эмитит `manager`/`research` сверх документированного разбиения implementer/verifier/reviewer/judge/other — свернуть в `other` или зафиксировать в плане (cost_report.py ROLE_MARKERS).
 - [ ] `--since` принимает 0 и отрицательные значения (0 = молча без фильтра) — positive-int тип в argparse + тесты отказа (scripts/mb-cost-report.py).
 - [ ] Сабагентский транскрипт парсится дважды и целиком материализуется ради первого промпта — передавать итератор в `_first_prompt`, останавливаться на первом user-сообщении (cost_report.py subagent_stats).
-- [ ] `compactions` считает записи `type == "summary"`, которых в реальных транскриптах этой версии Claude Code нет (0 в двух сессиях, одна из них компактилась) — проверить маркер на 33 сессиях harness, починить детектор или задокументировать как best-effort.
+- [ ] `compactions` считает записи `type == "summary"`, которых в реальных транскриптах этой версии Claude Code нет (0 в двух сессиях, одна из них компактилась) — проверить маркер на 33 сессиях project-i, починить детектор или задокументировать как best-effort.
 - [ ] `default_project_dir` заменяет только `/`, а слаг Claude Code заменяет и `.` — cwd с точкой резолвится в несуществующий каталог (падает громко, exit 2); повторить правило слага + параметризованный тест.
 - [ ] Запись baseline в progress.md не содержит замеренного времени для DoD «< 10 s» (улики есть: 0.068 s implementer, 0.075 s verifier) — дописать при следующем касании заметки.
 - [ ] SRP: `cost_report.py` 313 строк (>300, WARNING) — парсинг записей / классификация ролей / агрегация / сборка отчёта; резать по смыслу при следующем содержательном изменении, не ради числа (AGR-030). Источник: codex цикл 3 + судья.
@@ -1040,7 +1040,7 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 
 ### I-210 — [/mb doctor 2026-09-13] scripts/mb-plan-done.sh:96 — парсер стадий понимает только `## Stage N:` (цифра + двоеточие); планы с `## Stage 1 — …` или буквенно-цифровыми id (`## Stage A1 — …`) падают с `[error] Failed to extract stages` и не закрываются — 4 плана (install-and-cross-agent-parity, session-capture-and-mb-hygiene, update-notify, docs-site-and-landing-refresh) закрыты вручную тем же набором шагов; принять тире и буквенные id либо закрывать план без стадий, если чеклист-блока нет [MED, NEW, 2026-09-13]
 
-### I-211 — [/mb doctor 2026-09-13, fact-check code-graph-activation] scripts/mb-context.sh:231 — хвосты закрытого плана code-graph-activation: (1) подсказка пересборки в stale-ветке `mb-codegraph.py --apply --docs . .` передаёт `.` вместо пути банка (первый аргумент — bank, mb-codegraph.py:431,438) → по подсказке граф пишется в `./codebase/graph.json` корня проекта; not-built-ветка (:212) верна; bats test_context_integration.bats:141-147 проверяет только подстроку `--apply`; (2) нет тестов Stage 7: прирост вывода < 2 KB (замер вручную 571 B) и фолбэк без python3 (он же не печатает mtime вопреки DoD); (3) freshness/adoption-остаток (cooldown catch-up на 113 MB графе taskloom, swarmline отстаёт на 33 коммита, mb-graph-query 7 вызовов / mb-semantic-search 0 против цели ≥20/≥5) — к graph-semantic-adoption; (4) taskloom `.claude/agents/documentor.md:52` — старая формулировка `/mb context` [MED, NEW, 2026-09-13]
+### I-211 — [/mb doctor 2026-09-13, fact-check code-graph-activation] scripts/mb-context.sh:231 — хвосты закрытого плана code-graph-activation: (1) подсказка пересборки в stale-ветке `mb-codegraph.py --apply --docs . .` передаёт `.` вместо пути банка (первый аргумент — bank, mb-codegraph.py:431,438) → по подсказке граф пишется в `./codebase/graph.json` корня проекта; not-built-ветка (:212) верна; bats test_context_integration.bats:141-147 проверяет только подстроку `--apply`; (2) нет тестов Stage 7: прирост вывода < 2 KB (замер вручную 571 B) и фолбэк без python3 (он же не печатает mtime вопреки DoD); (3) freshness/adoption-остаток (cooldown catch-up на 113 MB графе project-a, project-b отстаёт на 33 коммита, mb-graph-query 7 вызовов / mb-semantic-search 0 против цели ≥20/≥5) — к graph-semantic-adoption; (4) project-a `.claude/agents/documentor.md:52` — старая формулировка `/mb context` [MED, NEW, 2026-09-13]
 
 ### I-212 — [/mb doctor 2026-09-13, fact-check specs/agreements] tests/bats/test_mb_agree.bats — 5 из 24 пунктов спеки agreements не подтверждены (19 отмечены по доказательствам): (1) tasks.md:90 — утверждение сценария 6 `*"prune"* || *"26"*` проходит всегда (id AGR-026 в stdout), сценарий 5 не сравнивает байты вокруг блока, сценарий 1 не проверяет, что новый AGENTS.md содержит только блок — три мутанта выжили; (2) tasks.md:110 — нет теста на `.mb-config` off при существующем реестре (мутант выжил); (3) tasks.md:46 — сценарий 2 (requirements.md:92) противоречит design.md:60 (суффикс `[supersedes AGR-NNN]`); (4) tasks.md:175 — dogfood: 8 решений фичи (design.md:92-99) не записаны в реестр, в корневом AGENTS.md (gitignored) нет блока соглашений; (5) tasks.md:174 — CI красный на всех прогонах с фичей (не из-за agree-тестов); (6) расхождения со спекой: нет подкоманды `supersede` (REQ-002, SKILL.md:572), `MB_AGREEMENTS=on` не перебивает `.mb-config` off (mb-agree.sh:181-187), свой лок вместо `_lib.sh::mb_lock_acquire`, нет теста terminology-guard Task 6, лишняя строка `ok` в stdout (mb-agree.sh:608), prune-ворнинг печатается дважды (:405-409, :643-647) [MED, NEW, 2026-09-13]
 
@@ -1140,7 +1140,7 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 
 ### I-263 — Parallel /mb work claims use plan/spec categories rather than source/item keys, blocking independent stage runs and path-based skip-claimed resolution on both hosts [MED, NEW, 2026-10-09]
 
-### I-288 — Stop hook mb-flow-closure-guard: tell red-and-idle (block, as now) from red-but-waiting (background tracks/agents in team.json dispatched/verifying/fixing, active work-state, or a recorded next milestone such as build/smoke with ACK) — then stay silent or print one line every N turns. Goal: Ralph-loop and goal work, noise gone (the hook now fires on every orchestrator reply while it waits for background tracks). Source: Anton 15.10. [HIGH, DONE 2026-10-15, 2026-10-15] — scripts/mb_flow_busy.py (open team with working tracks / fresh in-progress work-state) + deferral in the hook
+### I-288 — Stop hook mb-flow-closure-guard: tell red-and-idle (block, as now) from red-but-waiting (background tracks/agents in team.json dispatched/verifying/fixing, active work-state, or a recorded next milestone such as build/smoke with ACK) — then stay silent or print one line every N turns. Goal: Ralph-loop and goal work, noise gone (the hook now fires on every orchestrator reply while it waits for background tracks). Source: the owner 15.10. [HIGH, DONE 2026-10-15, 2026-10-15] — scripts/mb_flow_busy.py (open team with working tracks / fresh in-progress work-state) + deferral in the hook
 
 ### I-289 — team dup-scan: suppress Go error-check boilerplate windows (if err != nil) from cross-track duplicate candidates (scripts/mb_dup_scan.py) [LOW, NEW, 2026-11-18]
 
@@ -1199,7 +1199,7 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-305 — Local-only e2e failures in test_install_reliability.bats: render EIO first/legacy/partway/late (4) and RST10 missing committed hash (1) fail on this macOS machine at baseline 1815bcc and at HEAD, green in CI; the injected EIO never fires and the hashless reinstall succeeds [MED, NEW, 2026-11-19]
 **Type:** IDEA
 
-### I-306 — mb-work-state claim index is keyed by the category (spec/plan), not the source path: parallel runs on disjoint specs refuse each other with exit 4 (seen in hermes-plugins wave-1; worked around with --takeover) [HIGH, NEW, 2026-11-20]
+### I-306 — mb-work-state claim index is keyed by the category (spec/plan), not the source path: parallel runs on disjoint specs refuse each other with exit 4 (seen in project-g wave-1; worked around with --takeover) [HIGH, NEW, 2026-11-20]
 **Type:** IDEA
 
 ### I-307 — Hermes host detection: mb_detect_host / mb-pipeline.sh do not detect Hermes, so agents: [hermes] is only picked when MB_AGENT=hermes is set [MED, NEW, 2026-11-20]

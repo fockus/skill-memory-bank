@@ -15,7 +15,7 @@ created: 2026-06-09
 Two gaps, surfaced during a repo audit:
 
 1. **`mb-research` lives outside the skill.** It is a standalone, project-tuned skill
-   (`~/.claude/skills/mb-research/SKILL.md`, customised for "FaberlicApp"). It already calls
+   (`~/.claude/skills/mb-research/SKILL.md`, customised for "consumer-project"). It already calls
    into Memory Bank scripts (`mb-graph-query.py`, `mb-semantic-search.py`) but is **not shipped
    or installed by `skill-memory-bank`**. There is no `mb-*` research role in the agent roster,
    unlike `mb-reviewer` / `plan-verifier`.
@@ -39,7 +39,7 @@ Two gaps, surfaced during a repo audit:
 
 - Refactoring `_lib_agents_md.sh` / `mb.md` to derive their routing text from the new partial
   (possible future consolidation — out of scope here).
-- Removing or rewriting the user's local FaberlicApp `mb-research` skill (migration note only).
+- Removing or rewriting the user's local consumer-project `mb-research` skill (migration note only).
 - Touching `mb-codebase-mapper` — it already builds and reasons over the graph.
 
 ## 2. Guiding invariants (already established in this repo — reused, not invented)
@@ -75,7 +75,7 @@ model: sonnet
 color: <unused-by-roster>
 ```
 
-**Body (de-FaberlicApp'd)**
+**Body (de-project'd)**
 - Routing table: pick source by question type — `graph_impact`/`graph_neighbors`/`graph_tests`
   (structural) → `search_code` (concept, opt-in embeddings) → `recall` (decisions/"why") →
   context7 (library docs, if MCP present) → `gh` (prior art, if installed/authed) →
@@ -159,7 +159,7 @@ Regression gate: existing suites stay green (baseline bats 744 ok / pytest 1135 
 ## 8. Migration note
 
 After install, the generic in-repo `mb-research` agent overlaps the user's local
-FaberlicApp `~/.claude/skills/mb-research/` skill (both trigger on research questions). The
+consumer-project `~/.claude/skills/mb-research/` skill (both trigger on research questions). The
 in-repo agent supersedes it — the user should delete the standalone skill to avoid a
 double-trigger. The skill-form install was deliberately **not** chosen, so install will not
 overwrite that directory.

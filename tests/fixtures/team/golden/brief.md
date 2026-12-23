@@ -23,7 +23,7 @@ Frozen on the board as `FREEZE · contract:sso-20261010`. Change it only through
 <!-- fill: the inter-track contract (names, formats, invariants), one bullet each -->
 
 ## Working tree
-- Edit only in /Users/me/arcadia-int (arc). /Users/me/arcadia3 is a clean mirror for bundles: do not touch.
+- Edit only in /Users/me/monorepo (arc). /Users/me/monorepo3 is a clean mirror for bundles: do not touch.
 - Run Memory Bank commands with `--mb /Users/me/proj/.memory-bank`, never from inside the bank directory.
 
 ## Rules

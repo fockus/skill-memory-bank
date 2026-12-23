@@ -155,7 +155,7 @@ second concurrent run destroys the first's cycle counter. No per-run store, no c
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_slots.py tests/pytest/test_mb_work_state.py -q
 shellcheck scripts/mb-work-slots.sh scripts/mb-work-state.sh
 awk 'END{print NR}' scripts/mb-work-state.sh   # must be <=400
@@ -198,7 +198,7 @@ reads the same singleton, so the default path must not move.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_budget.py -q
 shellcheck scripts/mb-work-budget.sh
 ```
@@ -232,7 +232,7 @@ this describes whichever inited last, so the first run's legitimate flip is refu
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_checkbox.py -q
 shellcheck scripts/mb-work-checkbox.sh
 test -x scripts/mb-work-checkbox.sh
@@ -274,7 +274,7 @@ it to a run's baseline or the item's files, so a co-running run's edits leak int
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_diff.py -q
 shellcheck scripts/mb-work-diff.sh
 test -x scripts/mb-work-diff.sh
@@ -313,7 +313,7 @@ awareness of a live run on it; two runs grab the same plan.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_resolve.py -q
 shellcheck scripts/mb-work-resolve.sh
 ```
@@ -352,7 +352,7 @@ under intra-plan self-claim there is no single-writer primitive, so two appends 
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" pytest tests/pytest/test_mb_work_progress_append.py -q
 shellcheck scripts/mb-work-progress-append.sh
 test -x scripts/mb-work-progress-append.sh
@@ -394,7 +394,7 @@ test -x scripts/mb-work-progress-append.sh
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -430,7 +430,7 @@ scoping, `--skip-claimed`, or the inter-plan-worktree rule.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -463,7 +463,7 @@ for concurrent runs.
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -500,7 +500,7 @@ background report-delivery contract (`a040e17`), or the optional self-claim pull
 
 ### Команды проверки
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 PATH="$PWD/.venv/bin:$PATH" bats tests/bats/test_mb_work_command_doc.bats
 ```
 ### Edge cases
@@ -559,7 +559,7 @@ T4  Stage6 (progress-append, independent) ─────────┤
 
 ## Full verification
 ```bash
-cd /Users/fockus/.claude/skills/memory-bank
+cd ~/.claude/skills/memory-bank
 
 # New + extended unit/contract
 PATH="$PWD/.venv/bin:$PATH" pytest \

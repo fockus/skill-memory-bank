@@ -17,15 +17,15 @@ STATUS: DONE_WITH_CONCERNS
 | nit: board BLOCKED not scoped to a team | Yes (`mb_team_status.py:101`, `mb_team_ops.py:48` match by track id only) | minor | Backlog. The fix would touch `mb_team_status.py`, which is 296 lines and close to the SRP limit |
 
 ## Files
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb_team_render.py`: `shlex.quote` on every path in a copy-paste command
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb-team-checkpoint.sh`: restore hint uses `%q`, git and arc on separate lines
-- `/Users/fockus/Apps/skill-memory-bank/scripts/mb_vcs.sh`: one header comment line (arc scoping is checked only against the shim)
-- `/Users/fockus/Apps/skill-memory-bank/commands/team.md`: §7 commit, arc caveat (2 lines)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/mb-team/design.md`: §C3 lock root, and the example path
-- `/Users/fockus/Apps/skill-memory-bank/tests/pytest/test_mb_team_render.py`: +1 test
-- `/Users/fockus/Apps/skill-memory-bank/tests/pytest/test_mb_team_config.py`: +1 test (see the concern about the formatter)
-- `/Users/fockus/Apps/skill-memory-bank/tests/bats/test_mb_team_checkpoint.bats`: +3 tests, no-push scope widened
-- `/Users/fockus/Apps/skill-memory-bank/tests/bats/test_mb_team_review.bats`: one assertion tightened
+- `~/Apps/skill-memory-bank/scripts/mb_team_render.py`: `shlex.quote` on every path in a copy-paste command
+- `~/Apps/skill-memory-bank/scripts/mb-team-checkpoint.sh`: restore hint uses `%q`, git and arc on separate lines
+- `~/Apps/skill-memory-bank/scripts/mb_vcs.sh`: one header comment line (arc scoping is checked only against the shim)
+- `~/Apps/skill-memory-bank/commands/team.md`: §7 commit, arc caveat (2 lines)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/mb-team/design.md`: §C3 lock root, and the example path
+- `~/Apps/skill-memory-bank/tests/pytest/test_mb_team_render.py`: +1 test
+- `~/Apps/skill-memory-bank/tests/pytest/test_mb_team_config.py`: +1 test (see the concern about the formatter)
+- `~/Apps/skill-memory-bank/tests/bats/test_mb_team_checkpoint.bats`: +3 tests, no-push scope widened
+- `~/Apps/skill-memory-bank/tests/bats/test_mb_team_review.bats`: one assertion tightened
 
 ## Tests (failing before, passing after)
 

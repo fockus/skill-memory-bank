@@ -20,9 +20,9 @@ created: 2026-07-28
 Хвост пере-упорядочен 2026-09-25 по AGR-049: исходный `1 → 5 → 4 → 7` противоречив — Stage 5 обязана инжектить готовую команду `mb-graph.sh`, который создаётся только Stage 4, а текст nudge из Stage 1 иначе правится дважды. Stage 8 вставлена между 2 и 3 по AGR-047/AGR-048. Stage 9 вставлена между 4 и 5 по AGR-050; стадии 10 и 11 — после 9 по AGR-051 и AGR-052.
 
 **Problem:** Замер по транскриптам за 14 дней (28.07.2026): ~7 400 bash-grep против 43 вызовов `mb-graph-query`, ~0 настоящих вызовов `mb-semantic-search` — при том, что весь инструментарий реализован. Причины, подтверждённые фактами:
-1. Векторный индекс `.index/codesearch/` физически существует только в FaberlicApp; в skill-memory-bank / taskloom / code-agent-cli его нет — первый запрос должен минуты строить индекс, поэтому не бутстрапится никогда (паттерн AGR-025/memsearch). Venv с fastembed при этом готов (`~/.claude/hooks/.venv`).
-2. Граф свежий только в этом репо; taskloom — 19.07 при HEAD 27.07 (и 113 МБ), code-agent-cli — 14.06, FaberlicApp — 07.06. Auto-catchup встроен в `mb-graph-query.py`, но срабатывает только при запросе → курица-яйцо: не спрашивают → не обновляется → stale → не спрашивают.
-3. `mb-graph-nudge.sh` подключён и работает (PreToolUse Grep|Bash), но троттлится до ОДНОГО nudge за сессию, текст генерический (без готовой команды с символом) — 34 инъекции quick-ref в одну сессию taskloom поведение не сдвинули.
+1. Векторный индекс `.index/codesearch/` физически существует только в consumer-project; в skill-memory-bank / project-a / project-e его нет — первый запрос должен минуты строить индекс, поэтому не бутстрапится никогда (паттерн AGR-025/memsearch). Venv с fastembed при этом готов (`~/.claude/hooks/.venv`).
+2. Граф свежий только в этом репо; project-a — 19.07 при HEAD 27.07 (и 113 МБ), project-e — 14.06, consumer-project — 07.06. Auto-catchup встроен в `mb-graph-query.py`, но срабатывает только при запросе → курица-яйцо: не спрашивают → не обновляется → stale → не спрашивают.
+3. `mb-graph-nudge.sh` подключён и работает (PreToolUse Grep|Bash), но троттлится до ОДНОГО nudge за сессию, текст генерический (без готовой команды с символом) — 34 инъекции quick-ref в одну сессию project-a поведение не сдвинули.
 4. Субагенты (~520 grep за период) не получают ни SessionStart quick-ref, ни статуса свежести графа; секции в `agents/mb-*.md` условны («если граф свежий») и им нечем это проверить дёшево.
 5. Каноническая команда — трёхстрочный python-вызов с полным путём и точным `--symbol`; grep — однострочный рефлекс.
 
@@ -67,7 +67,7 @@ created: 2026-07-28
 - **Порт бэкенда на fastembed (AGR-045, добавлено 2026-09-17).** `memory_bank_skill/semantic_embeddings.py` сегодня импортирует `sentence_transformers`, а `hooks/mb-semantic-bootstrap.sh` ставит `fastembed` — код разошёлся с хуком, `available` всегда False, `--backend embeddings` молча падает в bm25. Переписать ретривер на `fastembed.TextEmbedding` (~50 МБ ONNX, без torch); формат кэша `embeddings.npy`/`embeddings.key` и публичный контракт `EmbeddingRetriever` (`available`/`index`/`search`) сохранить байт-в-байт, чтобы `make_retriever`/`FusedRetriever` не менялись.
 - В конец пайплайна `scripts/mb-codegraph.py --apply` добавить построение/обновление `.index/codesearch/` через `memory_bank_skill/semantic_search.py` — fail-safe: нет venv/fastembed → одна честная строка «semantic index skipped (no fastembed)» и exit 0 (прецедент honest degradation AGR-013).
 - Инкрементальность: пересобирать только при изменившемся наборе исходников (сверка по существующему `embeddings.key`-механизму).
-- Разовый backfill: прогнать `--apply` (или только индекс-шаг) в 4 активных банках — `skill-memory-bank`, `~/Apps/code-agent`, `~/Apps/harness`, `~/Apps/techflow` (AGR-046; репозиториев taskloom / code-agent-cli / FaberlicApp из исходной редакции плана больше не существует).
+- Разовый backfill: прогнать `--apply` (или только индекс-шаг) в 4 активных банках — `skill-memory-bank`, `~/Apps/project-h`, `~/Apps/project-i`, `~/Apps/project-c` (AGR-046; репозиториев project-a / project-e / consumer-project из исходной редакции плана больше не существует).
 
 **Testing (TDD):**
 - pytest (порт бэкенда): `available` False без fastembed и True с ним (стаб-модуль в `sys.modules`); `index()` пишет `embeddings.npy`+`embeddings.key`; ключ кэша меняется при смене корпуса и совпадает при неизменном; `search()` возвращает те же поля, что раньше.
@@ -77,7 +77,7 @@ created: 2026-07-28
 - [x] pytest-кейсы красные до реализации, зелёные после
 - [x] `.index/codesearch/` существует в skill-memory-bank после реального `--apply` (прогон в verify)
 - [x] `mb-semantic-search.py "<query>" --backend embeddings` отвечает без построения индекса (тёплый старт) — реальный прогон
-- [x] Backfill выполнен в `~/Apps/code-agent`, `~/Apps/harness`, `~/Apps/techflow` (графы свежие, индексы существуют) — AGR-046
+- [x] Backfill выполнен в `~/Apps/project-h`, `~/Apps/project-i`, `~/Apps/project-c` (графы свежие, индексы существуют) — AGR-046
 
 **Code rules:** Contract-First (скип-путь — часть контракта), YAGNI (без новых конфигов).
 
@@ -88,7 +88,7 @@ created: 2026-07-28
 
 **What to do:**
 - В `hooks/mb-session-start.sh` (или `mb-session-catchup.sh` — по месту, где уже есть банк-резолв) добавить фоновый запуск `python3 scripts/mb-graph-query.py catchup --graph <bank>/codebase/graph.json --budget <N>` (nohup, fire-and-forget) при существующем graph.json.
-- Off-switch `MB_GRAPH_CATCHUP=off`; бюджет по умолчанию из `codegraph_catchup.maybe_catchup` (гард для 113-МБ taskloom — catchup обязан уложиться в бюджет или честно выйти).
+- Off-switch `MB_GRAPH_CATCHUP=off`; бюджет по умолчанию из `codegraph_catchup.maybe_catchup` (гард для 113-МБ project-a — catchup обязан уложиться в бюджет или честно выйти).
 
 **Testing (TDD):**
 - bats: при существующем graph.json старт сессии порождает catchup-процесс (проверка через лог/маркер, не sleep); при `MB_GRAPH_CATCHUP=off` или отсутствии графа — не порождает; SessionStart-хук завершается <1с независимо от размера графа (фон).
@@ -325,7 +325,7 @@ created: 2026-07-28
 | Risk | Probability | Mitigation |
 |------|-------------|------------|
 | fastembed недоступен/сломан на машине пользователя | M | Честный скип одной строкой, lexical/bm25 фолбэк остаётся (AGR-013 honest degradation) |
-| Catchup на 113-МБ графе taskloom съедает бюджет/CPU на каждом старте | M | Бюджет в `maybe_catchup` + фон + off-switch; при повторном budget-exceeded — честный статус, не молчание |
+| Catchup на 113-МБ графе project-a съедает бюджет/CPU на каждом старте | M | Бюджет в `maybe_catchup` + фон + off-switch; при повторном budget-exceeded — честный статус, не молчание |
 | Nudge каждые 25 grep начинает раздражать | M | `MB_GRAPH_NUDGE_EVERY` конфигурируем, `MB_GRAPH_NUDGE=off` работает как раньше |
 | Инжект в субагентов раздувает контекст / ломает slim-режим | L | Лимит ≤3 строк, bats-гард на размер, при таймауте статуса — молча пропустить |
 | Индекс-шаг в `--apply` удлиняет и без того долгую пересборку | L | Инкрементальный key-чек; полный ребилд индекса только при изменившихся исходниках |

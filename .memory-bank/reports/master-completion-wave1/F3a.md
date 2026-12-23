@@ -7,10 +7,10 @@ Concern (Med, orchestrator): `tests/pytest/test_spec_corpus_battery.py` now fail
 `"svp-adapt-escalation"` line from `KNOWN_FAILING` (file is orchestrator-owned, not touched).
 
 ## Files
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/requirements.md` (rebase map, amended REQ-002..006 wording, scenarios 1-11 in English, frontmatter `blocked_by` without `svp-parallel-engine`)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/design.md` (677 → ~270 lines; Seams block outside fences; Eval lines byte-identical to tasks.md)
-- `/Users/fockus/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/tasks.md` (5 tasks, all Eval/Scope/Budget in the svp-sdd-core grammar)
-- `/Users/fockus/Apps/skill-memory-bank/references/adapt.md` (§ Lite slice: status table only)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/requirements.md` (rebase map, amended REQ-002..006 wording, scenarios 1-11 in English, frontmatter `blocked_by` without `svp-parallel-engine`)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/design.md` (677 → ~270 lines; Seams block outside fences; Eval lines byte-identical to tasks.md)
+- `~/Apps/skill-memory-bank/.memory-bank/specs/svp-adapt-escalation/tasks.md` (5 tasks, all Eval/Scope/Budget in the svp-sdd-core grammar)
+- `~/Apps/skill-memory-bank/references/adapt.md` (§ Lite slice: status table only)
 - No code, no tests, no stage, no commit. `adapt.verify_fail_cycles: 3` untouched.
 
 ## REQ map (code evidence from `scripts/mb_work_adapt.py`, graph fresh)

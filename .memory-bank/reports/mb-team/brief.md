@@ -2,7 +2,7 @@
 
 - **Дизайн:** `.memory-bank/specs/mb-team/` — `requirements.md`, `design.md`, `examples.md`.
 - **План:** `.memory-bank/plans/2026-10-10_feature_mb-team.md`.
-- **Решения Антона:** AGR-097 в `.memory-bank/agreements.md` скила (в Harness это AGR-148 и AGR-150).
+- **Решения владельца:** AGR-097 в `.memory-bank/agreements.md` скила (в project-i это AGR-148 и AGR-150).
   - Трек размера standard по умолчанию: прямой исполнитель, TDD, plan-verifier в конце, ревью трека нет.
   - Мёртвый замок (обёртка и дочерний процесс мертвы, хост тот же, совпадают PID и время старта) снимает первый в очереди и пишет об этом на доске.
   - Уровень `medium` в ревью необязательный, лимит по умолчанию 0.
@@ -37,7 +37,7 @@
 - E: T-ENGINE.
 
 Отчёты: `.memory-bank/reports/mb-team/{A..E}.md`. Решения оркестратора по их отступлениям приняты, ACK записаны на доске:
-- пресет large = work + линзы (решил Антон); design.md §4 приводит в соответствие T-DOCS;
+- пресет large = work + линзы (решил владелец); design.md §4 приводит в соответствие T-DOCS;
 - поля C1/C2 добавлены (`work`, `models.lens`, `title`/`dod` трека, `title` команды). **T-STATE обязан сохранять `title` и `dod` в `track add`**;
 - B добавил отдельный модуль `scripts/mb_lock_resource.py`, его нужно вписать в install manifest (T-WIRE);
 - полярность `stop_threshold.check`: ненулевой код = порог нарушен, как у `preconditions.check`. Это фиксирует T-DOCS в контракте C3;

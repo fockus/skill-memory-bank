@@ -12112,7 +12112,7 @@
 {"type": "node", "kind": "function", "name": "test_archive_append_unconfirmed_leaves_checklist_untouched", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 312, "signature": "(tmp_path: Path)", "community": 2}
 {"type": "node", "kind": "function", "name": "test_cap_resolution_env_over_config_over_default", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 330, "signature": "(tmp_path: Path)", "community": 2}
 {"type": "node", "kind": "function", "name": "test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 342, "signature": "(tmp_path: Path)", "community": 2}
-{"type": "node", "kind": "function", "name": "test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 365, "signature": "(tmp_path: Path)", "community": 2}
+{"type": "node", "kind": "function", "name": "test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 365, "signature": "(tmp_path: Path)", "community": 2}
 {"type": "node", "kind": "function", "name": "test_apply_idempotent_second_run_noop", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 384, "signature": "(tmp_path: Path)", "community": 2}
 {"type": "node", "kind": "function", "name": "test_protected_sections_untouched", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 398, "signature": "(tmp_path: Path)", "community": 2}
 {"type": "node", "kind": "function", "name": "test_two_legacy_sections_with_same_heading_both_reach_progress_before_removal", "file": "tests/pytest/test_mb_checklist_prune.py", "line": 436, "signature": "(tmp_path: Path)", "community": 2}
@@ -12480,7 +12480,7 @@
 {"type": "node", "kind": "function", "name": "test_ears_req_line_re_captures_prefixed_scheme", "file": "tests/pytest/test_mb_req_id.py", "line": 176, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_ears_req_line_re_ignores_non_bold_bullet", "file": "tests/pytest/test_mb_req_id.py", "line": 182, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_covers_token_re_full_string_match", "file": "tests/pytest/test_mb_req_id.py", "line": 196, "signature": "(token: str, ok: bool)", "community": 0}
-{"type": "node", "kind": "module", "name": "tests/pytest/test_mb_research_agent.py", "file": "tests/pytest/test_mb_research_agent.py", "line": 1, "doc": "Contract tests for the portable `mb-research` research subagent. `agents/mb-research.md` is a de-FaberlicApp'd, generalized port of the standalone `mb-research` skill into a dispatchable Memory Bank a", "community": 0}
+{"type": "node", "kind": "module", "name": "tests/pytest/test_mb_research_agent.py", "file": "tests/pytest/test_mb_research_agent.py", "line": 1, "doc": "Contract tests for the portable `mb-research` research subagent. `agents/mb-research.md` is a de-project'd, generalized port of the standalone `mb-research` skill into a dispatchable Memory Bank a", "community": 0}
 {"type": "node", "kind": "function", "name": "_read", "file": "tests/pytest/test_mb_research_agent.py", "line": 46, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "_frontmatter", "file": "tests/pytest/test_mb_research_agent.py", "line": 50, "signature": "(text: str)", "community": 0}
 {"type": "node", "kind": "function", "name": "_tools", "file": "tests/pytest/test_mb_research_agent.py", "line": 59, "signature": "(fm: dict)", "community": 0}
@@ -12489,7 +12489,7 @@
 {"type": "node", "kind": "function", "name": "test_tools_include_read_only_research_toolset", "file": "tests/pytest/test_mb_research_agent.py", "line": 75, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_tools_exclude_write_and_edit_research_not_write_contract", "file": "tests/pytest/test_mb_research_agent.py", "line": 81, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_routing_vocabulary_and_script_fragments_present", "file": "tests/pytest/test_mb_research_agent.py", "line": 87, "signature": "()", "community": 0}
-{"type": "node", "kind": "function", "name": "test_zero_faberlic_references_orphan_agent_guard", "file": "tests/pytest/test_mb_research_agent.py", "line": 93, "signature": "()", "community": 0}
+{"type": "node", "kind": "function", "name": "test_zero_consumer_project_references_orphan_agent_guard", "file": "tests/pytest/test_mb_research_agent.py", "line": 93, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_portability_clause_no_memory_bank_fail_open", "file": "tests/pytest/test_mb_research_agent.py", "line": 98, "signature": "()", "community": 0}
 {"type": "node", "kind": "function", "name": "test_anti_hallucination_file_line_discipline_present", "file": "tests/pytest/test_mb_research_agent.py", "line": 107, "signature": "()", "community": 0}
 {"type": "node", "kind": "module", "name": "tests/pytest/test_mb_research_command.py", "file": "tests/pytest/test_mb_research_command.py", "line": 1, "doc": "Stage 4 — `/mb research` entrypoint wiring in `commands/mb.md`. Stage 3 ported the `mb-research` agent (`agents/mb-research.md`). This stage registers a user-facing entrypoint so `/mb research <query>", "community": 0}
@@ -60565,17 +60565,17 @@
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing", "dst": "read_text", "kind": "call", "target": ""}
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing", "dst": "list", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_still_over_cap_after_compaction_exits_3_lists_plans_and_moves_nothing", "dst": "mb.glob", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "fixture.read_text", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "len", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "body.splitlines", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_init_mb", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_open_items", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_run", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "read_text", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "len", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "after.splitlines", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "after.count", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_techflow_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_open_items", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "fixture.read_text", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "len", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "body.splitlines", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_init_mb", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_open_items", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_run", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "read_text", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "len", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "after.splitlines", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "after.count", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_large_bank_like_fixture_596_lines_compacts_and_signals_cap", "dst": "_open_items", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_apply_idempotent_second_run_noop", "dst": "_init_mb", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_apply_idempotent_second_run_noop", "dst": "_init_plans", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_checklist_prune.py:test_apply_idempotent_second_run_noop", "dst": "_run", "kind": "call"}
@@ -62698,8 +62698,8 @@
 {"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_tools_exclude_write_and_edit_research_not_write_contract", "dst": "_frontmatter", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_tools_exclude_write_and_edit_research_not_write_contract", "dst": "_read", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_routing_vocabulary_and_script_fragments_present", "dst": "_read", "kind": "call"}
-{"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_zero_faberlic_references_orphan_agent_guard", "dst": "_read.lower", "kind": "call", "target": ""}
-{"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_zero_faberlic_references_orphan_agent_guard", "dst": "_read", "kind": "call"}
+{"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_zero_consumer_project_references_orphan_agent_guard", "dst": "_read.lower", "kind": "call", "target": ""}
+{"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_zero_consumer_project_references_orphan_agent_guard", "dst": "_read", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_portability_clause_no_memory_bank_fail_open", "dst": "_read", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_research_agent.py:test_anti_hallucination_file_line_discipline_present", "dst": "_read", "kind": "call"}
 {"type": "edge", "src": "tests/pytest/test_mb_research_command.py", "dst": "__future__.annotations", "kind": "import", "target": ""}

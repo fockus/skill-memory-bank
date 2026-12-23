@@ -19,7 +19,7 @@ Old = `~/skills-backup-2026-10-06` (SKILL.md 626 lines), new = repo (SKILL.md ~2
 
 2. SKILL.md does not mention where to find the global skill rules (rules/RULES.md in the skill bundle) or advise agents to look there. The location must be inferred from the
 - **s3/haiku/new:** None. Documentation is clear and internally consistent. The local RULES.md file is properly referenced in both CLAUDE.md and AGENTS.md as optional user-provided project overrides.
-- **s3/sonnet/old:** 1. The skill root /Users/anton-one/skills-backup-2026-10-06 has no scripts/ directory. SKILL.md says "scripts live in scripts/ next to this SKILL.md", so that is only true after redirecting to the repo. The task told me to do that.
+- **s3/sonnet/old:** 1. The skill root ~/skills-backup-2026-10-06 has no scripts/ directory. SKILL.md says "scripts live in scripts/ next to this SKILL.md", so that is only true after redirecting to the repo. The task told me to do that.
 2. SKILL.md is 627 lines and the Read tool truncated at 471 (25k token cap), so a second read was needed.
 3. The ~92 vs 93 vs 83 numbers differ because they count diffe
 - **s3/sonnet/new:** 1) SKILL.md says "scripts/... resolve under SKILL ROOT" and the `~/.claude/RULES.md` install path, but the repo has rules/RULES.md; fine, but the mapping is only stated in one line (252). 2) Fallback described as "relative .memory-bank" in SKILL.md, but code comment header lists registry hit conditioned on MB_AGENT being set, whereas SKILL.md says global mode is found via registry without mentioni

@@ -509,7 +509,7 @@ All notable changes to this project are documented here. The format follows [Kee
   `semantic index skipped (no fastembed)` and the graph build is unaffected. The line carries no
   `=`, so `codegraph_catchup`'s key=value parsing of `--apply` stdout is unchanged.
 - Backfilled: `skill-memory-bank` (9 275 docs, 14 MB), `code-agent` (19 670 docs, 30 MB),
-  `techflow` (2 796 docs, 4 MB), `harness` (30 docs) — a warm embeddings query answers in ~0.7 s.
+  `project-c` (2 796 docs, 4 MB), `project-i` (30 docs) — a warm embeddings query answers in ~0.7 s.
 
 ### Fixed — the embeddings backend imported a package nothing installs
 
@@ -2393,7 +2393,7 @@ Large refactor: the skill becomes language-agnostic, tested, CI-covered, and int
 ### Changed
 
 - **`codebase-mapper` → `mb-codebase-mapper`** (MB-native): output path `.planning/codebase/` → `.memory-bank/codebase/`; 770 lines → 316 (−59%); 6 templates → 4 (STACK, ARCHITECTURE, CONVENTIONS, CONCERNS), each ≤70 lines.
-- **`/mb update` and `mb-doctor`** no longer hardcode `pytest`/`ruff`/`src/taskloom/` — they use `mb-metrics.sh`.
+- **`/mb update` and `mb-doctor`** no longer hardcode `pytest`/`ruff`/`src/project-a/` — they use `mb-metrics.sh`.
 - **`SKILL.md` frontmatter** — invalid `user-invocable: false` replaced by `name: memory-bank` with a three-in-one concept description.
 - **`Task(...)` → `Agent(subagent_type=...)`** in all skill files. Grep check: 0 occurrences of `Task(`.
 - **`mb-doctor`** fixes desynchronization primarily through `mb-plan-sync.sh`/`mb-plan-done.sh`; Edit is reserved for semantic issues.
@@ -2438,7 +2438,7 @@ Large refactor: the skill becomes language-agnostic, tested, CI-covered, and int
 ## [1.0.0] — 2025-10-XX (pre-refactor baseline)
 
 - Initial Memory Bank skill: `.memory-bank/` structure, `/mb` roadmap command, 4 agents, 2 hooks, 19 commands.
-- Python-first: hardcoded `pytest`, `ruff`, `src/taskloom/`.
+- Python-first: hardcoded `pytest`, `ruff`, `src/project-a/`.
 - Orphan artifacts from GSD: `codebase-mapper`, `.planning/`.
 - 0 automated tests.
 
