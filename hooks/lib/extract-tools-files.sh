@@ -47,21 +47,6 @@ except Exception:
 FILTER_WRAPPERS = os.environ.get("MB_SESSION_FILTER_WRAPPERS", "on") != "off"
 
 path = sys.argv[1]
-recs = []
-try:
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                recs.append(json.loads(line))
-            except Exception:
-                continue
-except Exception:
-    print("user=\ntools=\nfiles=\nturn=\nerrors=0")
-    sys.exit(0)
-
 def msg(rec):
     m = rec.get("message")
     return m if isinstance(m, dict) else {}
@@ -106,10 +91,35 @@ def text_of(rec):
         return raw
     return _strip_wrappers(raw) or None
 
-last_user = -1
-for i, rec in enumerate(recs):
-    if text_of(rec) is not None:
-        last_user = i
+def read_tail(size):
+    """Records of the last `size` bytes; the line that the cut went through is dropped."""
+    out = []
+    with open(path, "rb") as fh:
+        start = max(0, os.path.getsize(path) - size)
+        if start:
+            fh.seek(start - 1)
+            fh.readline()
+        for line in fh:
+            try:
+                rec = json.loads(line.decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            if isinstance(rec, dict):
+                out.append(rec)
+    return out, start == 0
+
+# Read from the end and widen until the last human message is inside: a long session has a transcript of
+# hundreds of megabytes, and this runs after every answer.
+recs, size, last_user = [], 1 << 20, -1
+try:
+    whole = False
+    while last_user < 0 and not whole:
+        recs, whole = read_tail(size)
+        size *= 4
+        last_user = max((i for i, rec in enumerate(recs) if text_of(rec) is not None), default=-1)
+except OSError:
+    print("user=\ntools=\nfiles=\nturn=\nerrors=0")
+    sys.exit(0)
 
 user_text = ""
 user_uuid = ""

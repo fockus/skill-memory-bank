@@ -109,6 +109,7 @@ def _discover(mb_root: Path, documents: bool = True) -> list[tuple[str, str, str
     items: list[tuple[str, str, str]] = []
     files = (
         ("agreements.md", "agreement"),
+        ("agreements-pending.md", "agreement"),
         ("progress.md", "progress"),
         ("lessons.md", "lesson"),
         ("backlog.md", "backlog"),
@@ -118,7 +119,7 @@ def _discover(mb_root: Path, documents: bool = True) -> list[tuple[str, str, str
             f = base / fname
             if f.is_file():
                 items.append((str(f), kind, f.relative_to(mb_root).as_posix()))
-        for sub, kind in (("session", "session"), ("notes", "note")):
+        for sub, kind in (("wiki", "wiki"), ("session", "session"), ("notes", "note")):
             for f in sorted((base / sub).glob("*.md")):
                 items.append((str(f), kind, f.relative_to(mb_root).as_posix()))
     if documents:

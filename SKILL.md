@@ -117,6 +117,7 @@ Fail open: missing graph, stale graph, missing semantic provider, or unavailable
 - `mb-context.sh [--deep]` — load bank context (status, checklist, active plan, codebase summary)
 - `mb-graph.sh who-calls|impact|tests <Symbol>` / `search "<query>"` / `status` — graph + semantic code search front door
 - `mb-search.sh <q> [--tag t]` — keyword search across the bank
+- `<bank>/wiki/<topic>.md` — topic pages: read one before the specs and reports it sums up. Pages update themselves (`scripts/mb-topic.py`); a new topic only after the user agrees to it.
 - `/mb recall <query>` (`hooks/mb-recall.sh`) — hybrid semantic + lexical recall (RRF) over sessions, notes, agreements, progress
 - `mb-plan.sh <type> <topic>` / `mb-plan-sync.sh <plan>` — create a plan with `<!-- mb-stage:N -->` markers, sync it to checklist/roadmap
 - `mb-spec-validate.sh <topic>` — validate a spec triple (EARS, executable `<!-- mb-task:N -->` tasks, REQ coverage)

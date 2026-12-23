@@ -97,3 +97,19 @@ PY
   val="$(_user_val "$out")"
   if printf '%s' "$val" | grep -q 'sk-A'; then false; fi   # no raw secret fragment
 }
+
+@test "a long transcript is read from its end, as far back as the last human message" {
+  # Three megabytes of tool output before the message, then three after it.
+  python3 - "$TMP/x.jsonl" <<'PY'
+import json, sys
+def rec(kind, uuid, content): return json.dumps({"type": kind, "uuid": uuid, "message": {"content": content}}) + "\n"
+noise = rec("assistant", "n", [{"type": "tool_use", "name": "Old", "input": {}}, {"type": "text", "text": "x" * 9000}])
+later = rec("assistant", "m", [{"type": "tool_use", "name": "Read", "input": {"file_path": "/a.py"}}, {"type": "text", "text": "y" * 9000}])
+with open(sys.argv[1], "w") as fh:
+    fh.write(rec("user", "u1", "first") + noise * 340 + rec("user", "u2", "second") + later * 340)
+PY
+  out="$(bash "$EXTRACT" "$TMP/x.jsonl")"
+  [ "$(_user_val "$out")" = "second" ]
+  echo "$out" | grep -qx 'turn=u2'
+  echo "$out" | grep -qx 'tools=Read'
+}

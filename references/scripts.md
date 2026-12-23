@@ -36,7 +36,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | `mb-context.sh [--deep]` | Build context from core files (`STATUS` + `plan` + `checklist` + `RESEARCH` + codebase summary). `--deep` shows full codebase docs, `--full` disables the per-file byte cap (`MB_CONTEXT_MAX_BYTES` / `context_max_bytes`, default 12 KB) |
 | `mb-statusline.py [--install]` | Claude Code statusline showing context-window fill `%` (`used/limit`, 1M-aware) + model · branch · project. Reads the status JSON on stdin; `--install` wires it into `~/.claude/settings.json` (backup, no clobber) |
 | `mb-search.sh <q> [--tag t]` | Keyword search across the memory bank. `--tag` filters via `index.json` |
-| `mb-note.sh <topic>` | Create `notes/YYYY-MM-DD_HH-MM_<topic>.md`. Collision-safe (`_2` / `_3`) |
+| `mb-note.sh [--track <name>] <topic>` | Create `notes/YYYY-MM-DD_HH-MM_<topic>.md`; a Russian topic is written in Latin letters. Collision-safe (`_2` / `_3`) |
 | `mb-idea.sh <title> [HIGH\|MED\|LOW]` | Capture a new idea in `backlog.md` with monotonic `I-NNN` |
 | `mb-idea-promote.sh <I-NNN>` | Promote an idea (I-NNN) into an active plan |
 | `mb-backlog-migrate.sh [--dry-run\|--apply] [mb_path]` | Migrate a legacy `backlog.md` to the state machine (token table, `Out of scope` move, typed `[SPEC:]` entries) with backup |
@@ -60,6 +60,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | `mb-evidence.py test\|review\|check\|digest` | Tool-recorded evidence keyed by the working-tree digest: runs a test command itself (`--full` = whole suite, `--changed-since <ref>` = the affected tests, both reused for an unchanged tree; `--against <ref>` = red proof on base code in a temporary worktree), records one independent review of the diff, `check fast-track` gates the small-tier fast track (`references/effort-tiers.md`), `check publish [--rev] [--ask]` the push/PR by `publish_gate` (AGR-142) |
 | `mb_evidence_store.py` | Tree digest, bounded command runs, sealed records and the base-code rerun behind `mb-evidence.py`. Not a standalone entry point |
 | `mb-guard-level.sh <model>` | Control level of a model — light, bounded or strict — from one table for every code agent; `guard_levels=<glob>:<level>,…` in `<bank>/.mb-config` goes first (AGR-190) |
+| `mb-topic.py new\|check\|pack\|refresh` | Topic pages `wiki/<topic>.md`: one page of at most 8000 characters per topic, a source behind every fact. `refresh` runs one model over the new source lines and writes only a page that passes the check; the end of a session does it for pages with 10 or more new lines, once a day (`topic_wiki=off` in `.mb-config` stops it) |
 | `mb-exec.py` | Runs one task with an external model (Pi, Codex) and accepts it by facts: allowed files, no commit, a passing check; Pi runs in the macOS sandbox |
 | `mb_evidence_merge.py` | GitHub merge pinned to the tested PR head SHA behind `mb-evidence.py merge` (`merge_gate=block`). Not a standalone entry point |
 | `mb_evidence_review.py` | Fast-track review prompt, report parsing and the review record (keyed by diff digest) behind `mb-evidence.py`. Not a standalone entry point |

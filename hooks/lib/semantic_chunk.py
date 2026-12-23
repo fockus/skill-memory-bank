@@ -145,7 +145,8 @@ def _strip_frontmatter(text: str) -> str:
 
 
 # A registry entry line: `- AGR-144 (…): …` or `- Q-005: …` (agreements.md).
-_ENTRY_RE = re.compile(r"^- ((?:AGR|Q)-\d+)\b")
+# An entry of agreements-pending.md has a date instead of a number (scripts/mb_agree_pending.py).
+_ENTRY_RE = re.compile(r"^- ((?:AGR|Q)-\d+\b|\d{4}-\d\d-\d\d(?=,))")
 
 
 def _chunk_entries(body: str, source: str, kind: str) -> list[dict]:
@@ -155,7 +156,14 @@ def _chunk_entries(body: str, source: str, kind: str) -> list[dict]:
     for line in body.splitlines():
         m = _ENTRY_RE.match(line)
         if m:
-            out.append({"text": line.strip(), "source": source, "kind": kind, "anchor": m.group(1)})
+            out.append(
+                {
+                    "text": line.strip(),
+                    "source": source,
+                    "kind": kind,
+                    "anchor": m[1] if m[1][0] in "AQ" else f"{m[1]}.{len(out)}",
+                }
+            )
         elif out and line.strip() and not line.startswith("#"):
             out[-1]["text"] += "\n" + line.strip()  # continuation of the entry above
     return out
@@ -163,7 +171,7 @@ def _chunk_entries(body: str, source: str, kind: str) -> list[dict]:
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 # Structured documents: a section is the unit a question asks about.
-SECTION_KINDS = frozenset({"backlog", "report", "spec", "plan", "lesson"})
+SECTION_KINDS = frozenset({"backlog", "report", "spec", "plan", "lesson", "wiki"})
 
 
 def _chunk_sections(body: str, source: str, kind: str) -> list[dict]:

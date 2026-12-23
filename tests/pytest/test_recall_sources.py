@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "hooks" / "lib"))
 
 import bm25  # noqa: E402
-from indexer import index_sources  # noqa: E402
+from indexer import _discover, index_sources  # noqa: E402
 
 PLACES = {
     "lessons.md": "# Уроки\n\n## gVisor как default-runtime ломает сборку образов\n\nСлои теряют файлы.\n",
@@ -180,3 +180,18 @@ def test_pass_killed_between_its_files_is_repaired(bank: Path) -> None:
     ]
     assert sources.count("agreements.md") == 1
     assert set(PLACES) <= set(sources)
+
+
+def test_decision_waiting_for_its_number_is_found(tmp_path: Path) -> None:
+    from semantic_chunk import chunk_markdown
+
+    text = "# Pending\n- 2026-12-23, owner: markup is 55%\n- 2026-12-23, owner: free plan has 600 credits\n"
+    chunks = chunk_markdown(text, "users/a/agreements-pending.md", "agreement")
+    assert [(c["anchor"], c["text"].split(": ")[1]) for c in chunks] == [
+        ("2026-12-23.0", "markup is 55%"),
+        ("2026-12-23.1", "free plan has 600 credits"),
+    ]
+    pending = tmp_path / "users" / "a" / "agreements-pending.md"
+    pending.parent.mkdir(parents=True)
+    pending.write_text(text)
+    assert (str(pending), "agreement", "users/a/agreements-pending.md") in _discover(tmp_path)

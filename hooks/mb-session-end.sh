@@ -69,6 +69,15 @@ if [ "$already_summarized" != true ]; then
   CLAUDE="$CLAUDE" HAIKU_MODEL="$HAIKU_MODEL" bash "$HOOK_DIR/mb-session-summarize.sh" "$SF"
 fi
 
+# === Topic pages (<bank>/wiki/): those with enough new source lines are updated, at most once a day each
+# (scripts/mb-topic.py). Only in the main checkout, so that task branches do not each carry their own version.
+if [ -d "$MB/wiki" ] && [ ! -f "$MB/../.git" ]; then
+  # shellcheck source=_skill_root.sh
+  . "$HOOK_DIR/_skill_root.sh"
+  TOPIC="$(mb_skill_script_path mb-topic.py "$HOOK_DIR" || true)"
+  [ -z "$TOPIC" ] || CLAUDE="$CLAUDE" nohup python3 "$TOPIC" refresh --due --bank "$MB" >/dev/null 2>&1 &
+fi
+
 # === Step 2: gated Sonnet judge -> 0-2 auto-notes ===
 # Already judged on an earlier run -> nothing left to do (decoupled idempotency).
 [ "$already_judged" = true ] && exit 0

@@ -28,6 +28,7 @@ _B = 0.75
 # logs at comparable relevance. Shared by this backend and the embeddings path
 # (semantic_store imports these — single source of truth for recall ranking).
 DEFAULT_SOURCE_WEIGHTS = {
+    "wiki": 1.5,  # a topic page (scripts/mb-topic.py) sums up the sources below
     "agreement": 1.05,
     "progress": 1.0,
     "note": 1.0,

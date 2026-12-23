@@ -182,5 +182,8 @@ if [ "$CODE" -eq 0 ] && [ -n "$OUT" ]; then
   printf '%s\n' "$OUT"
 else
   echo "no matches for: $QUERY"
+  # The first index of a large bank is built in the background: nothing found yet is not "it does not exist".
+  [ "${MB_SEMANTIC:-auto}" = "off" ] || [ -s "${MB_INDEX_DIR:-$MB/.index}/postings.sqlite" ] \
+    || echo "(the search index is still being built — repeat in half a minute)"
 fi
 exit 0

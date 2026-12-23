@@ -72,6 +72,19 @@ EOF
   ls "$MB/notes/" | grep -q '_schit-i-obem.md$'
 }
 
+@test "topic pages with enough new lines are updated at the end of a session" {
+  _mksf "Bash" 2
+  mkdir -p "$MB/wiki"
+  printf -- '---\ntype: wiki\ntitle: Billing\nmatch: billing\nupdated: never\n---\n' > "$MB/wiki/billing.md"
+  for n in $(seq 1 12); do echo "- AGR-$n (2026-01-01): billing rule $n"; done > "$MB/agreements.md"
+  printf '#!/bin/bash\ncat >/dev/null\nprintf "<page>\\n# Billing\\n\\n- Rule one (AGR-1).\\n</page>\\n"\n' > "$TMP/pageclaude"
+  chmod +x "$TMP/pageclaude"
+  run bash -c "MB_SESSION_JUDGE=off CLAUDE='$TMP/pageclaude' bash '$HOOK' < '$TMP/in.json'"
+  [ "$status" -eq 0 ]
+  for _ in $(seq 1 60); do grep -q "Rule one" "$MB/wiki/billing.md" && break; sleep 0.5; done
+  grep -q "Rule one" "$MB/wiki/billing.md"
+}
+
 @test "trivial (no Write/Edit, turns<min) → judge NOT called, 0 notes (REQ-SM-003 gate)" {
   _mksf "(none)" 1
   printf '[{"title":"should not appear","body":"x"}]' > "$NOTES_JSON"
