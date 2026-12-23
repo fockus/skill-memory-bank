@@ -86,3 +86,6 @@ tests/calibration/results/
 
 # Per-session core-cap nudge markers (Stop hook mb-core-cap-guard.sh).
 .memory-bank/.core-cap.nudged.*
+.memory-bank/orchestrator-console.md
+.memory-bank/.last-compact
+.memory-bank/.locks/
