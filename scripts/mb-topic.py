@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +34,7 @@ sys.path.insert(0, str(HERE.parent / "hooks" / "lib"))
 
 from indexer import _discover  # noqa: E402
 from recall_index import _private_lines  # noqa: E402
+from redact import redact_secrets  # noqa: E402
 
 MAX_PAGE = 8000
 MAX_PACK = 60_000
@@ -101,7 +103,7 @@ class Page:
             for no, line in enumerate(text.splitlines(), 1):
                 if no not in private and self.match.search(line):
                     digest = hashlib.sha256(line.strip().encode()).hexdigest()[:12]
-                    out.append((kind, source, no, " ".join(line.split()), digest))
+                    out.append((kind, source, no, redact_secrets(" ".join(line.split())), digest))
         # Decisions first, then the files that say most about the topic.
         weight: dict[str, int] = {}
         for _, source, *_ in out:
@@ -169,21 +171,49 @@ def pack(rows: list[tuple[str, str, int, str, str]]) -> str:
     return "\n".join(out) or "(nothing)"
 
 
+def clean(path: Path) -> str:
+    """The text without <private> and secrets; the line numbers stay."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    private = _private_lines(text)
+    return (
+        "\n".join(
+            redact_secrets("" if n in private else ln) for n, ln in enumerate(text.splitlines(), 1)
+        )
+        + "\n"
+    )
+
+
+def clean_copy(bank: Path, folder: Path) -> None:
+    """The sources a page may be written from, and the consoles, which say what is in work."""
+    sources = [s for _, kind, s in _discover(bank) if kind in ORDER]
+    sources += [
+        p.relative_to(bank).as_posix() for p in bank.glob("**/consoles*/*.md") if not p.is_symlink()
+    ]
+    for source in sources:
+        target = folder / source
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(clean(bank / source), encoding="utf-8")
+
+
 def ask(page: Page, model: str, prompt: str) -> str:
+    """The model sees a cleaned copy of the sources and nothing else: this runs unattended, on text of many authors."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"} | {
         "MB_CAPTURE_SUBPROCESS": "1"
     }
-    done = subprocess.run(
-        [os.environ.get("CLAUDE", "claude"), "-p", "--model", model, "--tools", "Read,Grep,Glob",
-         "--allowedTools", "Read,Grep,Glob", "--strict-mcp-config", "--no-session-persistence", "--no-chrome"],
-        input=prompt, capture_output=True, text=True, env=env, cwd=page.bank, timeout=900,
-    )  # fmt: skip
+    with tempfile.TemporaryDirectory(prefix="mb-topic-") as folder:
+        clean_copy(page.bank, Path(folder))
+        done = subprocess.run(
+            [os.environ.get("CLAUDE", "claude"), "-p", "--model", model, "--tools", "Read,Grep,Glob",
+             "--allowedTools", "Read(./**),Grep(./**),Glob(./**)", "--permission-mode", "dontAsk", "--setting-sources", "",
+             "--strict-mcp-config", "--no-session-persistence", "--no-chrome"],
+            input=prompt, capture_output=True, text=True, env=env, cwd=folder, timeout=900,
+        )  # fmt: skip
     found = re.search(r"^<page>\s*\n(.*?)\n</page>", done.stdout, re.S | re.M)
     if not found:
         raise RuntimeError(
             f"no page in the answer (exit {done.returncode}): {(done.stdout + done.stderr)[-300:]}"
         )
-    return found[1]
+    return redact_secrets(found[1])
 
 
 def refresh(page: Page, model: str) -> bool:

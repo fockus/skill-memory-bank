@@ -28,6 +28,7 @@ def bank(tmp_path: Path) -> Path:
     # Answers $ANSWERS/1, then $ANSWERS/2; keeps every prompt.
     fake.write_text(
         '#!/bin/bash\nn=$(($(ls "$ANSWERS" | grep -c prompt) + 1))\ncat > "$ANSWERS/prompt$n"\n'
+        'pwd > "$ANSWERS/where"; cat specs/billing/design.md > "$ANSWERS/read"\n'
         'echo "[MEMORY BANK: ACTIVE]"; echo "<page>"; cat "$ANSWERS/$n"; echo "</page>"\n'
     )
     fake.chmod(0o755)
@@ -93,6 +94,19 @@ def test_page_that_fails_the_check_is_retried_once_and_not_written(bank: Path, l
     assert page.read_text() == before
     assert problem in (bank.parent / "answers" / "prompt2").read_text()
     assert _run(bank, "refresh", "billing", answers=(bad, GOOD)).returncode == 0
+
+
+def test_model_reads_a_cleaned_copy_not_the_bank(bank: Path) -> None:
+    key = "sk-" + "A" * 30
+    with (bank / "specs" / "billing" / "design.md").open("a") as fh:
+        fh.write(f"billing token {key}\n")
+    _new(bank)
+    page = GOOD.replace("Webhooks:", f"Webhooks {key}:")
+    assert _run(bank, "refresh", "billing", answers=(page,)).returncode == 0
+    seen = {name: (bank.parent / "answers" / name).read_text() for name in ("where", "read", "prompt1")}
+    assert str(bank) not in seen["where"] and "billing webhook is signed" in seen["read"]
+    for text in (*seen.values(), (bank / "wiki" / "billing.md").read_text()):
+        assert "123" not in text.replace(seen["where"].strip(), "") and key not in text
 
 
 def test_due_waits_for_enough_new_lines_and_for_the_next_day(bank: Path) -> None:
