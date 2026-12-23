@@ -72,11 +72,7 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 
 <!-- mb-plan:2026-12-20_feature_rule-enforcement.md -->
 ## rule-enforcement — 1/5
-- ⬜ Stage 1 — Every rule names its enforcer, and the test policy is a rule
-- ⬜ Stage 2 — `/mb correct` turns a repeated mistake into a check
-- ⬜ Stage 3 — The closure Stop hook answers only for its own session
-- ⬜ Stage 4 — A started plan does not stop silently
-- ✅ Stage 5 — A plan runs to its end by default
+- ⏸ Waits for mb-economy-finish (AGR-199); stages are in the plan
 
 <!-- mb-plan:2026-12-20_feature_memory-benchmark.md -->
 ## memory-benchmark — 0/4
@@ -88,10 +84,7 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 
 <!-- mb-plan:2026-12-20_feature_review-policy.md -->
 ## review-policy — 0/4
-- ⬜ Stage 1 — Review levels chosen by risk
-- ⬜ Stage 2 — Two models, one finding list, a judge only when needed
-- ⬜ Stage 3 — Code quality without churn, and a record of what review finds
-- ⬜ Stage 4 — The implementer ladder as a setting
+- ⏸ Waits for mb-economy-finish (AGR-199); stages are in the plan
 
 <!-- mb-plan:2026-12-23_feature_mb-economy-finish.md -->
 ## mb-economy-finish — 0/6
