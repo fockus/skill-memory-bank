@@ -53,10 +53,12 @@ def _removable(path: str) -> bool:
 def _direct(found: list[list[str]], raw: str, pattern: str, name: str) -> list[list[str]] | None:
     """The commands named ``name`` in any case (macOS runs `RM` as rm).
 
-    None when the raw text has the pattern anywhere else as well.
+    None when the raw text has the pattern anywhere else as well, or has one more of them once the quotes are
+    gone: `r""m` is no match in the raw text and could make up for an `rm` behind sudo.
     """
     own = [words for words in map(_program, found) if words and re.fullmatch(name, words[0], re.I)]
-    return own if own and len(own) == len(re.findall(pattern, raw, re.I)) else None
+    bare = sum(len(re.findall(pattern, " ".join(words), re.I)) for words in found)
+    return own if own and len(own) == bare == len(re.findall(pattern, raw, re.I)) else None
 
 
 DROP = re.compile(r"\bDROP\s+(?:TABLE|DATABASE)", re.I)

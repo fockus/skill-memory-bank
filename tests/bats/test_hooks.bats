@@ -310,6 +310,9 @@ rm -rf ~/{*,.*}
 rm -rf ~/.ssh/old
 rm -rf /*
 cd /tmp && rm -rf .
+r''m -rf build/x; sudo rm -rf /
+r""m -rf build/x; sh -c 'rm -rf ~'
+m''kfs.ext4 disk.img; sudo mkfs.ext4 /dev/sda
 bash -c 'rm -rf ~'
 echo 'rm -rf ~' > x.sh && ./x.sh
 X='rm -rf ~'; eval "$X"

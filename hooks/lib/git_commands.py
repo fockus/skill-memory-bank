@@ -163,11 +163,25 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
     return [c for c in [*out, *inner] if c], i
 
 
+def _without_repo(rest: list[str]) -> list[str]:
+    """`gh` takes `-R owner/name` before, between and after its subcommands."""
+    out, skip = [], False
+    for word in rest:
+        if not skip and not re.match(r"--repo=|-R.", word) and word not in ("-R", "--repo"):
+            out.append(word)
+        skip = not skip and word in ("-R", "--repo")
+    return out
+
+
 def _gh_merge(rest: list[str]) -> bool:
     if rest[:2] == ["pr", "merge"]:
         return rest[2:] not in (["--help"], ["-h"])
     if rest[:1] != ["api"]:
         return False
+    if "graphql" in rest and re.search(
+        r"mergePullRequest|enablePullRequestAutoMerge", " ".join(rest)
+    ):
+        return True
     put = any(word.upper() in ("--METHOD=PUT", "-XPUT") for word in rest[1:]) or any(
         flag in ("--method", "-X") and value.upper() == "PUT"
         for flag, value in zip(rest[:-1], rest[1:], strict=True)
@@ -192,10 +206,13 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
         merge_cwd = _after_literal_cd(words, merge_cwd)
         if any(_name(w) in SHELLS for w in words):
             for w in words:
-                found += calls(w, cwd) if re.search(r"\s", w) else []
+                if re.search(r"\s", w):
+                    found += calls(w, cwd)
+                    found += [c for c in calls(w, merge_cwd) if c[0] == "merge"]
         for n, w in enumerate(words):
             rest = words[n + 1 :]
             if _name(w) == "gh":
+                rest = _without_repo(rest)
                 if rest[:2] == ["pr", "create"]:
                     found.append(("publish", cwd))
                 elif _gh_merge(rest):

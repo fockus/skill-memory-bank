@@ -99,3 +99,27 @@ def test_a_command_nested_beyond_the_parser_still_counts():
         [sys.executable, str(LIB / "git_commands.py")], input=event, text=True, capture_output=True
     )
     assert out.stdout == "publish\t/r\n"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh -R o/r pr merge 4",
+        "gh pr --repo o/r merge 4",
+        "gh --repo=o/r pr merge 4",
+        "gh pr merge -R o/r 4",
+        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+        "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'",
+    ],
+)
+def test_a_merge_is_seen_behind_options_and_graphql(command: str) -> None:
+    assert ("merge", "/r") in calls(command, "/r")
+
+
+def test_a_merge_in_a_shell_string_belongs_to_the_directory_before_it(tmp_path: Path) -> None:
+    found = calls(f"cd {tmp_path} && bash -c 'gh pr merge 4'", "/r")
+    assert ("merge", str(tmp_path)) in found
+
+
+def test_reading_a_pull_request_is_no_merge() -> None:
+    assert calls("gh -R o/r pr view 4; gh api graphql -f query='{ viewer { login } }'", "/r") == []
