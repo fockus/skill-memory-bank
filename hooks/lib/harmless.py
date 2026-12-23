@@ -50,15 +50,26 @@ def _removable(path: str) -> bool:
     return not (home and parts[0].lower() in PRIVATE)
 
 
-def _direct(found: list[list[str]], raw: str, pattern: str, name: str) -> list[list[str]] | None:
-    """The commands named ``name`` in any case (macOS runs `RM` as rm).
+def _squash(text: str) -> str:
+    """The text without quotes, escapes and joined lines, so that a disguised name is readable."""
+    return re.sub(r"[ \t]+", " ", re.sub(r"[\"'\\]", "", text.replace("\\\n", "")))
 
-    None when the raw text has the pattern anywhere else as well, or has one more of them once the quotes are
-    gone: `r""m` is no match in the raw text and could make up for an `rm` behind sudo.
-    """
+
+def _nothing_else(raw: str, texts: list[str], pattern: str) -> bool:
+    """Each vetted text stands in the raw command, and without them ``pattern`` is nowhere: not behind sudo, in a
+    here-document or in a comment. Comparing how many there are does not do: two mistakes cancel out."""
+    left = _squash(raw)
+    for text in map(_squash, texts):
+        left, found = re.subn(re.escape(text) + r"(?=\s*(\d?[<>]|[;&|)\n]|$))", ";", left, count=1)
+        if not found:
+            return False
+    return not re.search(pattern, left, re.I)
+
+
+def _direct(found: list[list[str]], raw: str, pattern: str, name: str) -> list[list[str]] | None:
+    """The commands named ``name`` in any case (macOS runs `RM` as rm), None when there are others."""
     own = [words for words in map(_program, found) if words and re.fullmatch(name, words[0], re.I)]
-    bare = sum(len(re.findall(pattern, " ".join(words), re.I)) for words in found)
-    return own if own and len(own) == bare == len(re.findall(pattern, raw, re.I)) else None
+    return own if own and _nothing_else(raw, [" ".join(c) for c in own], pattern) else None
 
 
 DROP = re.compile(r"\bDROP\s+(?:TABLE|DATABASE)", re.I)
@@ -107,6 +118,8 @@ def _plain_file(path: str, cwd: str, moves: bool) -> bool:
 
 
 def excuses(raw: str, cwd: str = "") -> list[str]:
+    if "$'" in raw:  # the shell decodes such a word, _squash does not
+        return []
     found = commands(raw)
     words = [w for command in found for w in command]
     out = []
@@ -129,7 +142,7 @@ def excuses(raw: str, cwd: str = "") -> list[str]:
     drops = [c for c in found if any(DROP.search(w) for w in c)]
     if (
         drops
-        and sum(len(DROP.findall(w)) for c in drops for w in c) == len(DROP.findall(raw))
+        and _nothing_else(raw, [" ".join(c[2:]) for c in drops], DROP.pattern)
         and not re.search(r"DOCKER_(HOST|CONTEXT)", raw)
         and not any(ELSEWHERE.search(w) for c in drops for w in c)
         and all(_test_container(c) for c in drops)

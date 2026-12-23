@@ -51,7 +51,7 @@ fi
 
 INPUT="$(cat)"
 # Every Bash call comes through here: leave before the first python when no gated word is in it.
-case "$INPUT" in *push* | *commit* | *create* | *merge*) ;; *) exit 0 ;; esac
+case "$INPUT" in *push* | *commit* | *create* | *[Mm]erge* | *graphql*) ;; *) exit 0 ;; esac
 CALLS="$(printf '%s' "$INPUT" | python3 "$HOOK_DIR/lib/git_commands.py" 2>/dev/null)" || exit 0
 [ -n "$CALLS" ] || exit 0
 

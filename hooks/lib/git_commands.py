@@ -121,7 +121,10 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             docs += [(doc, expands)] if doc else []
         elif ch == "\n":
             end_command()
-            runs = any(_name(w) in RUNNERS for cmd in out[line:] for w in cmd)
+            runs = any(
+                cmd[:1] in (["source"], ["."]) or any(_name(w) in RUNNERS for w in cmd)
+                for cmd in out[line:]
+            )
             i += 1
             for doc, expands in docs:
                 m = re.compile(rf"^[ \t]*{re.escape(doc)}[ \t]*$", re.M).search(text, i)
@@ -178,10 +181,15 @@ def _gh_merge(rest: list[str]) -> bool:
         return rest[2:] not in (["--help"], ["-h"])
     if rest[:1] != ["api"]:
         return False
-    if "graphql" in rest and re.search(
-        r"mergePullRequest|enablePullRequestAutoMerge", " ".join(rest)
-    ):
-        return True
+    if any(re.search(r"(^|/)graphql/?(\?|$)", word) for word in rest[1:]):
+        text = " ".join(rest)
+        # A query from a file, stdin or an expansion cannot be read here: it counts as a merge.
+        return bool(
+            re.search(
+                r"mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch", text
+            )
+            or re.search(r"query=(@|[$`])|(^|\s)--input(=|\s|$)", text)
+        )
     put = any(word.upper() in ("--METHOD=PUT", "-XPUT") for word in rest[1:]) or any(
         flag in ("--method", "-X") and value.upper() == "PUT"
         for flag, value in zip(rest[:-1], rest[1:], strict=True)
@@ -212,7 +220,7 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
         for n, w in enumerate(words):
             rest = words[n + 1 :]
             if _name(w) == "gh":
-                rest = _without_repo(rest)
+                rest = rest if rest[:1] == ["api"] else _without_repo(rest)
                 if rest[:2] == ["pr", "create"]:
                     found.append(("publish", cwd))
                 elif _gh_merge(rest):
@@ -235,9 +243,13 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
 
 def _runs_text(words: list[str]) -> bool:
     names = [_name(w) for w in words]
-    return any(n in RUNNERS for n in names) or (
-        any(re.fullmatch(r"python[\d.]*|perl|ruby|node", n) for n in names)
-        and any(re.fullmatch(r"-\w*[ce]", w) for w in words)
+    return (
+        names[0] in ("source", ".")
+        or any(n in RUNNERS for n in names)
+        or (
+            any(re.fullmatch(r"python[\d.]*|perl|ruby|node", n) for n in names)
+            and any(re.fullmatch(r"-\w*[ce]", w) for w in words)
+        )
     )
 
 
@@ -273,8 +285,8 @@ if __name__ == "__main__":
             (kind, start)
             for kind, pattern in (
                 ("commit", r"git\b.*\bcommit"),
-                ("publish", r"git\b.*\bpush|gh\s+pr\s+create"),
-                ("merge", r"gh\s+pr\s+merge|gh\s+api\b.*?/pulls/[^/]+/merge"),
+                ("publish", r"git\b.*\bpush|gh\b.*\bpr\b.*\bcreate"),
+                ("merge", r"gh\b.*\bpr\b.*\bmerge|gh\s+api\b.*(/pulls/[^/]+/merge|graphql)"),
             )
             if re.search(pattern, command, re.S)
         ]

@@ -382,6 +382,10 @@ CMDS
     "cat > /tmp/x.sh <<'EOF'${nl}rm -rf ~${nl}EOF${nl}bash /tmp/x.sh" \
     "cat > x.py <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF${nl}python3 x.py" \
     "python3 - <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF" \
+    "r''m -rf build/x; source /dev/stdin <<'EOF'${nl}rm -rf ~${nl}EOF" \
+    "r''m -rf ~/.cache/x; source /dev/stdin <<'EOF'${nl}rm -rf ~/.cache/x/../..${nl}EOF" \
+    "docker exec app-test-pg psql -c 'D''ROP TABLE a'; psql -h prod <<'EOF'${nl}DROP TABLE a;${nl}EOF" \
+    "source /dev/stdin <<'EOF'${nl}git reset --hard${nl}EOF" \
     "cat > tests/test_x.py <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF${nl}python3 -m pytest" \
     "cat > .git/hooks/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
     "mkdir -p .husky; cat > .husky/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \

@@ -100,6 +100,9 @@ def test_merge_gate_is_project_opt_in_and_refuses_direct_cli(repo, github):
     enable(repo)
     assert hook(repo, "gh pr view 42").returncode == 0
     assert hook(repo, "echo 'gh pr merge 42'").returncode == 0
+    auto = "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } }'"
+    assert hook(repo, auto).returncode == 2
+    assert hook(repo, "gh api graphql --input body.json").returncode == 2
     denied = hook(repo, "gh pr merge 42")
     assert denied.returncode == 2 and "mb-evidence.py" in denied.stderr
     denied = hook(repo, "gh api repos/acme/demo/pulls/42/merge -X PUT -f sha=x")
