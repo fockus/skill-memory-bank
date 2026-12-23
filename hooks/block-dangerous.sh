@@ -23,25 +23,21 @@ git_lines() {
     "(^|[[:space:](/<\\\\\`])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[^[:space:]]+))*[[:space:]]+$1([[:space:]]|\$)"
 }
 
-# excused <reason>… — lib/harmless.py vouches that the match is harmless (text of a file being written, a
-# cleanup of plain paths, a disk image). It runs only after a pattern matched; without it the refusal stands.
+# excused <reason> — lib/harmless.py vouches that the match is harmless (a cleanup of plain paths, a
+# disk image in a file, a test database). It runs only after a pattern matched; without it the refusal stands.
 excused() {
   [ -n "${EXCUSES+x}" ] || EXCUSES="$(printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/harmless.py" 2>/dev/null)" || EXCUSES=""
-  local reason
-  for reason in "$@"; do
-    printf '%s\n' "$EXCUSES" | grep -qx "$reason" && return 0
-  done
-  return 1
+  printf '%s\n' "$EXCUSES" | grep -qx "$1"
 }
 
 # BLOCK: destructive commands (exit 2)
 if echo "$COMMAND" | grep -qEi \
-  'rm\s+-rf\s+/($|\s)|rm\s+-rf\s+~|rm\s+-rf\s+/\*|rm\s+-rf\s+\.\s*$' && ! excused text cleanup; then
+  'rm\s+-rf\s+/($|\s)|rm\s+-rf\s+~|rm\s+-rf\s+/\*|rm\s+-rf\s+\.\s*$' && ! excused cleanup; then
   echo "BLOCKED: rm -rf on the root/home directory" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi 'DROP\s+(TABLE|DATABASE)' && ! excused text testdb; then
+if echo "$COMMAND" | grep -qEi 'DROP\s+(TABLE|DATABASE)' && ! excused testdb; then
   echo "BLOCKED: DROP TABLE/DATABASE" >&2
   exit 2
 fi
@@ -65,41 +61,41 @@ if { git_lines checkout; git_lines restore | grep -vE '[[:space:]](--staged|-S)(
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi '>\s*/dev/(sd|disk|rdisk|nvme|hd|vd|xvd|mmcblk|md)|dd\s+if=/dev/zero|mkfs\.' && ! excused text image; then
+if echo "$COMMAND" | grep -qEi '>\s*/dev/(sd|disk|rdisk|nvme|hd|vd|xvd|mmcblk|md)|dd\s+if=/dev/zero|mkfs\.' && ! excused image; then
   echo "BLOCKED: disk-destructive command" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:' && ! excused text; then
+if echo "$COMMAND" | grep -qEi ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:'; then
   echo "BLOCKED: fork bomb" >&2
   exit 2
 fi
 
 # BLOCK: chmod/chown recursive on system dirs
-if echo "$COMMAND" | grep -qEi 'chmod\s+-R\s+.*\s+/(etc|usr|bin|sbin|var|System)' && ! excused text; then
+if echo "$COMMAND" | grep -qEi 'chmod\s+-R\s+.*\s+/(etc|usr|bin|sbin|var|System)'; then
   echo "BLOCKED: recursive chmod on system directory" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi 'chown\s+-R\s+.*\s+/(etc|usr|bin|var|System)' && ! excused text; then
+if echo "$COMMAND" | grep -qEi 'chown\s+-R\s+.*\s+/(etc|usr|bin|var|System)'; then
   echo "BLOCKED: recursive chown on system directory" >&2
   exit 2
 fi
 
 # BLOCK: killing all processes
-if echo "$COMMAND" | grep -qEi 'kill\s+-9\s+-1|killall\s+-9' && ! excused text; then
+if echo "$COMMAND" | grep -qEi 'kill\s+-9\s+-1|killall\s+-9'; then
   echo "BLOCKED: killing all processes" >&2
   exit 2
 fi
 
 # BLOCK: curl/wget pipe to shell without review
-if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)|wget\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)' && ! excused text; then
+if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)|wget\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)'; then
   echo "BLOCKED: piping remote script to shell — review script first" >&2
   exit 2
 fi
 
 # BLOCK: modifying protected config files
-if echo "$COMMAND" | grep -qEi '>\s*~/.ssh/|>\s*~/.gnupg/|>\s*~/.aws/credentials' && ! excused text; then
+if echo "$COMMAND" | grep -qEi '>\s*~/.ssh/|>\s*~/.gnupg/|>\s*~/.aws/credentials'; then
   echo "BLOCKED: writing to protected config directory" >&2
   exit 2
 fi

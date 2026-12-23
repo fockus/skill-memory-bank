@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Excuses for hooks/block-dangerous.sh. Its patterns read the raw command and refuse; this script may only
-name the matches that are certainly harmless. Any doubt, an unknown program included, means no excuse: a
-false refusal costs one retry, so do not widen the lists for convenience (test runners are left out on purpose).
+name the matches that are certainly harmless. Any doubt means no excuse: a false refusal costs one retry.
+Quoted text and here-documents get none on purpose: telling text from code leaked every time it was tried.
 
 stdin: the PreToolUse JSON. stdout: zero or more lines of
-  text     the pattern is only in quoted text or here-documents, and every program here is known not to run text
   cleanup  each `rm -rf` names plain paths at least two levels down
   image    each `dd` / `mkfs` writes a plain file, no device
   testdb   each DROP goes to `docker exec <container>` whose name says test, it, tmp, review or scratch,
@@ -20,74 +19,9 @@ import sys
 
 from git_commands import commands
 
-# Programs that never run their arguments or stdin as code.
-TEXT = frozenset(
-    [
-        "[",
-        "basename",
-        "cat",
-        "cd",
-        "comm",
-        "cp",
-        "cut",
-        "date",
-        "diff",
-        "dirname",
-        "echo",
-        "egrep",
-        "false",
-        "fgrep",
-        "grep",
-        "head",
-        "jq",
-        "ls",
-        "mkdir",
-        "mv",
-        "nl",
-        "paste",
-        "printf",
-        "pwd",
-        "rg",
-        "shasum",
-        "sleep",
-        "sort",
-        "stat",
-        "tail",
-        "tee",
-        "test",
-        "touch",
-        "tr",
-        "true",
-        "uniq",
-        "uptime",
-        "wc",
-        "gofmt",
-        "ruff",
-        "shellcheck",
-    ]
-)
-# Programs that are safe with these first words only.
-WITH = {
-    "git": "add branch commit diff log ls-files merge-base push rev-parse show status switch",
-    "gh": "issue pr run",
-}
-# Options that make a program start another one or write a file (git accepts shortened names).
-REFUSED = {
-    "git": re.compile(r"--(e|u|re|o)|-o|.*\bext::", re.I),
-    "rg": re.compile(r"--(pre|host)"),
-    "sort": re.compile(r"--|-\w*o"),
-}
-SED_PRINT = re.compile(r"\d+(,\d+)?p$")
-WRITERS = ("tee", "cp", "mv", "uniq")
-NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
-RTK = ("cat", "git", "grep", "ls", "rg")
 # Variables that cannot make a program start another one. PAGER, PATH, GIT_* and the unknown can.
 SAFE_ENV = re.compile(r"(LC_\w+|LANG|TZ|NO_COLOR)=[^\s$`]*$")
-# The shell turns such a word into others: it may become an option, and nobody checked that one.
-EXPANDS = re.compile(r"[$`{*?\[]")
 KEYWORDS = frozenset(["if", "then", "elif", "else", "do", "while", "until", "{", "!", "time"])
-CLOSERS = frozenset(["fi", "done", "esac", "}"])
-SAFE_DEVICES = re.compile(r"/dev/(null|stdin|stdout|stderr|tty|fd/\d+)$")
 PRIVATE = frozenset(
     [".ssh", ".gnupg", ".aws", ".claude", ".codex", ".pi", ".config", ".memory-bank"]
 )
@@ -102,42 +36,7 @@ def _program(words: list[str]) -> list[str]:
         words[:1] == ["timeout"] and words[1:2] and words[1].isdigit()
     ):
         words = words[3 if words[0] == "nice" else 2 :]
-    if words[:2] == ["git", "-C"] and words[2:3] and not EXPANDS.search(words[2]):
-        words = ["git", *words[3:]]
-    if words[:1] == ["rtk"] and words[1:2] and words[1] in RTK:
-        words = words[1:]
     return words
-
-
-def _knows(words: list[str], writes: bool) -> bool:
-    words = _program(words)
-    if not words or words[0] in CLOSERS or words[0] == "case":
-        return True
-    name, rest = words[0], words[1:]
-    if name == "export":
-        return bool(rest) and all(map(SAFE_ENV.match, rest))
-    if name in REFUSED and any(REFUSED[name].match(w) or EXPANDS.search(w) for w in rest):
-        return False
-    if name in TEXT:
-        return True
-    if name == "sed":
-        script, files = rest[1:2], rest[2:]
-        return (
-            rest[:1] == ["-n"]
-            and bool(script and SED_PRINT.match(script[0]))
-            and not any(w.startswith("-") or EXPANDS.search(w) for w in files)
-        )
-    if writes:
-        return False  # git hooks, git config, a script: what is written here could run at once
-    if name == "python3" and rest and re.search(r"^[\w./~-]+\.py$", rest[0]):
-        return True
-    return bool(rest) and rest[0] in WITH.get(name, "").split()
-
-
-def _touches_device_or_keys(word: str) -> bool:
-    if word.startswith("/dev/"):
-        return not SAFE_DEVICES.match(word)
-    return bool(re.match(r"(~|\$HOME|\$\{HOME\})/\.(ssh|gnupg|aws)\b", word, re.I))
 
 
 def _removable(path: str) -> bool:
@@ -209,9 +108,6 @@ def excuses(raw: str, cwd: str = "") -> list[str]:
     found = commands(raw)
     words = [w for command in found for w in command]
     out = []
-    writes = ">" in NO_FILE.sub("", raw) or any(p and p[0] in WRITERS for p in map(_program, found))
-    if all(_knows(c, writes) for c in found) and not any(map(_touches_device_or_keys, words)):
-        out.append("text")
     removals = _direct(found, raw, r"\brm\s+-\w*r\w*f", "rm")
     if removals and all(
         c[1:2] == ["-rf"] and len(c) > 2 and all(map(_removable, c[2:])) for c in removals
