@@ -1336,6 +1336,10 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-336 — mb-exec.py runs the check command outside the sandbox and with the full environment, although it executes code an external model wrote; run it confined, with an opt-out [MED, NEW, 2026-12-23]
 **Type:** IDEA
 
+
+### I-337 — block-dangerous.sh does not see a removal of the home directory written with a quoted HOME variable, with -fr or with split flags (found by the probe on 2026-12-23, older than the excuses) [HIGH, NEW, 2026-12-23]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)
