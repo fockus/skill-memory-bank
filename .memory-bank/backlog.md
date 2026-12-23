@@ -1328,6 +1328,14 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-334 — Commit a topic page after its automatic refresh: mb-topic.py refresh --due changes <bank>/wiki/ in the main checkout and nothing commits it, so other checkouts keep the old page [MED, NEW, 2026-12-23]
 **Type:** IDEA
 
+
+### I-335 — Privacy check of outgoing commits: a pre-push or CI step that refuses home paths, private contacts and the names in a local, untracked list (AGR-198); today it is a manual scan [HIGH, NEW, 2026-12-23]
+**Type:** IDEA
+
+
+### I-336 — mb-exec.py runs the check command outside the sandbox and with the full environment, although it executes code an external model wrote; run it confined, with an opt-out [MED, NEW, 2026-12-23]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)

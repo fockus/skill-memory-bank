@@ -5591,3 +5591,9 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - **Learned:** two decisions of one day read as a conflict, because the pending file dates entries by day only; the page prompt now says that the lower entry is newer.
 - **Tests:** guard 22 of 22, topic pages 11 of 11, node 98 of 98, linters clean. The full suite was stopped by the owner to free the machine: pytest, bats, e2e and perf have not run on this `main`. The owner chose to merge and push first and to fix red tests afterwards.
 - **Next:** order in `orchestrator-console.md`; nothing of it starts before the owner says so.
+
+## 2026-12-23 — pushed, private names removed
+
+- **Done:** `main` is on GitHub. Names of private projects, home paths and private contacts are out of the bank, fixtures and docs in the current tree (AGR-198); the published history is not rewritten, by the owner's decision. The author contact in `pyproject.toml` stays.
+- **Guards:** two of three findings of the automatic security review are fixed (a disguised `rm` no longer excuses another one; the merge gate sees `gh -R`, GraphQL merges and a `cd` before a shell string). The third, the unconfined check of `mb-exec.py`, is in the backlog.
+- **Tests:** those that read the changed files: 861 pytest and 220 bats passed; guard 15 of 15, parser and merge gate 68 of 68. The full suite is left to CI.
