@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent / "lib"
@@ -40,7 +41,7 @@ def _debug(label: str):
 def cmd_search(args) -> int:
     out = []
     timer = None
-    rebuild = None
+    rebuild, rebuild_backend = None, "embeddings"
     try:
         from searcher import resolve_backend, run_search
 
@@ -57,7 +58,7 @@ def cmd_search(args) -> int:
             elif (index_dir / ".dirty").exists():
                 rebuild = "--incremental"
         else:
-            _catchup(index_dir, backend)
+            rebuild, rebuild_backend = _catchup(index_dir, backend), "bm25"
         out = run_search(
             index_dir,
             args.query,
@@ -72,23 +73,31 @@ def cmd_search(args) -> int:
         if timer is not None:
             timer.cancel()
     if rebuild:  # after the search: both need the machine-wide model lock
-        _rebuild_in_background(index_dir, rebuild)
+        _rebuild_in_background(index_dir, rebuild, rebuild_backend)
     print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
-def _catchup(index_dir, backend: str) -> int:
-    """Inline BM25 catch-up (I-132) when the index is marked dirty or missing: chunk-only,
-    no model. A busy writer means we just search the stale index and leave the marker for
+def _catchup(index_dir, backend: str) -> str | None:
+    """Inline BM25 catch-up (I-132) when the index is marked dirty or missing, or a source is
+    newer than the last pass (an agent wrote it from the shell): chunk-only, no model. Returns the
+    mode of a background pass when there is too much to chunk inside a prompt: the search deadline
+    would kill it halfway on every prompt. A busy writer means we just search the stale index and leave the marker for
     the next call. Embeddings catch up in the background instead."""
     try:
+        from indexer import INLINE_BYTES, changed_since, pending_bytes
+
         idx = Path(index_dir)
         if not (idx / ".dirty").exists() and (idx / "meta.jsonl").exists():
-            return 0
+            passed = idx / PASS_MARK
+            if passed.exists() and not changed_since(_mb_root(), passed.stat().st_mtime):
+                return None
+        if pending_bytes(_mb_root(), idx) > INLINE_BYTES:
+            return "--incremental"
         _reindex_all(idx, backend=backend)
     except Exception:
         _debug("catchup")
-    return 0
+    return None
 
 
 def _reindex_all(idx: Path, full: bool = False, backend=None) -> bool:
@@ -103,15 +112,19 @@ def _reindex_all(idx: Path, full: bool = False, backend=None) -> bool:
             return None
 
     before = stamp()
+    began = time.time()
     res = index_sources(_mb_root(), idx, sources=None, full=full, backend=backend)
     if res.get("skipped"):
         return False
+    (idx / PASS_MARK).touch()
+    os.utime(idx / PASS_MARK, (began, began))
     if before is not None and stamp() == before:
         (idx / ".dirty").unlink(missing_ok=True)
     return True
 
 
 REBUILD_MARK = ".rebuild-requested"
+PASS_MARK = ".last-pass"  # mtime = start of the last pass over every source
 
 
 def _needs_full_encode(index_dir) -> bool:
@@ -128,13 +141,12 @@ def _needs_full_encode(index_dir) -> bool:
     return model != want or not (idx / "vectors.npy").exists()
 
 
-def _rebuild_in_background(index_dir, mode: str) -> None:
-    """Start `reindex <mode>` on the embeddings backend detached, at most once per
+def _rebuild_in_background(index_dir, mode: str, backend: str = "embeddings") -> None:
+    """Start `reindex <mode>` on ``backend`` detached, at most once per
     maintenance window: the mark stops every following prompt from starting another
     while one runs; the indexer's write lock still guards against a concurrent writer.
     ponytail: a failed rebuild is retried only after the window (MAINTENANCE_TIMEOUT)."""
     import subprocess
-    import time
 
     idx = Path(index_dir)
     mark = idx / REBUILD_MARK
@@ -153,7 +165,7 @@ def _rebuild_in_background(index_dir, mode: str) -> None:
             env={
                 **os.environ,
                 "MB_ROOT": str(_mb_root()),
-                "MB_SEMANTIC_BACKEND": "embeddings",
+                "MB_SEMANTIC_BACKEND": backend,
                 "MB_SEMANTIC_LOCK_WAIT": "30",  # a timed-out search holds the lock until exit
             },
             stdin=subprocess.DEVNULL,

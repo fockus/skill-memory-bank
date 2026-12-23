@@ -57,6 +57,7 @@ from bm25 import stem, terms
 # globs; 0.45 before stems merged "app"/"apps"). Answering entries: 0.54–1.00.
 FLOOR = 0.5
 MAX_HITS = 2
+DOCUMENTS = ("report", "spec", "plan")  # long: at most one of the hits, so a decision or note stays
 TERMS = "stem-1"  # df.json built from bm25.terms; a df.json without it is recomputed
 
 # Function words dropped from the prompt before scoring (English, Russian).
@@ -133,6 +134,9 @@ def filter_hits(query: str, hits: list[dict], index_dir, floor: float = FLOOR) -
     for hit in hits:
         shared = query_terms & set(terms(str(hit.get("text", ""))))
         relevance = max(sum(weights[t] for t in shared) / total, float(hit.get("cosine") or 0))
+        document = hit.get("kind") in DOCUMENTS
+        if document and any(k.get("kind") in DOCUMENTS for k in kept):
+            continue
         if relevance >= floor:
             kept.append(dict(hit, relevance=round(relevance, 3)))
         if len(kept) == MAX_HITS:

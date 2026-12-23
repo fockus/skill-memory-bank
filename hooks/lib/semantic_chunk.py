@@ -161,10 +161,41 @@ def _chunk_entries(body: str, source: str, kind: str) -> list[dict]:
     return out
 
 
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
+# Structured documents: a section is the unit a question asks about.
+SECTION_KINDS = frozenset({"backlog", "report", "spec", "plan", "lesson"})
+
+
+def _chunk_sections(body: str, source: str, kind: str) -> list[dict]:
+    """One chunk per section, opened by its heading and followed by the document title: packed by size, a
+    section loses its heading, and neither the search nor the summary line can tell what it is about."""
+    sections: list[tuple[str, list[str]]] = [("", [])]
+    title, fenced = "", False
+    for line in body.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        m = None if fenced else _HEADING_RE.match(line)
+        if m:
+            title = title or m[2]
+            sections.append((m[2], []))
+        else:
+            sections[-1][1].append(line)
+    out: list[dict] = []
+    for heading, lines in sections:
+        head = heading if heading == title else f"{heading}\n{title}" if heading else ""
+        for piece in _pack("\n".join(lines).split("\n\n")) or ([""] if heading else []):
+            text = f"{head}\n{piece}".strip()
+            if text:
+                out.append({"text": text, "source": source, "kind": kind, "anchor": f"p{len(out)}"})
+    return out
+
+
 def chunk_markdown(text: str, source: str, kind: str) -> list[dict]:
     body = _sanitize(_strip_frontmatter(text))
     if kind == "agreement":
         return _chunk_entries(body, source, kind)
+    if kind in SECTION_KINDS:
+        return _chunk_sections(body, source, kind)
     if _is_bullet_structured(body):
         packed = _pack(_split_bullets(body), bullet_aware=True)
     else:

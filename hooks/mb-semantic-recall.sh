@@ -43,7 +43,7 @@ command -v "$PY" >/dev/null 2>&1 || { printf '{}\n'; exit 0; }
 # Time budget is enforced inside the CLI (portable; GNU timeout/gtimeout absent on macOS).
 # CLI lives beside this hook ($HOOK_DIR); MB_ROOT points it at this project's data.
 RESULT="$(MB_ROOT="$MB" "$PY" "$HOOK_DIR/mb-semantic.py" search "$QUERY" \
-          --top-k "${MB_SEMANTIC_TOPK:-5}" --min-score "${MB_SEMANTIC_MIN_SCORE:-0.35}" \
+          --top-k "${MB_SEMANTIC_TOPK:-10}" --min-score "${MB_SEMANTIC_MIN_SCORE:-0.35}" \
           --timeout "${MB_SEMANTIC_TIMEOUT:-3}" --json 2>/dev/null || true)"
 [ -n "$RESULT" ] || { printf '{}\n'; exit 0; }
 printf '%s' "$RESULT" | "$JQ" -e 'type=="array"' >/dev/null 2>&1 || { printf '{}\n'; exit 0; }

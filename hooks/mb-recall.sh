@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# mb-recall.sh — progressive-disclosure recall over Memory Bank session/ + notes/.
+# mb-recall.sh — progressive-disclosure recall over the Memory Bank: decisions, progress, lessons, backlog,
+# notes, session logs, reports, specs and plans, of every user in a shared bank.
 #
 # Default output is a COMPACT INDEX — one line per hit `id · age · summary · source`
 # (no chunk bodies; ~15 tokens/line). Semantic + lexical hits are fused via RRF when
@@ -80,12 +81,13 @@ if [ "$MODE" = "transcript" ]; then
 fi
 
 targets=()
-[ -d "$MB/session" ] && targets+=("$MB/session")
-[ -d "$MB/notes" ] && targets+=("$MB/notes")
-MB_U="$(sc_user_dir "$MB" 2>/dev/null || true)"
-[ -n "$MB_U" ] && [ "$MB_U" != "$MB" ] && [ -d "$MB_U/notes" ] && targets+=("$MB_U/notes")
+for base in "$MB" "$MB"/users/*/; do
+  for sub in session notes reports specs plans context experiments lessons.md backlog.md; do
+    [ -e "${base%/}/$sub" ] && targets+=("${base%/}/$sub")
+  done
+done
 if [ "${#targets[@]}" -eq 0 ]; then
-  echo "no session/ or notes/ to search"
+  echo "no session/, notes/ or reports/ to search"
   exit 0
 fi
 
@@ -126,8 +128,8 @@ for line in (sys.argv[1] if len(sys.argv) > 1 else "").splitlines():
         continue
     path, lineno, text = parts
     rel = os.path.relpath(path, mb) if mb else path
-    if "notes/archive/" in rel.replace(os.sep, "/"):
-        continue  # archived notes are history, not current memory
+    if {"archive", "superseded", "tmp"} & set(rel.split(os.sep)) or rel.endswith(".prompt.md"):
+        continue  # history and agent prompts, not current memory
 
     try:
         lineno = int(lineno)

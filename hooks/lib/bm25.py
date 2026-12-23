@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import sqlite3
 from pathlib import Path
 
 _TOKEN_SPLIT = re.compile(r"[\W_]+")  # split on underscore + non-(unicode word char)
@@ -30,6 +31,10 @@ DEFAULT_SOURCE_WEIGHTS = {
     "agreement": 1.05,
     "progress": 1.0,
     "note": 1.0,
+    "backlog": 1.0,
+    "report": 0.95,
+    "spec": 0.95,
+    "plan": 0.95,
     "session": 0.95,
     "transcript": 0.85,
 }
@@ -111,6 +116,135 @@ def load_meta(index_dir) -> list[dict]:
     return rows
 
 
+# ---- postings: the terms of every chunk on disk, so a query reads only its own terms ----
+
+_DB = "postings.sqlite"
+_DB_TERMS = "stem-1"  # bump when terms() changes
+_SCHEMA = """
+CREATE TABLE chunk (id INTEGER PRIMARY KEY, source TEXT, len INTEGER, row TEXT);
+CREATE TABLE word (id INTEGER PRIMARY KEY, term TEXT UNIQUE);
+CREATE TABLE post (word INTEGER, chunk INTEGER, tf INTEGER, PRIMARY KEY (word, chunk)) WITHOUT ROWID;
+CREATE INDEX chunk_source ON chunk (source);
+CREATE INDEX post_chunk ON post (chunk);
+CREATE TABLE state (stamp TEXT);
+"""
+
+
+def _stamp(index_dir: Path) -> str:
+    """Identity of meta.jsonl; postings built from another version of it are ignored."""
+    st = (index_dir / "meta.jsonl").stat()
+    return f"{_DB_TERMS}:{st.st_size}:{st.st_mtime_ns}"
+
+
+def postings_current(index_dir) -> bool:
+    try:
+        with contextlib.closing(_open(Path(index_dir))) as db:
+            return db is not None
+    except (OSError, sqlite3.Error):
+        return False
+
+
+def _open(index_dir: Path):
+    path = index_dir / _DB
+    if not path.is_file():
+        raise OSError("no postings")
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
+    if db.execute("SELECT stamp FROM state").fetchone() != (_stamp(index_dir),):
+        db.close()
+        raise OSError("postings are out of step with meta.jsonl")
+    return db
+
+
+def write_postings(index_dir, blocks: dict, changed=None) -> None:
+    """Bring the postings to ``blocks`` ({source: {"meta": rows}}). ``changed`` names the sources
+    to replace; None rebuilds the file. The caller holds the index write lock."""
+    index_dir = Path(index_dir)
+    path = index_dir / _DB
+    if changed is None:
+        path.unlink(missing_ok=True)
+    with contextlib.closing(sqlite3.connect(path, timeout=10)) as db, db:
+        if changed is None:
+            db.executescript(_SCHEMA)
+        for source in blocks if changed is None else changed:
+            db.execute(
+                "DELETE FROM post WHERE chunk IN (SELECT id FROM chunk WHERE source = ?)", (source,)
+            )
+            db.execute("DELETE FROM chunk WHERE source = ?", (source,))
+            for row in blocks.get(source, {}).get("meta", []):
+                doc = terms(str(row.get("text", "")))
+                counts: dict[str, int] = {}
+                for t in doc:
+                    counts[t] = counts.get(t, 0) + 1
+                chunk = db.execute(
+                    "INSERT INTO chunk (source, len, row) VALUES (?, ?, ?)",
+                    (source, len(doc), json.dumps(row, ensure_ascii=False)),
+                ).lastrowid
+                db.executemany(
+                    "INSERT OR IGNORE INTO word (term) VALUES (?)", [(t,) for t in counts]
+                )
+                db.executemany(
+                    "INSERT INTO post SELECT id, ?, ? FROM word WHERE term = ?",
+                    [(chunk, f, t) for t, f in counts.items()],
+                )
+        db.execute("DELETE FROM state")
+        db.execute("INSERT INTO state VALUES (?)", (_stamp(index_dir),))
+
+
+def postings_doc_freqs(index_dir) -> tuple[int, dict]:
+    """(chunks, {term: chunks with it}) straight from the postings; raises when they are not usable."""
+    with contextlib.closing(_open(Path(index_dir))) as db:
+        n = db.execute("SELECT count(*) FROM chunk").fetchone()[0]
+        return n, dict(
+            db.execute(
+                "SELECT term, count(*) FROM post JOIN word ON word.id = post.word GROUP BY word.id"
+            )
+        )
+
+
+def _candidates(index_dir, q_terms: list[str]):
+    """(chunks, average length, {term: df}, [(row, length, {term: tf})]) for the query terms."""
+    try:
+        with contextlib.closing(_open(Path(index_dir))) as db:
+            n, total = db.execute("SELECT count(*), coalesce(sum(len), 0) FROM chunk").fetchone()
+            df: dict[str, int] = {}
+            tfs: dict[int, dict[str, int]] = {}
+            for t in set(q_terms):
+                hits = db.execute(
+                    "SELECT chunk, tf FROM post WHERE word = (SELECT id FROM word WHERE term = ?)",
+                    (t,),
+                ).fetchall()
+                df[t] = len(hits)
+                for chunk, tf in hits:
+                    tfs.setdefault(chunk, {})[t] = tf
+            rows = []
+            for chunk, counts in tfs.items():
+                length, row = db.execute(
+                    "SELECT len, row FROM chunk WHERE id = ?", (chunk,)
+                ).fetchone()
+                rows.append((row, length, counts))
+            return n, (total / n if n else 0.0) or 1.0, df, rows
+    except (OSError, sqlite3.Error):
+        pass
+    # No usable postings (an index of an older version, a read-only disk): read every chunk.
+    metas = load_meta(index_dir)
+    docs = [terms(r["text"]) for r in metas]
+    df = {t: 0 for t in q_terms}
+    rows = []
+    for meta, doc in zip(metas, docs, strict=True):
+        counts = {t: doc.count(t) for t in df if t in doc}
+        for t in counts:
+            df[t] += 1
+        if counts:
+            rows.append((meta, len(doc), counts))
+    n = len(docs)
+    return n, (sum(map(len, docs)) / n if n else 0.0) or 1.0, df, rows
+
+
+# One long report or session log must not fill the answer; registries keep every entry.
+_PER_SOURCE = 2
+_REGISTRIES = ("agreement", "backlog", "progress")
+
+
 def search(index_dir, query: str, top_k: int = 5, weights=None) -> list[dict]:
     """Top-k Okapi BM25 hits over the indexed chunks; [] when nothing matches.
 
@@ -118,40 +252,32 @@ def search(index_dir, query: str, top_k: int = 5, weights=None) -> list[dict]:
     survive, so there is no min-score knob on this path.
     """
     q_terms = terms(query)
-    rows = load_meta(index_dir)
-    if not q_terms or not rows:
+    if not q_terms:
         return []
-    docs = [terms(r["text"]) for r in rows]
-    n = len(docs)
-    avgdl = (sum(len(d) for d in docs) / n) or 1.0
-    df: dict[str, int] = {}
-    for d in docs:
-        for t in set(d):
-            df[t] = df.get(t, 0) + 1
-
+    n, avgdl, df, rows = _candidates(index_dir, q_terms)
     w = weights if weights is not None else {}
     scored: list[tuple[float, float, dict]] = []
-    # docs is a 1:1 comprehension over rows (see above) — strict makes that
-    # invariant enforced rather than assumed.
-    for row, doc in zip(rows, docs, strict=True):
-        counts: dict[str, int] = {}
-        for t in doc:
-            counts[t] = counts.get(t, 0) + 1
+    for raw, length, counts in rows:
         score = 0.0
         for t in q_terms:
             f = counts.get(t)
             if not f:
                 continue
             idf = math.log(1.0 + (n - df[t] + 0.5) / (df[t] + 0.5))
-            score += idf * f * (_K1 + 1) / (f + _K1 * (1 - _B + _B * len(doc) / avgdl))
+            score += idf * f * (_K1 + 1) / (f + _K1 * (1 - _B + _B * length / avgdl))
         if score > 0.0:
-            rank = score * w.get(str(row.get("kind", "")), 1.0)
-            scored.append((rank, score, row))
+            row = json.loads(raw) if isinstance(raw, str) else raw
+            scored.append((score * w.get(str(row.get("kind", "")), 1.0), score, row))
 
     scored.sort(key=lambda sr: (-sr[0], str(sr[2].get("source", "")), str(sr[2].get("anchor", ""))))
-    out = []
-    for _rank, score, row in scored[:top_k]:
-        m = dict(row)
-        m["score"] = round(score, 4)
-        out.append(m)
-    return out
+    out: list[dict] = []
+    per_source: dict[str, int] = {}
+    spare = []  # over the cap: used only when nothing else matches
+    for _rank, score, row in scored:
+        source = str(row.get("source", ""))
+        per_source[source] = per_source.get(source, 0) + 1
+        capped = per_source[source] > _PER_SOURCE and row.get("kind") not in _REGISTRIES
+        (spare if capped else out).append(dict(row, score=round(score, 4)))
+        if len(out) == top_k:
+            break
+    return (out + spare)[:top_k]
