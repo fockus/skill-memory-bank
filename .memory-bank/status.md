@@ -1,7 +1,7 @@
 # claude-skill-memory-bank: Статус проекта
 
-**Current phase:** agent economy (AGR-169…189) is **PAUSED by the owner since 2026-12-20**. Stage 2 of `agent-economy`, Stage 5 of `rule-enforcement` and the AGR-183/184 code are done and accepted, but not committed; the full suite was stopped with about 40 unexplained pytest failures. The saving is not measured.
-**Focus:** on resume read [the parking note](notes/2026-12-20_23-20_agent-economy-parked.md): pytest failures → commit ours (no push) → update `~/.claude` → Stage 1 of `agent-economy` on DeepSeek. Start no tests or agents before the owner says so.
+**Current phase:** Memory Bank costs less and helps more (AGR-190…196), resumed by the owner on 2026-12-23. On local `main`, not pushed: guards by model level, fast command guards, full-text search over the whole bank, `mb-exec.py` for external models, readable note names, topic pages. Installed hooks in `~/.claude/hooks` are up to date.
+**Focus:** the order of AGR-195: time of the session-log hook → review levels by risk, a judge only on a dispute → the Stop hook answers only for its own session → a cooled subagent is not woken → plan and spec size budget by level (AGR-194). Around 2026-12-25 repeat the 48-hour log measurement. Postponed: epics, the paid benchmark, new hosts, graph hints.
 **Blockers:** нет для текущей работы; действует репо-wide FREEZE на деструктивные git-операции (rebase / `reset --hard` / `checkout .` / whole-tree stash) — см. `COORDINATION.md`.
 
 ## Metrics

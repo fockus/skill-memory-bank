@@ -5576,3 +5576,11 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - **Full suite stopped, not green:** node rc=0; bats 3583 of 4378 ok, 1 failed (foreign `key-rules.json`); pytest cut at 95% with about 40 failures without names; perf, hooks, e2e not started.
 - **Not done:** commit, update of `~/.claude`, any live Workflow run, the measurement of the saving.
 - **Resume from:** `notes/2026-12-20_23-20_agent-economy-parked.md` (next steps, commit list, foreign files).
+
+## 2026-12-23 — hooks, search, external models and topic pages
+
+- **Measured (48 h, 199 transcripts, mostly one field project):** the protected-path guard took 11 of 89 hours of command time; a bank-wide dispatch counter stopped agents at least 6 times; 25 commands were refused as dangerous, few of them were.
+- **Done:** guards by model level (AGR-190); one checker per command instead of one per path (14 s → 1.4 s on a long script); the dispatch count per session; full-text search over the whole bank with postings on disk (right file in the top 3 for 8 of 10 questions, before 5; about 0.1 s); `mb-exec.py`, tried live with Astra through Pi and Codex; readable names for Russian notes; topic pages (`mb-topic.py`).
+- **Review:** an independent Opus review found 12 defects, 5 blocking; three automatic security passes found 16 more ways around the excuse list of `block-dangerous.sh`. The list was cut down instead of patched case by case: test runners, unknown `rtk` commands and anything that writes a file and runs git or a script get no excuse. 7 of the 25 real refusals pass now.
+- **Tests:** full pytest run 6610 passed, 22 failed: 15 pass alone (load), 7 were red on `main` before; 5 of these are fixed, 2 Cursor tests fail only in a worktree of another name.
+- **Not checked:** Linux, the embeddings backend, DeepSeek.

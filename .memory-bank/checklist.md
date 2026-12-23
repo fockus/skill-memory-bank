@@ -68,14 +68,7 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 
 <!-- mb-plan:2026-12-20_feature_agent-economy-hosts.md -->
 ## agent-economy-hosts — 0/8
-- ⬜ Stage 1 — Resolve independent flags without changing existing projects
-- ⬜ Stage 2 — Build an offline-first behavioral benchmark before optimizing
-- ⬜ Stage 3 — Audit catalog cost and prove reversible skill selection
-- ⬜ Stage 4 — Evaluate targeted verification and review convergence separately
-- ⬜ Stage 5 — Bind dynamic workflows and progress to Pi, OpenCode and Cursor
-- ⬜ Stage 6 — Add two manual quality tools using existing lessons and QA
-- ⬜ Stage 7 — Bring Hermes to the level of the other hosts
-- ⬜ Stage 8 — Validate effects and report a per-flag decision
+- ⏸ Postponed by the owner on 2026-12-23; stages are in the plan
 
 <!-- mb-plan:2026-12-20_feature_rule-enforcement.md -->
 ## rule-enforcement — 1/5
@@ -87,16 +80,11 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 
 <!-- mb-plan:2026-12-20_feature_memory-benchmark.md -->
 ## memory-benchmark — 0/4
-- ⬜ Stage 1 — The harness runs all five combinations
-- ⬜ Stage 2 — Two task sets: single issues and chains that need memory
-- ⬜ Stage 3 — Pilot and an approved estimate
-- ⬜ Stage 4 — Full run and the decision
+- ⏸ Postponed by the owner on 2026-12-23; stages are in the plan
 
 <!-- mb-plan:2026-12-20_feature_epics.md -->
 ## epics — 0/3
-- ⬜ Stage 1 — One short document for the whole epic
-- ⬜ Stage 2 — Only the next slice is detailed
-- ⬜ Stage 3 — Drive runs the epic and stops only by exception
+- ⏸ Postponed by the owner on 2026-12-23; stages are in the plan
 
 <!-- mb-plan:2026-12-20_feature_review-policy.md -->
 ## review-policy — 0/4
