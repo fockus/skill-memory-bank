@@ -1,14 +1,8 @@
 # claude-skill-memory-bank: Статус проекта
 
-**Current phase:** multilingual local project code RAG, agent retrieval routing, and bounded automatic refresh completed 2026-11-25 (AGR-111…114). Existing live tracks remain long-running sessions Phase 4–6, I-086 `config-validation-docs` Stages 3–6, Pi native integration Stage 5, proportional-effort Sprint 2 Stage 4, and Codex memory parity; G-001 remains paused.
-**Focus:** resume the pre-existing active roadmap after closing the three RAG plans. No release or global installation is part of this work.
+**Current phase:** agent economy (AGR-169…189) is **PAUSED by the owner since 2026-12-20**. Stage 2 of `agent-economy`, Stage 5 of `rule-enforcement` and the AGR-183/184 code are done and accepted, but not committed; the full suite was stopped with about 40 unexplained pytest failures. The saving is not measured.
+**Focus:** on resume read [the parking note](notes/2026-12-20_23-20_agent-economy-parked.md): pytest failures → commit ours (no push) → update `~/.claude` → Stage 1 of `agent-economy` on DeepSeek. Start no tests or agents before the owner says so.
 **Blockers:** нет для текущей работы; действует репо-wide FREEZE на деструктивные git-операции (rebase / `reset --hard` / `checkout .` / whole-tree stash) — см. `COORDINATION.md`.
-
-## Pi native integration — 2026-10-05
-
-**Latest parent observation:** preparation workflow `12d789f4-bed8-4330-9445-a94346a1f8d1` and writer `d73331ef-c8fe-479b-aad8-0f7c6dedfa6f` completed PROBE_PREPARED. Main parent reviewed frozen sources, observed two pre-launch negative refusals, diagnosed/preserved its venv realpath invocation error (no leaf), then reran the SAME finite product SDK test preserving the existing venv path: **exit 0, controlled Tintin leaf runtime PASS**. Actual child `6b4e3eff-2854-488`, distinct real SDK leaf/producer sessions, inherited `openai/gpt-6.1-sol`/`openai-responses` metadata, configured/callable/active/request tools `[read]`, loaded leaf extensions `[]`, 1 simulated loopback request, 0 actual tool calls/results, terminal consumed, SDK/service/scratch cleanup confirmed. No guard clear/private observer/model/provider fallback/production edits. [Parent runtime assessment](reports/pi-native-integration/leaf-probe-scope/parent-runtime-assessment.md) and exact receipts/logs/hashes retained. **Nico public complete actual child tool/resource observation remains unestablished/BLOCKED**; root Nico loading is not a Nico leaf. Full both-engine matrix/preservation, actual failure-cleanup cases and independent verify/Codex/judge/parent/Eval gates remain pending. This is not live-provider/TUI acceptance; **0/5 accepted**, original source/slot/cycles unchanged.
-
-Historical execution checkpoints → `progress.md` § [status archive] Pi native integration (2026-10-06).
 
 ## Metrics
 
@@ -35,6 +29,12 @@ Historical execution checkpoints → `progress.md` § [status archive] Pi native
 - [2026-10-07] [plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер»
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
 - [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
+- [2026-12-20] [plans/2026-12-20_feature_agent-economy.md](plans/2026-12-20_feature_agent-economy.md) — feature — agent-economy
+- [2026-12-20] [plans/2026-12-20_feature_agent-economy-hosts.md](plans/2026-12-20_feature_agent-economy-hosts.md) — feature — agent-economy-hosts
+- [2026-12-20] [plans/2026-12-20_feature_rule-enforcement.md](plans/2026-12-20_feature_rule-enforcement.md) — feature — rule-enforcement
+- [2026-12-20] [plans/2026-12-20_feature_memory-benchmark.md](plans/2026-12-20_feature_memory-benchmark.md) — feature — memory-benchmark
+- [2026-12-20] [plans/2026-12-20_feature_epics.md](plans/2026-12-20_feature_epics.md) — feature — epics
+- [2026-12-20] [plans/2026-12-20_feature_review-policy.md](plans/2026-12-20_feature_review-policy.md) — feature — review-policy
 <!-- /mb-active-plans -->
 
 ## Recently done (last 10)

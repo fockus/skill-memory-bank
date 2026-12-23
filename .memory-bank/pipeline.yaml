@@ -18,16 +18,18 @@ roles:
   # showed those findings turn on subtle evidence — hollow test assertions,
   # a gate that holds on one call path and evaporates on another — so the
   # deciding role needs at least the reviewer's depth, not less.
-  developer: { agent: mb-developer, model: opus }
-  backend:   { agent: mb-backend,   model: opus, fallback: mb-developer }
-  frontend:  { agent: mb-frontend,  model: opus, fallback: mb-developer }
-  ios:       { agent: mb-ios,       model: opus, fallback: mb-developer }
-  android:   { agent: mb-android,   model: opus, fallback: mb-developer }
+  # Owner decision 2026-12-20 (AGR-183): implementers run on SONNET (effort medium, from the agent
+  # file); Opus is for escalation and for critical items. Planner and architect stay on Opus.
+  developer: { agent: mb-developer, model: sonnet }
+  backend:   { agent: mb-backend,   model: sonnet, fallback: mb-developer }
+  frontend:  { agent: mb-frontend,  model: sonnet, fallback: mb-developer }
+  ios:       { agent: mb-ios,       model: sonnet, fallback: mb-developer }
+  android:   { agent: mb-android,   model: sonnet, fallback: mb-developer }
   planner:   { agent: mb-architect }
   architect: { agent: mb-architect, model: opus }
   researcher: { agent: mb-researcher, fallback: mb-analyst }
-  devops:    { agent: mb-devops,    model: opus, fallback: mb-developer }
-  qa:        { agent: mb-qa,        model: opus, fallback: mb-developer }
+  devops:    { agent: mb-devops,    model: sonnet, fallback: mb-developer }
+  qa:        { agent: mb-qa,        model: sonnet, fallback: mb-developer }
   debugger:  { agent: mb-debugger,  model: opus, fallback: mb-developer }
   analyst:   { agent: mb-analyst }
   # One external reviewer: Astra on Codex CLI, medium to save limits (owner, 2026-12-18); judge = mb-judge.
@@ -316,3 +318,34 @@ sdd:
   require_scenarios: false                # opt-in: /mb sdd runs mb-spec-validate --require-scenarios
                                           # (every REQ must have >=1 GIVEN/WHEN/THEN scenario). Default off
                                           # so EARS-only specs stay valid.
+
+# ===== /mb team ladder of THIS repository (AGR-189) =====
+# Owner decision 2026-12-20: DeepSeek V4.1 Flash through Pi (opencode-go, never radius) writes first; after two failures
+# Sonnet high takes over, after two more Opus medium finishes. A failure = a finished attempt that did not pass: the
+# first run is one, its fix the second. Climbing is manual: `mb-team.sh tier escalate <ID> --reason R`, then relaunch
+# with `--start fix`. New track: `--tier deepseek`; critical work: `--tier opus`. `tier suggest` does not fit this order.
+team:
+  tiers:
+    order: [deepseek, sonnet, opus]
+    levels:
+      deepseek:
+        executor: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        fix: {provider: opencode-go, model: deepseek-v4.1-flash, thinking: max, tools: read bash edit write grep find ls}
+        verifier: {model: sonnet, effort: xhigh}
+        review: {provider: openai, model: gpt-6.3-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
+        judge: {model: opus, effort: medium}
+        wrapper: {model: sonnet, effort: low}
+      sonnet:
+        executor: {model: sonnet, effort: high}
+        fix: {model: sonnet, effort: high}
+        verifier: {model: sonnet, effort: xhigh}
+        review: {provider: openai, model: gpt-6.3-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
+        judge: {model: opus, effort: medium}
+        wrapper: {model: sonnet, effort: low}
+      opus:
+        executor: {model: opus, effort: medium}
+        fix: {model: opus, effort: medium}
+        verifier: {model: sonnet, effort: xhigh}
+        review: {provider: openai, model: gpt-6.3-astra, thinking: medium, tools: read grep find ls, rounds: 1, extra_on_blocker: 1}
+        judge: {model: opus, effort: medium}
+        wrapper: {model: sonnet, effort: low}

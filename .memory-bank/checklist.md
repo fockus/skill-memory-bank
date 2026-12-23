@@ -1,7 +1,7 @@
 
 # claude-skill-memory-bank — Чеклист
 
-> **Convention.** Short active list only; hard cap ≤100 lines. Detailed history lives in `progress.md`, `roadmap.md`, and `plans/done/`. Commit hashes, test counts and closeouts belong in `progress.md`, not here.
+> **Convention.** Short active list only; hard cap ≤120 lines. Detailed history lives in `progress.md`, `roadmap.md`, and `plans/done/`. Commit hashes, test counts and closeouts belong in `progress.md`, not here.
 
 ## 🔄 Active — long-running autonomous sessions (SEQUENCE)
 
@@ -57,4 +57,51 @@ Open backlog SSOT: [backlog.md](backlog.md) (hot: cross-agent parity I-045…I-0
 - ✅ Stage 14 — Agreements have a lifetime
 - ✅ Stage 15 — Recall finds the agreement that answers the question
 - ⬜ Stage 16 — A pilot that measures the skill's effect
+
+<!-- mb-plan:2026-12-20_feature_agent-economy.md -->
+## agent-economy — 1/5
+- ⬜ Stage 1 — A plan budget that a script enforces
+- ✅ Stage 2 — Cheaper implementers, escalation by signal and the short route
+- ⬜ Stage 3 — Leaner context
+- ⬜ Stage 4 — One-command bookkeeping, fast hooks and no long waits
+- ⬜ Stage 5 — Measure on Claude Code and decide
+
+<!-- mb-plan:2026-12-20_feature_agent-economy-hosts.md -->
+## agent-economy-hosts — 0/8
+- ⬜ Stage 1 — Resolve independent flags without changing existing projects
+- ⬜ Stage 2 — Build an offline-first behavioral benchmark before optimizing
+- ⬜ Stage 3 — Audit catalog cost and prove reversible skill selection
+- ⬜ Stage 4 — Evaluate targeted verification and review convergence separately
+- ⬜ Stage 5 — Bind dynamic workflows and progress to Pi, OpenCode and Cursor
+- ⬜ Stage 6 — Add two manual quality tools using existing lessons and QA
+- ⬜ Stage 7 — Bring Hermes to the level of the other hosts
+- ⬜ Stage 8 — Validate effects and report a per-flag decision
+
+<!-- mb-plan:2026-12-20_feature_rule-enforcement.md -->
+## rule-enforcement — 1/5
+- ⬜ Stage 1 — Every rule names its enforcer, and the test policy is a rule
+- ⬜ Stage 2 — `/mb correct` turns a repeated mistake into a check
+- ⬜ Stage 3 — The closure Stop hook answers only for its own session
+- ⬜ Stage 4 — A started plan does not stop silently
+- ✅ Stage 5 — A plan runs to its end by default
+
+<!-- mb-plan:2026-12-20_feature_memory-benchmark.md -->
+## memory-benchmark — 0/4
+- ⬜ Stage 1 — The harness runs all five combinations
+- ⬜ Stage 2 — Two task sets: single issues and chains that need memory
+- ⬜ Stage 3 — Pilot and an approved estimate
+- ⬜ Stage 4 — Full run and the decision
+
+<!-- mb-plan:2026-12-20_feature_epics.md -->
+## epics — 0/3
+- ⬜ Stage 1 — One short document for the whole epic
+- ⬜ Stage 2 — Only the next slice is detailed
+- ⬜ Stage 3 — Drive runs the epic and stops only by exception
+
+<!-- mb-plan:2026-12-20_feature_review-policy.md -->
+## review-policy — 0/4
+- ⬜ Stage 1 — Review levels chosen by risk
+- ⬜ Stage 2 — Two models, one finding list, a judge only when needed
+- ⬜ Stage 3 — Code quality without churn, and a record of what review finds
+- ⬜ Stage 4 — The implementer ladder as a setting
 

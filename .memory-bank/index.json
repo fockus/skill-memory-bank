@@ -563,6 +563,107 @@
       "archived": false
     },
     {
+      "path": "notes/2026-12-16_0155_benchmark-admission-never-mix-verdicts-from-differ.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- Task admission (reference passes / empty fails) depends on the amd64 emulation backend in Colima: QEMU and Rosetta give different verdicts. - Rosetta is not strictly better: 11 of 22 QEMU-rejected tasks recovered (Swift, OCaml, Haskell, C#, F#), while others (e.g. Julia `flexichains.jl-229`) passed under QEMU but failed under Rosetta on package precompilation.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-16_0156_stale-agreement-blocks-and-test-once-policy-design.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- Test policy: run only tests for changed files during work (targeted selection via `scripts/_test_select.sh`); full suite (hours-long here) only before release. A guard reports when a targeted selection covers more than half of the suite (AGR-145). - Push gate is a per-project setting (block/warn/off). Here it is warn-only; it blocks only when the project has no CI (AGR-142).",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_23-20_agent-economy-parked.md",
+      "type": "note",
+      "tags": [
+        "agent-economy",
+        "parked",
+        "resume"
+      ],
+      "importance": null,
+      "summary": "The owner paused this work: the full test run slowed down other work on the machine and cost tokens. Do not start tests, agents or tracks until the owner says to continue. - Plans: `agent-economy` 1/5 (Stage 2 closed), `rule-enforcement` 1/5 (Stage 5 closed), `review-policy` 0/4, `epics` 0/3, `memory-benchmark` 0/4 (paid, needs approval), `agent-economy-hosts` 0/8 (parked earlier).",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2319_autonomous-mb-work-launches-need-auto-or-a-saved-w.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- **Gotcha:** `/mb work` runs a plan to the end by default (AGR-180), but a saved `work_pause: stage` still pauses any launch that does not override it. - **Found in review:** the Claude Code launch command in `commands/drive.md` had no `--auto`, so an unattended drive was exposed to that saved setting.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2319_implementer-turn-limit-measure-real-turn-counts-be.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- `adapt.max_turns` (AGR-183) was first set to 60; measured implementer turns showed it was far too low for this repository. - Measured: median 136 requests here (a 122-turn median was cited as decisive); field project median 30, with 3% above 150.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2319_role-model-override-must-not-downgrade-critical-ex.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- **Gotcha:** `roles.<role>.model` in `pipeline.yaml` could silently move `extra` work to a weaker model, against AGR-183/AGR-184 (critical work starts on premium). The review found this in both commands. - **Rule:** in `/mb team` and Claude Code `/mb work`, a role model weaker than premium does not replace premium on `extra` work.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2320_wait-loop-on-pgrep-f-can-match-its-own-command-lin.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- A shell loop that waits until `pgrep -f run_part.sh` / `pgrep -f bats-exec-suite` returns nothing can match its own command line, because the pattern is part of that text. It then never exits. - Seen when a teammate was told to wait for background test runs this way; the lead had to stop the wait by message.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2321_long-test-runs-inside-a-subagent-expire-its-prompt.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- A subagent's prompt cache lives about 5 minutes. A 7–10 minute command (usually tests) makes the next request rewrite the whole context, at about 12x the cache-read price. - **Policy (AGR-177):** the implementer runs only the selected tests, in one command at the end of the stage. The full suite runs once before the PR, from a script outside the model.",
+      "has_private": false,
+      "archived": false
+    },
+    {
+      "path": "notes/2026-12-20_2321_review-loop-gates-must-track-findings-by-item-numb.md",
+      "type": "note",
+      "tags": [
+        "session-memory"
+      ],
+      "importance": "medium",
+      "summary": "- **Gotcha:** in the `/mb work` fix and re-check loop, a verifier item stayed mandatory only if the model repeated the `must fix:` prefix. Without it, a rejected item could end as `GO_WITH_BACKLOG`. - **Fix:** the fixer returns `rejected=[{item,reason}]`, the re-check schema carries `item`, and code (`afterRound()` in `workflows/mb-work.js`) decides by number. Downgrading to minor no longer removes the item.",
+      "has_private": false,
+      "archived": false
+    },
+    {
       "path": "notes/archive/2026-05-28_16-56_session-closeout.md",
       "type": "note",
       "tags": [
@@ -577,7 +678,7 @@
     }
   ],
   "lessons": [],
-  "generated_at": "2026-12-15T00:26:22Z",
+  "generated_at": "2026-12-23T02:16:22Z",
   "progress_chain": {
     "version": 1,
     "tail": [

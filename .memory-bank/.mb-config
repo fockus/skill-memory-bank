@@ -1,3 +1,4 @@
 lang=en
 storage_mode=local
 publish_gate=block-without-ci
+checklist_max_lines=120

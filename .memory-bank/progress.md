@@ -5548,3 +5548,31 @@ Commits 4bfb4e3..f6aec3f on main. CI on a clean machine found what local runs hi
 ## 2026-12-19 — release 5.8.2, installed in the owner's home
 
 v5.8.2 (c86ed37) is on PyPI and GitHub, the formula follows in b204c63. The install into ~/.claude stopped first: the OpenCode link's recorded identity holds st_dev, which macOS renumbered at the reboot of 2026-12-12 (fixed in c6e4b6d, after the tag). After the full install commands, both Workflow scripts (sha ok), 50 hook files and 30 hook registrations match the repository; foreign settings and hooks are unchanged.
+
+## 2026-12-20 — agent-economy Stage 2 and rule-enforcement Stage 5 closed
+
+- **Stage 2 (agent-economy):** implementers resolve to Sonnet 5.5 medium, `maxTurns: 60`, ladder Sonnet → Opus → Opus splits → owner; `mb-pipeline.sh pins` / `adopt-defaults`. Opus review: 5 majors, fixed, re-check APPROVED; minors I-331, I-332, I-333.
+- **Stage 5 (rule-enforcement):** `/mb work` runs to the end by default on every host; `--step` or `/mb rules set work_pause stage` stops after each stage; end-of-plan checks run once over the whole plan. Opus review: 3 majors, 5 minors, fixed, re-check APPROVED; its 3 last minors (rebased history, another session's settle, a reopened item) fixed with tests, not reviewed again.
+- **Evidence:** pytest 93 remaining files 1610 passed, 14 failed only for a missing Pi SDK path; Pi files with the SDK 249 passed; files naming the last changes 1030 passed; bats 301/301. `test_pi_native_install.py` with the SDK still running. No full suite, no live Workflow run.
+- **Decided:** AGR-181 (benchmark on five client and model combinations), AGR-182 (epics), AGR-183 (`adapt.escalate_after`, default 2; supersedes AGR-175). New plans: memory-benchmark (4 stages), epics (3 stages).
+- **Found:** the stopped `full2` benchmark run was never graded (`exit: null`), so "0 solved" in AGR-155 is not evidence about DeepSeek; its patches are gone.
+- **Owner's machine:** nine implementer agents refreshed in `~/.claude/agents` (backup `~/.claude/agents-backup-2026-12-20.tgz`); commands and workflows there are still older copies. Nothing committed.
+- **Later the same day:** `test_pi_native_install.py` with the Pi SDK finished: 92 passed, 28 skipped, none failed.
+- **AGR-183 delivered:** `adapt.escalate_after` (default 2: the cheaper model gets a second try and the first fix) and `adapt.max_turns` (default 150, Claude Code only; `mb-pipeline.sh render-agents` writes a project's value). The first limit of 60 was a mistake: implementers have a median of 136 requests here and 30 in a field project; the nine installed agents now carry 150. Opus review: 6 majors, 5 minors, fixed by Sonnet, re-check APPROVED (8 mutations caught); its 3 last minors fixed with tests. Not run: full suite, a live Workflow.
+- **Planned:** review-policy (3 stages): review depth by risk in three levels, a judge only on a dispute or non-convergence, code quality as a reviewer theme, a ledger of what review finds (AGR-185, AGR-186). AGR-184: large `/mb team` tracks start on Sonnet with the same ladder; `adapt.max_turns` default 100.
+
+## 2026-12-20
+
+### [status archive] Pi native integration (2026-10-05; plan closed 2026-12-13)
+
+**Latest parent observation:** preparation workflow `12d789f4-bed8-4330-9445-a94346a1f8d1` and writer `d73331ef-c8fe-479b-aad8-0f7c6dedfa6f` completed PROBE_PREPARED. Main parent reviewed frozen sources, observed two pre-launch negative refusals, diagnosed/preserved its venv realpath invocation error (no leaf), then reran the SAME finite product SDK test preserving the existing venv path: **exit 0, controlled Tintin leaf runtime PASS**. Actual child `6b4e3eff-2854-488`, distinct real SDK leaf/producer sessions, inherited `openai/gpt-6.1-sol`/`openai-responses` metadata, configured/callable/active/request tools `[read]`, loaded leaf extensions `[]`, 1 simulated loopback request, 0 actual tool calls/results, terminal consumed, SDK/service/scratch cleanup confirmed. No guard clear/private observer/model/provider fallback/production edits. [Parent runtime assessment](reports/pi-native-integration/leaf-probe-scope/parent-runtime-assessment.md) and exact receipts/logs/hashes retained. **Nico public complete actual child tool/resource observation remains unestablished/BLOCKED**; root Nico loading is not a Nico leaf. Full both-engine matrix/preservation, actual failure-cleanup cases and independent verify/Codex/judge/parent/Eval gates remain pending. This is not live-provider/TUI acceptance; **0/5 accepted**, original source/slot/cycles unchanged.
+
+Historical execution checkpoints → `progress.md` § [status archive] Pi native integration (2026-10-06).
+
+## 2026-12-20 — agent economy paused by the owner
+
+- **Done since the last entry:** AGR-184 finished (a role pin never lowers `extra` below Opus, `--model` wins, cut-off attempts count as rounds) and accepted after the Opus re-check; the last fix was checked by diff and targeted tests only. `adapt.max_turns` default is 100.
+- **This repository's pipeline:** `/mb team` ladder DeepSeek V4.1 Flash (Pi, opencode-go) → Sonnet high → Opus medium, two failures per step (AGR-189). Smoke test of DeepSeek on one small task: 35 s, $0.0018, 7 tests passed. `review-policy` got Stage 4, the ladder as a setting.
+- **Full suite stopped, not green:** node rc=0; bats 3583 of 4378 ok, 1 failed (foreign `key-rules.json`); pytest cut at 95% with about 40 failures without names; perf, hooks, e2e not started.
+- **Not done:** commit, update of `~/.claude`, any live Workflow run, the measurement of the saving.
+- **Resume from:** `notes/2026-12-20_23-20_agent-economy-parked.md` (next steps, commit list, foreign files).

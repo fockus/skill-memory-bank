@@ -39,6 +39,10 @@ SOLID: on · DRY: on · KISS: on · YAGNI: on
 - TDD: small+ (standard+ tier; small: one test per behavior)
 - Testing Trophy: on
 - Coverage: off (not checked)
+
+### Work
+
+- work_pause: off
 <!-- mb-project-rules:end -->
 
 # Project Rules — skill-memory-bank

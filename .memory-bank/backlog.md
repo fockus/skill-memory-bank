@@ -1296,6 +1296,34 @@ PYTHONPATH-стаб. 45 hooks-pytest зелёные.
 ### I-326 — install.sh: after an OpenCode-only install every plain install.sh silently stays OpenCode-only and the main manifest keeps stale OpenCode records, so a full upgrade needs MB_MANIFEST_PATH and a manual merge; say the scope loudly and adopt the newer records [MED, NEW, 2026-12-19]
 **Type:** IDEA
 
+
+### I-327 — Future host adapter: DeepSeek Harness — integrate Memory Bank with native commands, workflows and extension points [MED, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-328 — Future host adapter: Antigravity CLI — integrate Memory Bank with native commands, workflows and extension points [MED, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-329 — Future host adapter: ADE — integrate Memory Bank with native commands, workflows and extension points [MED, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-330 — Future host adapter: Devian — integrate Memory Bank with native commands, workflows and extension points [MED, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-331 — mb-pipeline.sh pins / adopt-defaults do not report top-level review.enabled: true and judge.enabled: true, which also make the route heavier than the shipped default (found in the Stage 2 fix of agent-economy) [LOW, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-332 — mb_work_waves declared_files keeps annotations and braces from a Files line, so a cut-off attempt's pathspec can match nothing and the backlog note still says the declared files are covered [LOW, NEW, 2026-12-20]
+**Type:** IDEA
+
+
+### I-333 — mb_work_args refuses a non-Claude implementer model on route main, where no agent is dispatched; require a named model only for route workflow [LOW, NEW, 2026-12-20]
+**Type:** IDEA
+
 ## Archived plans
 
 - 2026-11-20: Phase 4 Sprint 3 — installer auto-register + superpowers reviewer detection + v4.0.0 release → archived (was: plans/done/2026-04-25_feature_phase4-sprint3-installer-and-release.md)

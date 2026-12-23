@@ -588,3 +588,329 @@ Total $0.555 for the whole pilot. Per task, `head` solved every one; `none` solv
   `agent/work/<arm>` and `agent/rows/<arm>`; `pilot.sh join` keeps a row only from its own arm's
   dir and for a patch in that arm's work dir, and refuses a linked rows file
   (`test_join_rows_keeps_only_each_arms_own_rows_and_refuses_a_planted_link`).
+
+### Full task set ported and admitted (2026-12-15)
+
+AGR-152: the full run uses the 42 tasks of `rhiever/superpowers-benchmark`, each admitted only after
+its empty patch scores 0 and its reference patch 1. Ported from upstream commit
+`1cc0a573e4700533eeca04646363320146aaa9bd` (`data/tasks.json`, read as data, nothing executed
+outside a container).
+
+**Ported: 30 of 42.** `tools/skill_benchmark/port_tasks.py` maps every Longtail-SWE record into
+`tools/skill_benchmark/tasks.json` and fetches each statement from the task's Harbor record, refusing
+any payload whose SHA-256 differs from the pinned one; all 30 matched. The pilot's 3 statements are
+byte-identical to the ported ones, so `pilot/tasks.json` and `pilot/statements/` are gone: the pilot
+is now the subset `PILOT_TASKS` selects from the one roster (default: the same 3 tasks).
+
+**Not ported: the 12 SWE-bench-Live tasks.** Their published grading path is the pinned
+`microsoft/SWE-bench-Live` evaluator with its RepoLaunch submodule plus the dataset's answer-data
+split; it builds and drives its own containers and so cannot run inside this grader's hardened
+container (`--network=none`, `--cap-drop=ALL`, read-only inputs), and its empty control needs a
+procedure of its own. Writing a replacement grader would no longer measure the published task
+(AGR-152's admission rule), so the 12 are excluded rather than approximated. Porting them later is a
+task of its own: an evaluator venv, `pyarrow`, a parquet download and a second trust boundary.
+
+**Admission run.** `PILOT_RUN=admit PILOT_TASKS=all PILOT_JOBS=2 pilot.sh grade-admit` — both
+controls per task on one image pull, a worker pool, the verdict of each task written to
+`$PILOT_OUT/controls/admit.json` as it lands (`PILOT_RESUME=1` continues an interrupted sweep).
+
+**Cost and time of the full run** (AGR-152: arms `none` + `baseline` + `head`, 1 draw), from the
+pilot's measured per-run figures — $0.0617 / 8.7 min for a `none` run, $0.0657 / 8.7 min for
+`baseline`, $0.0577 / 8.3 min for `head`, 28.6 model requests per run:
+
+| | Per task (3 arms) | **18 runnable (the plan)** | 30 tasks (the roster) |
+|---|---|---|---|
+| Agent runs | 3 | **54** | 90 |
+| List-price equivalent | $0.185 | **$3.33** | $5.55 |
+| Model requests | ≈ 86 | ≈ 1 545 (515 per arm) | ≈ 2 570 (860 per arm) |
+| Agent wall time, 1 shard | 25.7 min | **7.7 h** | 12.8 h |
+| Agent wall time, 2 shards | — | 3.9 h | 6.4 h |
+| Patches to grade | 3 | 54 → 2.0 h (**1.0 h on 2 workers**) | 90 → 3.3 h (1.7 h on 2 workers) |
+| Ceiling (`--deadline-sec` 3600) | 3 h | 54 h | 90 h |
+
+**Grading is no longer the expensive half — Rosetta made it cheap.** Measured from the admission
+sweep's own artifacts (`console.log` created to `reward.txt` written, 60 patches under Rosetta
+against 50 under QEMU):
+
+| Backend | Median per patch | Mean | Slowest | 57 patches |
+|---|---|---|---|---|
+| QEMU | 4.4 min | 15.2 min | 82.7 min (hit the 1 h timeout) | ≈ 13.7 h |
+| **Rosetta** | **1.5 min** | **2.8 min** | 14.3 min | **2.5 h** |
+
+The paid run's patches resemble the reference patch (they change source), and across the admitted
+tasks a Rosetta reference control took a median of 1.6 min and a mean of 2.2 min, so 54 patches are
+≈ 2.0 h of container time, ≈ 1.0 h on two workers. The whole run on one shard is therefore
+**≈ 8.7 h**, on two shards **≈ 4.9 h**.
+
+- **The third arm is a third of the total.** On the 18 runnable tasks it adds $1.18 and 2.6 h over a
+  two-arm plan, and it buys the one comparison two
+  arms cannot make — whether this plan's skill beats the skill at `4fae61d`, which is the only
+  place the pilot saw a difference (`baseline` 2/3 against `head` 3/3).
+- **Cost stays the easy part.** Even the full 30 would be $5.55 — exactly 10× the paid pilot's
+  $0.555 for 10× the tasks on the same three arms. The real limit is OpenCode Go's plan allowance,
+  not money.
+- **Grading is now the larger half:** 3 patches per task instead of 2, and ~9 min each on this host.
+- **Request cap.** `pilot.sh` sizes `PILOT_MAX_REQUESTS` as 300 × the tasks the run selects, per arm
+  (9 000 for the whole roster against ~860 actually spent). The old fixed 900 would have cut each
+  30-task arm short around its 29th task — a silently truncated measurement.
+
+**How much of this can run at once on this host.** Colima is the ceiling: 6 vCPU, 12 GiB, 100 GB
+disk. One agent container asks for `--cpus=4` and `--memory=8g`, and one grader for `--cpus=2` and
+`--memory=8g`, so the honest numbers are:
+
+- **One run at a time is the safe configuration.** Its three arms are sequential by design
+  (`run_arms` loops them), so a 30-task run is 12.8 h of agent time plus 6.8 h of grading.
+- **Two shards are the practical maximum**, and they already oversubscribe: 2 × 4 = 8 vCPU of 6 and
+  2 × 8 = 16 GiB of 12. Memory is a cap rather than a reservation and Pi itself uses ~1–2 GiB, so
+  two hold; a third shard competes with the owner's own containers. Beyond two, give the VM more
+  cores and memory rather than adding shards.
+- **Do not overlap an agent phase with grading.** `pilot.sh run` grades only after its arms finish,
+  but two parallel shards can land one shard's grading on top of another's agent phase; that is the
+  configuration most likely to produce a timing-flaky verdict.
+- **Each shard writes its own `results.graded.jsonl`.** Join them before scoring:
+  `cat ~/skill-benchmark-pilot/full*/results.graded.jsonl > all.jsonl && run.py score all.jsonl`.
+
+**Start command for the full run** (after admission, three arms, 1 draw):
+
+```sh
+cd ~/Apps/skill-memory-bank
+bash tools/skill_benchmark/pilot/pilot.sh login            # once, if the dedicated login is gone
+PILOT_RUN=full PILOT_ARMS="none baseline head" \
+  PILOT_TASKS="$(PILOT_RUN=admitrosetta bash tools/skill_benchmark/pilot/pilot.sh admitted)" \
+  bash tools/skill_benchmark/pilot/pilot.sh run            # USES THE SUBSCRIPTION
+```
+
+Two shards side by side (each its own output dir, network and relay), then one score over both:
+
+```sh
+ids="$(PILOT_RUN=admitrosetta bash tools/skill_benchmark/pilot/pilot.sh admitted)"
+for n in 1 2; do
+  PILOT_RUN="full$n" PILOT_SHARD="$n/2" PILOT_ARMS="none baseline head" PILOT_TASKS="$ids" \
+    bash tools/skill_benchmark/pilot/pilot.sh run &
+done; wait
+cat ~/skill-benchmark-pilot/full*/results.graded.jsonl > /tmp/all.jsonl
+python3 tools/skill_benchmark/run.py score /tmp/all.jsonl
+```
+
+`PILOT_TASKS=all` would include any task the controls rejected, so the run is started from
+`pilot.sh admitted`, which reads the ids out of the admission record, not with `all`.
+
+**Grading, not the network, is the second half of the run.** A 2 GB task image lands in ~70 s, so
+pulls are noise; the verifiers are the cost. The admission sweep ran on `vmType: vz` with
+`rosetta: false`, so every `linux/amd64` verifier went through QEMU user-mode emulation on 6 vCPUs
+shared with the operator's other containers: ~9 min per patch with 2 workers, in line with the pilot
+(Lua 10 s, Clojure 1.5 min, Julia 14 min). Sixty control patches were therefore ≈ 4.5 h with 2
+workers. **Rosetta has since been turned on** (AGR-153, 2026-12-15 08:14: `rosetta: true`, the
+`rosetta` binfmt handler enabled and `qemu-x86_64` disabled), so the per-patch figure above is the
+QEMU baseline and the re-run measures the new one.
+
+- **Ceiling.** The verifier's own `timeout 3600` caps a patch at 1 h, so a task whose suite hangs
+  costs 2 h for its two controls.
+- **What caps `--jobs` moved.** Task images are 1.6–6.3 GB and `admit` drops each one again after
+  grading it, but `--jobs` of them are in flight at once; with ~19 GB free, four workers took the
+  Docker VM down to 7 GB, close enough to breaking the operator's other containers that the sweep
+  went back to two. After the build cache was cleared there is ~36 GB free, so disk is no longer the
+  limit — the 12 GiB of VM memory against `--memory=8g` per grader is, and whether to raise it is
+  the owner's call.
+- **An admission is only valid on the backend it was measured on, and the grader now enforces it.**
+  Every verdict stores its `backend`, and a sweep refuses to add verdicts to a record measured on
+  another one, to add labelled verdicts to an unlabelled record, or — with or without `--resume` —
+  to overwrite another backend's record wholesale. `PILOT_BACKEND` sets the label
+  and `PILOT_ASSUME_BACKEND` adopts a record written before the label existed; neither is guessed
+  from the host, because a wrong label is worse than none. The `flexichains.jl-229` episode is the
+  mistake this prevents, in miniature: a QEMU result "confirmed" by a Rosetta one.
+- **A rejection from a parallel sweep is not final.** Workers compete for the emulated CPU and some
+  acceptance suites are timing-sensitive, so every rejection is re-checked with `PILOT_JOBS=1`
+  before it is recorded (README § Admission). Each control keeps `console.log`, the verifier's
+  `report.json` and `applied-paths.txt`, so a 0 can be read rather than guessed at.
+
+**What the ported roster does not make comparable.** Three limits on reading the full run's numbers,
+none of which the arms differ in:
+
+- The run covers 30 of upstream's 42 tasks, minus whatever the controls reject, so its solve rate is
+  not upstream's 42-task figure. The comparison that holds is arm against arm on the same tasks.
+- The 11 rejections are not spread evenly across languages: every Elixir and Erlang task is out and
+  four of five Julia tasks, so the set leans towards F# (8 of 19). A per-language reading of the
+  result is not available; a per-task one is, and admission records the reason for each.
+- The agent container carries `bash, git, jq, node, python3` and nothing else, so for most of these
+  ten languages the agent cannot build or test the repository and edits blind. Both arms are equally
+  blind, which keeps the comparison fair, but the absolute solve rate is below what the published
+  study measured, where the coder worked from the task's own image. The pilot's `head` arm still
+  solved 3/3 that way.
+
+### The admitted set: 18 of 30, measured under Rosetta
+
+**Authoritative record:** `~/skill-benchmark-pilot/admitrosetta/controls/admit.json` — 30 verdicts,
+19 admitted under Rosetta, of which **18 are runnable**: `phranck__tuikit-53` passed both controls
+and is out anyway, because `github.com/phranck/tuikit` no longer exists and the agent cannot clone
+the base tree. Admission now asks the remote before grading (below), so that cannot recur silently.
+Every one of the other 18 base commits was confirmed present. The QEMU record under `PILOT_RUN=admit` is the
+backend's history and is never merged into it; `grade.py` refuses to put two backends in one record.
+The ids come out of the record, not out of this document:
+
+```sh
+PILOT_RUN=admitrosetta bash tools/skill_benchmark/pilot/pilot.sh admitted
+```
+
+| Admitted | | Admitted | | Rejected | Why |
+|---|---|---|---|---|---|
+| ~~`phranck__tuikit-53`~~ | Swift | `almartin82__njschooldata-278` | R | `agentjido__jido-153` | Elixir: `mix compile` segfaults |
+| `jeong-sik__masc-4997` | OCaml | `pharmaverse__admiraldev-548` | R | `agentjido__req_llm-887` | Elixir: 0/147 required tests |
+| `jeong-sik__masc-1250` | OCaml | `ohdsi__cohortconstructor-696` | R | `agentjido__req_llm-543` | Elixir: 0/159 required tests |
+| `brandonchinn178__kdl-hs-20` | Haskell | `sudo-tee__opencode.nvim-367` | Lua | `agentjido__req_llm-898` | Elixir: 0/459 required tests |
+| `frank-fs__frank-179` | F# | `coder__claudecode.nvim-290` | Lua | `jvoegele__bond-48` | Elixir: segfaults |
+| `scottarbeit__grace-173` | F# | `kuhumcst__dannet-199` | Clojure | `tv-labs__lua-285` | Elixir: 0/84 required tests |
+| `scottarbeit__grace-136` | F# | `ark-ecs__ark.jl-625` | Julia | `widgrensit__asobi-259` | Erlang: 5/42 required tests |
+| `scottarbeit__grace-800` | F# | | | `mit-lae__idealgasthermo.jl-11` | Julia: needs `StaticArrays`, absent offline |
+| `fsprojects__fsharp.control.taskseq-380` | F# | | | `tulipaenergy__tulipaenergymodel.jl-1653` | Julia: the build needs network |
+| `neftedollar__fslangmcp-202` | F# | | | `garrekstemo__transfermatrix.jl-111` | Julia: the build needs network |
+| `razzmatazz__csharp-language-server-346` | F# | | | `penelopeysm__flexichains.jl-229` | Julia: fails to precompile under Rosetta |
+| `tw0po1nt__fshttp.studio-111` | F# | | | | |
+
+By language, of the 18 that run: **F# 8/8, R 3/3, Lua 2/2, OCaml 2/2, Clojure 1/1, Haskell 1/1,
+Julia 1/5, Swift 0/1** (admitted but unrunnable), **Elixir 0/6, Erlang 0/1.**
+
+**Admission did not prove a task was runnable, and now it does.** A control is graded inside the
+pinned image, where the sources already are; the agent instead clones the public repository in
+`--phase prepare`. `phranck__tuikit-53` scored 0 and 1 like any admitted task and then failed the
+paid run's first `git fetch` with `Repository not found`. Two fixes, both tested:
+
+- **Admission asks the remote first.** `git ls-remote` on the task's repository, before any image is
+  pulled: an unreachable source is recorded as `source: unreachable: …`, not admitted, and not
+  graded. It is not treated as a proven verdict — the repository may come back — so the next sweep
+  asks again rather than carrying a stale rejection
+  (`test_an_unreachable_source_is_not_admitted_and_is_not_graded`,
+  `test_an_unreachable_source_is_asked_again_on_the_next_sweep`).
+- **`prepare` survives a task it cannot seed.** It prints `UNSEEDABLE <task>`, leaves the task out,
+  and the agent phase skips whatever has no seed; the run stops only if nothing could be seeded.
+  One dead link used to cost a restart of every arm — the price of this one was a full restart of
+  the paid run (`test_prepare_leaves_out_a_task_whose_repository_is_gone`,
+  `test_the_agent_phase_skips_a_task_that_was_never_seeded`).
+
+**Under Rosetta only two things fail, and neither is the emulator.** The BEAM virtual machine
+segfaults whatever the backend, and four Julia tasks fall over — three because the grader denies
+them the network their build wants, one (`flexichains.jl-229`) because Rosetta itself cannot
+precompile its packages. Everything QEMU killed with a compiler crash came back, without a single
+exception: all eight F#, Swift, the second OCaml task, Haskell.
+
+**That is the finding of the admission phase.** Under QEMU the host backend was the dominant
+variable of admission — it decided 11 of 30 tasks on its own, and it decided them by crashing
+compilers rather than by anything about the task. Under Rosetta the task is the variable again:
+what fails now fails for a reason the task carries (a VM that segfaults, a dependency that is not
+in the image). A control therefore measures the backend as much as the task, in both directions, and
+a verdict is only meaningful with its backend attached — which is why `grade.py` now stores it and
+refuses to mix two.
+
+**QEMU baseline, 2026-12-15 — all 30 decided: 9 admitted, 21 rejected.** Each task's two controls,
+`empty` must be 0 and `reference` 1. Record: `~/skill-benchmark-pilot/admit/controls/admit.json`
+(`pilot.sh admitted` reads the ids out of it), now labelled `backend: qemu` so a Rosetta sweep
+cannot overwrite it. The authoritative record for the set is the Rosetta one under
+`PILOT_RUN=admitrosetta`, covering all 30; this one stays as the backend's history and is never
+merged into it.
+
+| Admitted under QEMU | Language | | Rejected under QEMU | Language | Why |
+|---|---|---|---|---|---|
+| `almartin82__njschooldata-278` | R | | `agentjido__jido-153` | Elixir | `mix compile` segfaults (139) |
+| `pharmaverse__admiraldev-548` | R | | `jvoegele__bond-48` | Elixir | same segfault (139) |
+| `ohdsi__cohortconstructor-696` | R | | `tv-labs__lua-285` | Elixir | 0/84 required tests |
+| `jeong-sik__masc-1250` | OCaml | | `agentjido__req_llm-887` | Elixir | 0/147 required tests |
+| `sudo-tee__opencode.nvim-367` | Lua | | `agentjido__req_llm-543` | Elixir | 0/159 required tests |
+| `coder__claudecode.nvim-290` | Lua | | `agentjido__req_llm-898` | Elixir | 0/459 required tests |
+| `kuhumcst__dannet-199` | Clojure | | `widgrensit__asobi-259` | Erlang | 5/42 required tests |
+| `ark-ecs__ark.jl-625` | Julia | | `frank-fs__frank-179` | F# | `dotnet build` aborts (134) |
+| `penelopeysm__flexichains.jl-229` | Julia | | `neftedollar__fslangmcp-202` | F# | same abort (134) |
+| | | | `fsprojects__fsharp.control.taskseq-380` | F# | same abort (134) |
+| | | | `razzmatazz__csharp-language-server-346` | F# | same abort (134) |
+| | | | `tw0po1nt__fshttp.studio-111` | F# | same abort (134) |
+| | | | `scottarbeit__grace-136` | F# | same abort (134) |
+| | | | `scottarbeit__grace-800` | F# | same abort (134) |
+| | | | `scottarbeit__grace-173` | F# | 0/266 required tests |
+| | | | `phranck__tuikit-53` | Swift | the compiler takes SIGILL |
+| | | | `jeong-sik__masc-4997` | OCaml | `gcc: internal compiler error` |
+| | | | `brandonchinn178__kdl-hs-20` | Haskell | `cabal build` killed at the suite's 8 GB cap (137); the serial re-check confirmed the symptom, **not the cause** — see below |
+| | | | `mit-lae__idealgasthermo.jl-11` | Julia | needs `StaticArrays`, absent offline |
+| | | | `tulipaenergy__tulipaenergymodel.jl-1653` | Julia | the build needs network (`--network=none`) |
+| | | | `garrekstemo__transfermatrix.jl-111` | Julia | the build needs network (`--network=none`) |
+
+By language under QEMU: R 3/3, Lua 2/2, Clojure 1/1, Julia 2/5, OCaml 1/2 admitted; Elixir 0/6,
+Erlang 0/1, F# 0/8, Swift 0/1, Haskell 0/1.
+
+**Rosetta re-graded 22 tasks — the 21 QEMU rejections plus `flexichains.jl-229` — and 11 of them
+came out admitted.** Back: Swift `tuikit-53`, OCaml `masc-4997`, Haskell `kdl-hs-20` and all eight
+F# tasks — the manifest labels `razzmatazz__csharp-language-server-346` F# whatever its repository
+name says. Every toolchain whose QEMU failure was a crash came back; 1 + 1 + 1 + 8 = 11.
+Still rejected: the seven BEAM tasks (six Elixir, one Erlang) and four Julia tasks — three for
+offline dependencies the grader cannot fetch, and `flexichains.jl-229`, which fails to precompile
+under Rosetta although it passed under QEMU.
+
+**Rosetta changes the set in both directions**, which is exactly why a verdict now carries its
+backend: it returns the crashes and it takes `flexichains.jl-229` away, independently re-graded in a
+clean directory on the right backend. The 9 QEMU admissions were then re-taken under Rosetta —
+8 actually graded, `flexichains.jl-229` already having its Rosetta verdict — and all 8 passed, so
+the set landed at the ceiling of 19. The authoritative composition is the section above.
+
+- **Every rejection is the host, not the task.** `applied-paths.txt` shows each gold patch applying
+  in full, so nothing was rejected because the grader stripped its fix. The causes are QEMU (BEAM
+  segfaults, .NET aborts, Swift SIGILL, a gcc ICE, and a GHC build killed for memory) and two
+  offline-dependency failures the pilot had already found.
+- **A confirmed symptom is not a confirmed cause.** `kdl-hs-20` was recorded as hitting the suite's
+  own 8 GB cap, and a same-backend serial re-check reproduced the kill — but it is admitted under
+  Rosetta at the same 8 GB, so what exhausted the cap was QEMU's own memory overhead, not the
+  task's build. The re-check proved the task really did die; it could not say why, and the write-up
+  named a cause it had not measured. Same shape as the `flexichains` mistake: the evidence was read
+  one step further than it went.
+- **Language is not the unit.** `masc-1250` (OCaml) is admitted and `masc-4997` (OCaml) rejected,
+  `ark.jl-625` (Julia) admitted and three other Julia tasks rejected. Admission stays per task.
+- **The port is faithful.** All three pilot tasks reproduce their admission through the new roster
+  and grader, and both candidates the pilot rejected reproduce their rejection.
+
+**Integrity note — one verdict was recorded against its own evidence, and the record has been
+rebuilt.** For `penelopeysm__flexichains.jl-229` the record said `reference=0` while the control's
+own `reward.txt`, `exit.txt` and `report.json` beside it said reward 1, `resolved: true`,
+`passed 13/13 required tests`. What happened, from the timestamps:
+
+- **07:15:39** — a grading of that reference control wrote reward 1 into `admit/controls/`, under
+  QEMU. Two grader processes were sharing that one `$PILOT_OUT` (a sweep was restarted under the
+  same `PILOT_RUN` before the previous one had actually exited), and controls write their verdict
+  and their evidence into the same `controls/<task>` directory. One process recorded 0, the other
+  wrote the files, and the record and the files beside it then described different runs.
+- **08:14:27** — `rosetta: true` (AGR-153); the VM restarted.
+- **08:24:46** — the "serial re-check" scored 0 with Julia precompile failures. **It ran ten minutes
+  after the backend changed, so it confirmed nothing**: it measured Rosetta against a QEMU result.
+  Calling it a confirmation was an error in this write-up, now corrected.
+
+The record was rebuilt from the artifacts on disk, task by task, preferring the admission run's own
+`controls/`: 25 verdicts came from `admit/`, 5 from `admit2/` (seeded across output directories
+during the consolidation — their evidence still lives there, which is what a disk cross-check of
+`admit/` alone will flag). Exactly one task had conflicting artifacts, the one above; `admit/` wins,
+so it is admitted on its QEMU evidence and the `admitrosetta` re-run settles it independently.
+Admitted is 9, not 8.
+
+Four fixes came out of it, all tested:
+
+- **One grader owns one output directory.** `grade.py` takes an exclusive `flock` on it for the life
+  of the process and refuses to start if another grader holds it
+  (`test_two_graders_cannot_share_one_output_dir`).
+- **One stored answer.** The admitted-id list is no longer a second file; it is read back out of the
+  record (`grade.py ids`, `pilot.sh admitted`). Two files holding the same answer cannot be replaced
+  in one step, so a reader between the two writes saw them disagree — which is how a run printed one
+  count while the list beside it held another. A test that hammered the old pair from a reader
+  thread caught that window, and it is what retired the file
+  (`test_the_admitted_ids_are_read_back_out_of_the_record`).
+- **The record is replaced atomically** (temp file + `os.replace`), so no reader parses a
+  half-written snapshot (`test_a_reader_during_the_sweep_never_sees_a_half_written_record`).
+- **`--resume` no longer carries over a control that scored neither 0 nor 1.** The first re-check of
+  this task returned `error` because the Docker daemon was briefly unreachable across the Rosetta
+  restart; a resume would have frozen that infrastructure failure into the record as a decided
+  verdict (`test_resume_does_not_carry_over_a_control_that_never_scored`).
+
+Twenty-four verdicts across eight concurrent workers now land without loss, and the count a run
+prints is the list it wrote rather than a second derivation of it
+(`test_concurrent_workers_lose_no_verdict_and_leave_the_pair_agreeing`).
+
+- **18 tasks can show a moderate effect, not only a landslide.** At 18 tasks with 1 draw, 4/18
+  against 11/18 is Fisher's exact p ≈ 0.04 and 2/18 against 8/18 is p ≈ 0.05, so a difference of the
+  size the pilot hinted at would register. It is still 18 of AGR-152's 42, and the 12 tasks that are
+  out are recorded with their reasons rather than dropped; one draw also means a task that flips on
+  rerun counts as a whole task. A second draw would double the cost to $6.66 and is the obvious next
+  lever if the first run lands ambiguous.

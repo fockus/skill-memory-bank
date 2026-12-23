@@ -10,6 +10,8 @@
 - [proportional-effortsprint2-execution-economy](plans/2026-10-07_fix_proportional-effortsprint2-execution-economy.md) — fix — proportional-effort · Sprint 2 «экономия исполнения: целевые тесты, тон по модели, замер» — progress=85% stages(done=3,in_progress=1,planned=0,total=4)
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [performance-simplification](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification — progress=85% stages(done=13,in_progress=0,planned=3,total=16)
+- [agent-economy](plans/2026-12-20_feature_agent-economy.md) — feature — agent-economy — progress=20% stages(done=1,in_progress=0,planned=4,total=5)
+- [rule-enforcement](plans/2026-12-20_feature_rule-enforcement.md) — feature — rule-enforcement — progress=19% stages(done=1,in_progress=0,planned=4,total=5)
 
 ## Next (strict order — depends)
 
@@ -17,6 +19,10 @@
 - [skill-improvements-anthropic-audit](plans/2026-05-23_feature_skill-improvements-anthropic-audit.md) — feature — skill-improvements-anthropic-audit — progress=0% stages(done=0,in_progress=0,planned=6,total=6)
 - [2026-05-24_fix_pi-compatibility-remediation](plans/2026-05-24_fix_pi-compatibility-remediation.md) — Pi Compatibility Remediation — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
 - [2026-06-23_feature_dispatcher-wiring-transports](plans/2026-06-23_feature_dispatcher-wiring-transports.md) — Capability Dispatcher Wiring + Transports — progress=0% stages(done=0,in_progress=0,planned=0,total=0)
+- [agent-economy-hosts](plans/2026-12-20_feature_agent-economy-hosts.md) — feature — agent-economy-hosts — progress=0% stages(done=0,in_progress=0,planned=8,total=8)
+- [epics](plans/2026-12-20_feature_epics.md) — feature — epics — progress=0% stages(done=0,in_progress=0,planned=3,total=3)
+- [memory-benchmark](plans/2026-12-20_feature_memory-benchmark.md) — feature — memory-benchmark — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
+- [review-policy](plans/2026-12-20_feature_review-policy.md) — feature — review-policy — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 
 ## Parallel-safe (can run now)
 
@@ -159,6 +165,12 @@ Umbrella-группа (D-31, bootstrap вручную — автоматика �
 - [codex-memory-parity](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion — progress=0% stages(done=0,in_progress=0,planned=4,total=4)
 - [2026-10-09] [plans/2026-10-09_feature_codex-memory-parity.md](plans/2026-10-09_feature_codex-memory-parity.md) — Codex memory and lifecycle completion
 - [2026-12-13] [plans/2026-12-13_fix_performance-simplification.md](plans/2026-12-13_fix_performance-simplification.md) — fix — performance-simplification
+- [2026-12-20] [plans/2026-12-20_feature_agent-economy.md](plans/2026-12-20_feature_agent-economy.md) — feature — agent-economy
+- [2026-12-20] [plans/2026-12-20_feature_agent-economy-hosts.md](plans/2026-12-20_feature_agent-economy-hosts.md) — feature — agent-economy-hosts
+- [2026-12-20] [plans/2026-12-20_feature_rule-enforcement.md](plans/2026-12-20_feature_rule-enforcement.md) — feature — rule-enforcement
+- [2026-12-20] [plans/2026-12-20_feature_memory-benchmark.md](plans/2026-12-20_feature_memory-benchmark.md) — feature — memory-benchmark
+- [2026-12-20] [plans/2026-12-20_feature_epics.md](plans/2026-12-20_feature_epics.md) — feature — epics
+- [2026-12-20] [plans/2026-12-20_feature_review-policy.md](plans/2026-12-20_feature_review-policy.md) — feature — review-policy
 <!-- /mb-active-plans -->
 
 ## Архив
