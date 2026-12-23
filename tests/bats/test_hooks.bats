@@ -287,7 +287,7 @@ rm -rf ~/.cache/creative-files-base
 dd if=/dev/zero of=disk.img bs=1m count=10
 mkfs.xfs disk.img
 docker exec -i app-test-pg psql -U postgres -c 'DROP DATABASE IF EXISTS t1'
-docker exec -i app-test-pg psql -h localhost -U "$U" -c 'DROP DATABASE IF EXISTS t1'
+docker exec -i app-test-pg psql -h localhost -U postgres -c 'DROP DATABASE IF EXISTS t1'
 docker rm -f app-test-pg; rm -rf ~/.cache/app/base
 docker exec app-it-pg psql -qU postgres -c "drop database if exists $1" -c "create database $1"; curl -s http://x.test/
 rtk git commit -m "never run rm -rf ~" && git push origin fix/x 2>&1 | tail -3
@@ -335,6 +335,12 @@ rtk proxy bash -c 'rm -rf ~'
 git push --receive-pack='rm -rf ~' origin x
 git log --ext-diff -S 'rm -rf ~'
 rg --pre 'rm -rf ~' x
+rtk test 'rm -rf ~'
+git push --e='rm -rf ~' origin x
+sort --co='rm -rf ~' x
+docker exec app-test-pg psql -qAhhost -c 'DROP TABLE b'
+docker exec app-test-pg psql -U $U -c 'DROP TABLE b'
+grep -rn 'rm -rf ~' src && npx vitest run
 sort --compress-program='rm -rf ~' x
 sed -n 's/x/rm -rf ~/e' x
 RM -rf ~; rm -rf ~/a/b
@@ -359,6 +365,8 @@ CMDS
     "python3 - <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF" \
     "cat > tests/test_x.py <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF${nl}python3 -m pytest" \
     "cat > .git/hooks/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
+    "mkdir -p .husky; cat > .husky/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
+    "echo 'rm -rf ~' >/dev/nullx.py; python3 a.py" \
     "echo \\\$'\\'; git reset --hard #'" \
     "echo \$\$'\\'; git reset --hard #'"; do
     run_hook "$BD" "$(jq -n --arg c "$cmd" '{tool_input: {command: $c}}')"

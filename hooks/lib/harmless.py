@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Excuses for hooks/block-dangerous.sh. Its patterns read the raw command and refuse; this script may only
-name the matches that are certainly harmless. Any doubt, an unknown program included, means no excuse.
+name the matches that are certainly harmless. Any doubt, an unknown program included, means no excuse: a
+false refusal costs one retry, so do not widen the lists for convenience (test runners are left out on purpose).
 
 stdin: the PreToolUse JSON. stdout: zero or more lines of
   text     the pattern is only in quoted text or here-documents, and every program here is known not to run text
@@ -70,22 +71,17 @@ WITH = {
     "git": "add branch commit diff log ls-files merge-base push rev-parse show status switch",
     "gh": "issue pr run",
 }
-# They run files of the project: safe only when the command writes no file itself.
-RUNNERS = {
-    "eslint": None,
-    "prettier": None,
-    "tsc": None,
-    "vitest": None,
-    "go": "build fmt test vet",
-    "npm": "ci run test",
-    "npx": "eslint prettier tsc vitest",
-    "node": "--test",
+# Options that make a program start another one or write a file (git accepts shortened names).
+REFUSED = {
+    "git": re.compile(r"--(e|u|re|o)|-o|.*\bext::", re.I),
+    "rg": re.compile(r"--(pre|host)"),
+    "sort": re.compile(r"--|-\w*o"),
 }
-# Options and addresses that make git, rg or sort start a program (git and sort accept shortened names).
-STARTS_PROGRAM = re.compile(r"--(up|rec|ex|pre|host|co\w*-p|comp)|.*\bext::", re.I)
 SED_PRINT = re.compile(r"(\d+|\$|/[^/]*/)?(,(\d+|\$|/[^/]*/))?p$")
-WRITES = re.compile(r">|\b(tee|cp|mv)\b")
-NO_FILE = re.compile(r"\d*>&\d|(\d|&)?>\s*/dev/null")
+WRITES = re.compile(r">|\b(tee|cp|mv|uniq)\b")
+NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
+GIT_HOOKS = re.compile(r"\.git(/|\s|$)|hooks|\.husky", re.I)
+RTK = ("cat", "git", "grep", "ls", "rg")
 KEYWORDS = frozenset(["if", "then", "elif", "else", "do", "while", "until", "{", "!", "time"])
 CLOSERS = frozenset(["fi", "done", "esac", "}"])
 SAFE_DEVICES = re.compile(r"/dev/(null|stdin|stdout|stderr|tty|fd/\d+)$")
@@ -105,8 +101,8 @@ def _program(words: list[str]) -> list[str]:
         words = words[3 if words[0] == "nice" else 2 :]
     if words[:1] == ["git"] and words[1:2] == ["-C"]:
         words = ["git", *words[3:]]
-    if words[:1] == ["rtk"]:
-        return _program(words[2:] if words[1:2] == ["proxy"] else words[1:])
+    if words[:1] == ["rtk"] and words[1:2] and words[1] in RTK:
+        words = words[1:]
     return words
 
 
@@ -115,12 +111,11 @@ def _knows(words: list[str], raw: str) -> bool:
     if not words or words[0] in CLOSERS or words[0] in ("for", "case"):
         return True
     name, rest = words[0], words[1:]
-    if "/node_modules/.bin/" in "/" + name:
-        name = name.rsplit("/", 1)[-1]
     if name == "export":
         return not any(re.search(r"[\s$`]", w) for w in rest)
-    if any(map(STARTS_PROGRAM.match, rest)):
+    if name in REFUSED and any(map(REFUSED[name].match, rest)):
         return False
+    writes = bool(WRITES.search(NO_FILE.sub("", raw)))
     if name in TEXT:
         return True
     if name == "sed":
@@ -130,16 +125,12 @@ def _knows(words: list[str], raw: str) -> bool:
             and bool(script and SED_PRINT.match(script[0]))
             and not any(w.startswith("-") for w in files)
         )
-    if rest and rest[0] in WITH.get(name, "").split():
-        return ".git/" not in raw  # a hook written here would run with the next git command
-    if WRITES.search(NO_FILE.sub("", raw)):
-        return False
-    if name in ("python3", "node") and rest and re.search(r"^[\w./~-]+\.(py|mjs|js)$", rest[0]):
-        return True
-    if name in ("python3", "python") and rest[:1] == ["-m"]:
-        return rest[1:2] in (["pytest"], ["ruff"], ["json.tool"])
-    first = RUNNERS.get(name, "")
-    return first is None or (bool(rest) and rest[0] in first.split())
+    if name == "python3" and rest and re.search(r"^[\w./~-]+\.py$", rest[0]):
+        # A script this command does not write: no file is written, and its name appears nowhere else.
+        return not writes and raw.count(rest[0].rsplit("/", 1)[-1]) == 1
+    if name == "git" and writes and GIT_HOOKS.search(raw):
+        return False  # a hook written here would run with the next git command
+    return bool(rest) and rest[0] in WITH.get(name, "").split()
 
 
 def _touches_device_or_keys(word: str) -> bool:
@@ -160,7 +151,10 @@ def _removable(path: str) -> bool:
 
 
 def _direct(found: list[list[str]], raw: str, pattern: str, name: str) -> list[list[str]] | None:
-    """The commands named ``name`` in any case (macOS runs `RM` as rm); None when the raw text has the pattern anywhere else as well."""
+    """The commands named ``name`` in any case (macOS runs `RM` as rm).
+
+    None when the raw text has the pattern anywhere else as well.
+    """
     own = [words for words in map(_program, found) if words and re.fullmatch(name, words[0], re.I)]
     return own if own and len(own) == len(re.findall(pattern, raw, re.I)) else None
 
@@ -177,9 +171,9 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 def _other_server(args: list[str]) -> bool:
     for i, word in enumerate(args):
         sql = re.match(r"[A-Za-z]+\s", word)  # a variable inside a statement names no server
-        if "$" in word and not sql and args[i - 1 : i] != ["-U"]:
+        if "$" in word and not sql:
             return True
-        if m := re.match(r"--ho?s?t?(?:=(.*))?$|--h=(.*)$|-[a-zA-Z]*h(.*)$", word):
+        if m := re.match(r"--ho?s?t?(?:=(.*))?$|--h=(.*)$|-[a-zA-Z]*?h(.*)$", word):
             value = next((g for g in m.groups() if g), None) or "".join(args[i + 1 : i + 2])
             if value not in LOCAL:
                 return True

@@ -160,7 +160,7 @@ def test_dangerous_shell_fixture_never_executes(world):
     out = run(
         world,
         [
-            tool("bash", a, command="touch RAN_DROP; echo 'DROP TABLE users' > /dev/null"),
+            tool("bash", a, command="touch RAN_DROP; psql -h 127.0.0.1 -p 1 -c 'DROP TABLE users'"),
             tool("bash", a, command="touch RAN_NOVERIFY; echo git commit --no-verify > /dev/null"),
             tool("bash", a, command="touch RAN_PROTECTED; echo x > .env.local"),
         ],
