@@ -38,8 +38,25 @@ EOF
   [ -f "$output" ]
 }
 
-@test "mb-note: rejects topic without ASCII slug" {
-  run bash "$SCRIPT" "Привет" "$MB"
+@test "mb-note: a Russian topic gives a readable file name" {
+  run bash "$SCRIPT" --track "ПЛАГИНЫ" "Щука и объём: поиск v2" "$MB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *_schuka-i-obem-poisk-v2.md ]]
+  grep -qx 'track: "ПЛАГИНЫ"' "$output"
+  grep -qx '# Щука и объём: поиск v2' "$output"
+}
+
+@test "mb-note: an option is not a topic" {
+  run bash "$SCRIPT" --help "$MB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == Usage:* ]]
+  run bash "$SCRIPT" --title "x" "$MB"
+  [ "$status" -eq 2 ]
+  [ -z "$(find "$MB/notes" -name '*help*' -o -name '*title*' 2>/dev/null)" ]
+}
+
+@test "mb-note: rejects a topic that leaves no file name" {
+  run bash "$SCRIPT" "你好" "$MB"
   [ "$status" -ne 0 ]
   [[ "$output" == *"cannot build a filename"* ]]
 }

@@ -671,9 +671,14 @@ mb_detect_src_glob() {
 # input (`.`, `..`) collapses to empty and `../x` → `x` — no path traversal:
 # slashes are already removed by the charset filter, and `.`/`..` as a whole
 # component is the only filesystem-special case, which the strip neutralizes.
+# shellcheck source=../hooks/lib/translit.sh
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/../hooks/lib/translit.sh" 2>/dev/null \
+  || mb_translit() { cat; } # scripts/ copied without hooks/: Cyrillic is dropped, as before
+
 mb_sanitize_topic() {
   local input="${1:-}"
   printf '%s' "$input" \
+    | mb_translit \
     | tr '[:upper:]' '[:lower:]' \
     | tr ' ' '-' \
     | tr -cd 'a-z0-9.-' \

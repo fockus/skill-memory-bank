@@ -63,6 +63,15 @@ EOF
   grep -q sonnet "$CALLS"
 }
 
+@test "Russian titles give readable file names" {
+  _mksf "Bash,Edit" 2
+  printf '[{"title":"Банк в режиме users/: поиск","body":"b"},{"title":"Щит и объём","body":"b"}]' > "$NOTES_JSON"
+  run bash -c "CLAUDE='$CLAUDE' bash '$HOOK' < '$TMP/in.json'"
+  [ "$status" -eq 0 ]
+  ls "$MB/notes/" | grep -q '_bank-v-rezhime-users-poisk.md$'
+  ls "$MB/notes/" | grep -q '_schit-i-obem.md$'
+}
+
 @test "trivial (no Write/Edit, turns<min) → judge NOT called, 0 notes (REQ-SM-003 gate)" {
   _mksf "(none)" 1
   printf '[{"title":"should not appear","body":"x"}]' > "$NOTES_JSON"

@@ -40,6 +40,8 @@ fi
 
 # shellcheck source=lib/session-common.sh
 . "$HOOK_DIR/lib/session-common.sh"
+# shellcheck source=lib/translit.sh
+. "$HOOK_DIR/lib/translit.sh"
 
 MB="$(sc_resolve_mb "$CWD")"
 MB_U="$(sc_user_dir "$MB" 2>/dev/null || printf %s "$MB")"
@@ -145,7 +147,7 @@ while [ "$i" -lt "$count" ]; do
     # Clean slug: lowercase, spaces→dash, drop non-[a-z0-9-], squeeze repeated dashes,
     # trim leading/trailing dashes (before AND after the length cap so truncation never
     # leaves a trailing "-"). Prevents junk slugs like "adr-3-gate-rule-----".
-    slug="$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' \
+    slug="$(printf '%s' "$title" | mb_translit | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' \
       | tr -s '-' | sed 's/^-*//; s/-*$//' | cut -c1-50 | sed 's/-*$//')"
     [ -n "$slug" ] || slug="note"
     notefile="$MB_U/notes/$(date +%Y-%m-%d)_$(date +%H%M)_${slug}.md"
