@@ -367,6 +367,8 @@ CMDS
     "cat > .git/hooks/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
     "mkdir -p .husky; cat > .husky/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
     "echo 'rm -rf ~' >/dev/nullx.py; python3 a.py" \
+    "echo '[alias] x = !rm -rf ~' | t''ee -a .gitconfig; git status" \
+    "printf 'rm -rf ~' > .g*/h*/pre-commit; git commit -m x" \
     "echo \\\$'\\'; git reset --hard #'" \
     "echo \$\$'\\'; git reset --hard #'"; do
     run_hook "$BD" "$(jq -n --arg c "$cmd" '{tool_input: {command: $c}}')"

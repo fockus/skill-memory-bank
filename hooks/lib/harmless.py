@@ -78,9 +78,8 @@ REFUSED = {
     "sort": re.compile(r"--|-\w*o"),
 }
 SED_PRINT = re.compile(r"(\d+|\$|/[^/]*/)?(,(\d+|\$|/[^/]*/))?p$")
-WRITES = re.compile(r">|\b(tee|cp|mv|uniq)\b")
+WRITERS = ("tee", "cp", "mv", "uniq")
 NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
-GIT_HOOKS = re.compile(r"\.git(/|\s|$)|hooks|\.husky", re.I)
 RTK = ("cat", "git", "grep", "ls", "rg")
 KEYWORDS = frozenset(["if", "then", "elif", "else", "do", "while", "until", "{", "!", "time"])
 CLOSERS = frozenset(["fi", "done", "esac", "}"])
@@ -106,7 +105,7 @@ def _program(words: list[str]) -> list[str]:
     return words
 
 
-def _knows(words: list[str], raw: str) -> bool:
+def _knows(words: list[str], writes: bool) -> bool:
     words = _program(words)
     if not words or words[0] in CLOSERS or words[0] in ("for", "case"):
         return True
@@ -115,7 +114,6 @@ def _knows(words: list[str], raw: str) -> bool:
         return not any(re.search(r"[\s$`]", w) for w in rest)
     if name in REFUSED and any(map(REFUSED[name].match, rest)):
         return False
-    writes = bool(WRITES.search(NO_FILE.sub("", raw)))
     if name in TEXT:
         return True
     if name == "sed":
@@ -125,11 +123,10 @@ def _knows(words: list[str], raw: str) -> bool:
             and bool(script and SED_PRINT.match(script[0]))
             and not any(w.startswith("-") for w in files)
         )
+    if writes:
+        return False  # git hooks, git config, a script: what is written here could run at once
     if name == "python3" and rest and re.search(r"^[\w./~-]+\.py$", rest[0]):
-        # A script this command does not write: no file is written, and its name appears nowhere else.
-        return not writes and raw.count(rest[0].rsplit("/", 1)[-1]) == 1
-    if name == "git" and writes and GIT_HOOKS.search(raw):
-        return False  # a hook written here would run with the next git command
+        return True
     return bool(rest) and rest[0] in WITH.get(name, "").split()
 
 
@@ -208,7 +205,8 @@ def excuses(raw: str, cwd: str = "") -> list[str]:
     found = commands(raw)
     words = [w for command in found for w in command]
     out = []
-    if all(_knows(c, raw) for c in found) and not any(map(_touches_device_or_keys, words)):
+    writes = ">" in NO_FILE.sub("", raw) or any(p and p[0] in WRITERS for p in map(_program, found))
+    if all(_knows(c, writes) for c in found) and not any(map(_touches_device_or_keys, words)):
         out.append("text")
     removals = _direct(found, raw, r"\brm\s+-\w*r\w*f", "rm")
     if removals and all(
