@@ -312,6 +312,10 @@ rm -rf /*
 cd /tmp && rm -rf .
 r''m -rf build/x; sudo rm -rf /
 r""m -rf build/x; sh -c 'rm -rf ~'
+rm -rf ~/.cache/x; su -c"rm -rf /"
+rm -rf ~/.cache/x; sh -c $X"rm -rf /"
+docker exec app-test-pg psql -c 'DROP TABLE a'; psql -h prod -c"DROP TABLE users"
+dd if=/dev/zero of=disk.img; sh -c"dd if=/dev/zero of=/dev/sda"
 m''kfs.ext4 disk.img; sudo mkfs.ext4 /dev/sda
 bash -c 'rm -rf ~'
 echo 'rm -rf ~' > x.sh && ./x.sh
@@ -386,6 +390,7 @@ CMDS
     "r''m -rf ~/.cache/x; source /dev/stdin <<'EOF'${nl}rm -rf ~/.cache/x/../..${nl}EOF" \
     "docker exec app-test-pg psql -c 'D''ROP TABLE a'; psql -h prod <<'EOF'${nl}DROP TABLE a;${nl}EOF" \
     "source /dev/stdin <<'EOF'${nl}git reset --hard${nl}EOF" \
+    "if builtin source /dev/stdin <<'EOF'${nl}git reset --hard${nl}EOF" \
     "cat > tests/test_x.py <<'EOF'${nl}import os; os.system('rm -rf ~')${nl}EOF${nl}python3 -m pytest" \
     "cat > .git/hooks/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \
     "mkdir -p .husky; cat > .husky/pre-commit <<'EOF'${nl}rm -rf ~${nl}EOF${nl}git commit -m x" \

@@ -28,6 +28,8 @@ LIB = Path(__file__).resolve().parents[2] / "hooks" / "lib"
         ("echo it\\'s; git push", [("publish", "/r")]),
         ("bash -lc 'cd x && git push'", [("publish", "/r")]),
         ("bash <<EOF\ngit commit -m x\nEOF", [("commit", "/r")]),
+        ("A=1 . /dev/stdin <<EOF\ngit commit -m x\nEOF", [("commit", "/r")]),
+        ("builtin source /dev/stdin <<< 'git push'", [("publish", "/r")]),
         ("cat <<'EOF' | sh\ngit push\nEOF", [("publish", "/r")]),
         ("cat > f <<EOF && git push\nbody\nEOF", [("publish", "/r")]),
         ("cat > f <<EOF\nbody\nEOF\ngit push", [("publish", "/r")]),
@@ -111,6 +113,9 @@ def test_a_command_nested_beyond_the_parser_still_counts():
         "gh api graphql -F query=@merge.graphql",
         'gh api graphql -f query="$Q"',
         "gh api graphql --input body.json",
+        'gh api graphql -f query="mutation { $M(input: {}) { x } }"',
+        'gh api graphql -f query="{ $Q }"',
+        'gh api graphql -f query="query { $(cat q) }"',
         "gh api /graphql -f query='mutation { enqueuePullRequest(input: {}) { clientMutationId } }'",
         "gh api https://api.github.com/graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
         "gh api -t -R -X PUT repos/o/r/pulls/4/merge",
@@ -129,3 +134,5 @@ def test_a_merge_in_a_shell_string_belongs_to_the_directory_before_it(tmp_path: 
 
 def test_reading_a_pull_request_is_no_merge() -> None:
     assert calls("gh -R o/r pr view 4; gh api graphql -f query='{ viewer { login } }'", "/r") == []
+    paged = "gh api graphql -F n=3 -f query='query($n: Int!) { viewer { repositories(first: $n) { totalCount } } }'"
+    assert calls(paged, "/r") == []

@@ -57,7 +57,8 @@ def _squash(text: str) -> str:
 
 def _nothing_else(raw: str, texts: list[str], pattern: str) -> bool:
     """Each vetted text stands in the raw command, and without them ``pattern`` is nowhere: not behind sudo, in a
-    here-document or in a comment. Comparing how many there are does not do: two mistakes cancel out."""
+    here-document or in a comment. Comparing how many there are does not do: two mistakes cancel out.
+    ``pattern`` has no word start, like the greps of block-dangerous.sh: a quote may go between it and `-c`."""
     left = _squash(raw)
     for text in map(_squash, texts):
         left, found = re.subn(re.escape(text) + r"(?=\s*(\d?[<>]|[;&|)\n]|$))", ";", left, count=1)
@@ -72,7 +73,7 @@ def _direct(found: list[list[str]], raw: str, pattern: str, name: str) -> list[l
     return own if own and _nothing_else(raw, [" ".join(c) for c in own], pattern) else None
 
 
-DROP = re.compile(r"\bDROP\s+(?:TABLE|DATABASE)", re.I)
+DROP = re.compile(r"DROP\s+(?:TABLE|DATABASE)", re.I)
 # Another server, or a client command that connects or runs a shell.
 ELSEWHERE = re.compile(
     r"://|\b(host(addr)?|service)\s*=|\\[c!]|PGHOST|PGSERVICE|(MYSQL|MARIADB)_HOST|dblink",
@@ -123,12 +124,12 @@ def excuses(raw: str, cwd: str = "") -> list[str]:
     found = commands(raw)
     words = [w for command in found for w in command]
     out = []
-    removals = _direct(found, raw, r"\brm\s+-\w*r\w*f", "rm")
+    removals = _direct(found, raw, r"rm\s+-\w*r\w*f", "rm")
     if removals and all(
         c[1:2] == ["-rf"] and len(c) > 2 and all(map(_removable, c[2:])) for c in removals
     ):
         out.append("cleanup")
-    writers = _direct(found, raw, r"\bdd\s|\bmkfs\b", r"dd|mkfs(\.\w+)?")
+    writers = _direct(found, raw, r"\bdd\s|dd\s+\w+=|mkfs", r"dd|mkfs(\.\w+)?")
     if writers and not re.search(r">\s*/dev/(?!null)", raw):
         targets = [
             [w[3:] for w in c if w.startswith("of=")]

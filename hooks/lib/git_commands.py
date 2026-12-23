@@ -24,6 +24,13 @@ def _name(word: str) -> str:
     return word.lstrip("\\").rsplit("/", 1)[-1]
 
 
+def _sources(words: list[str]) -> bool:
+    """`source` or `.`, also after a keyword, a variable or `builtin`: its file or here-document runs."""
+    lead = r"if|then|elif|else|do|while|until|!|\{|time|builtin|command|\w+=.*"
+    first = next((w for w in words if not re.fullmatch(lead, w, re.S)), "")
+    return first in ("source", ".")
+
+
 def _heredoc(text: str, i: int) -> tuple[str, bool, int]:
     """Delimiter of the `<<` at i, whether its body is expanded, and the position after it."""
     m = re.compile(r"<<-?[ \t]*((?:\\.|'[^']*'|\"[^\"]*\"|[^\s'\"\\<>|&;()])+)").match(text, i)
@@ -121,10 +128,7 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             docs += [(doc, expands)] if doc else []
         elif ch == "\n":
             end_command()
-            runs = any(
-                cmd[:1] in (["source"], ["."]) or any(_name(w) in RUNNERS for w in cmd)
-                for cmd in out[line:]
-            )
+            runs = any(_sources(cmd) or any(_name(w) in RUNNERS for w in cmd) for cmd in out[line:])
             i += 1
             for doc, expands in docs:
                 m = re.compile(rf"^[ \t]*{re.escape(doc)}[ \t]*$", re.M).search(text, i)
@@ -183,12 +187,16 @@ def _gh_merge(rest: list[str]) -> bool:
         return False
     if any(re.search(r"(^|/)graphql/?(\?|$)", word) for word in rest[1:]):
         text = " ".join(rest)
-        # A query from a file, stdin or an expansion cannot be read here: it counts as a merge.
+        # A query that cannot be read here counts as a merge: from a file or stdin, or put together by the shell.
+        # A read may use `$name`, which only `query(...)` can declare.
         return bool(
             re.search(
                 r"mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch", text
             )
-            or re.search(r"query=(@|[$`])|(^|\s)--input(=|\s|$)", text)
+            or re.search(
+                r"(^|\s)--input(=|\s|$)|query=(?!\s*(\{|query\b|mutation\b))|`|\$[({]", text
+            )
+            or ("$" in text and not re.search(r"query=\s*query\b[^{]*\(", text))
         )
     put = any(word.upper() in ("--METHOD=PUT", "-XPUT") for word in rest[1:]) or any(
         flag in ("--method", "-X") and value.upper() == "PUT"
@@ -212,7 +220,7 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
     merge_cwd = cwd
     for words in commands(text):
         merge_cwd = _after_literal_cd(words, merge_cwd)
-        if any(_name(w) in SHELLS for w in words):
+        if _sources(words) or any(_name(w) in SHELLS for w in words):
             for w in words:
                 if re.search(r"\s", w):
                     found += calls(w, cwd)
@@ -244,7 +252,7 @@ def calls(text: str, cwd: str) -> list[tuple[str, str]]:
 def _runs_text(words: list[str]) -> bool:
     names = [_name(w) for w in words]
     return (
-        names[0] in ("source", ".")
+        _sources(words)
         or any(n in RUNNERS for n in names)
         or (
             any(re.fullmatch(r"python[\d.]*|perl|ruby|node", n) for n in names)
