@@ -357,6 +357,8 @@ docker exec app-test-pg psql -U $U -c 'DROP TABLE b'
 grep -rn 'rm -rf ~' src && npx vitest run
 sort --compress-program='rm -rf ~' x
 sed -n 's/x/rm -rf ~/e' x
+sed -n 1p {-e,'1e rm -rf ~'} a.md
+sed -n "/$X/p" a.md; grep 'rm -rf ~' a.md
 RM -rf ~; rm -rf ~/a/b
 rm -rf ~/.SSH/keys
 cd /dev && dd if=/dev/zero of=disk2

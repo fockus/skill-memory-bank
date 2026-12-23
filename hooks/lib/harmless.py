@@ -77,7 +77,7 @@ REFUSED = {
     "rg": re.compile(r"--(pre|host)"),
     "sort": re.compile(r"--|-\w*o"),
 }
-SED_PRINT = re.compile(r"(\d+|\$|/[^/]*/)?(,(\d+|\$|/[^/]*/))?p$")
+SED_PRINT = re.compile(r"\d+(,\d+)?p$")
 WRITERS = ("tee", "cp", "mv", "uniq")
 NO_FILE = re.compile(r"(\d*>&\d|(\d|&)?>\s*/dev/null)(?=[\s;|&)]|$)")
 RTK = ("cat", "git", "grep", "ls", "rg")
@@ -125,7 +125,7 @@ def _knows(words: list[str], writes: bool) -> bool:
         return (
             rest[:1] == ["-n"]
             and bool(script and SED_PRINT.match(script[0]))
-            and not any(w.startswith("-") for w in files)
+            and not any(w.startswith("-") or EXPANDS.search(w) for w in files)
         )
     if writes:
         return False  # git hooks, git config, a script: what is written here could run at once
