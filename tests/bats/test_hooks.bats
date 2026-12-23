@@ -292,7 +292,6 @@ docker rm -f app-test-pg; rm -rf ~/.cache/app/base
 docker exec app-it-pg psql -qU postgres -c "drop database if exists $1" -c "create database $1"; curl -s http://x.test/
 rtk git commit -m "never run rm -rf ~" && git push origin fix/x 2>&1 | tail -3
 LC_ALL=C grep -rn "DROP TABLE" migrations
-SRC_DIR=/tmp/x; grep -n "rm -rf ~" a.md
 sed -n '1,20p' a.md; grep -n "rm -rf ~" a.md
 python3 scripts/board.py COMMIT "T: clean-up" "a hook refuses rm -rf ~ now"
 CMDS
@@ -343,6 +342,9 @@ GIT_EXTERNAL_DIFF=./x git diff -S 'rm -rf ~'
 export GIT_PAGER=./x; git log -S 'rm -rf ~'
 PATH=./bin; grep 'rm -rf ~' a.md
 path=./bin; grep 'rm -rf ~' a.md
+NULLCMD=sh; grep 'rm -rf ~' a.md
+O=--pre=./x; rg $O 'rm -rf ~' a.md
+for o in --pre=./x; do rg $o 'rm -rf ~' a.md; done
 git push --e='rm -rf ~' origin x
 sort --co='rm -rf ~' x
 docker exec app-test-pg psql -qAhhost -c 'DROP TABLE b'

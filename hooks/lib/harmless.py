@@ -107,13 +107,6 @@ def _program(words: list[str]) -> list[str]:
     return words
 
 
-def _shell_variable(word: str) -> bool:
-    """`S=/tmp/x` on its own: no program sees it, unless the name is in the environment already (zsh ties
-    `path` to PATH, so in any case)."""
-    m = re.match(r"(\w+)=[^\s$`]*$", word)
-    return bool(m) and m[1].upper() not in {k.upper() for k in os.environ}
-
-
 def _knows(words: list[str], writes: bool) -> bool:
     words = _program(words)
     if not words or words[0] in CLOSERS or words[0] in ("for", "case"):
@@ -121,9 +114,8 @@ def _knows(words: list[str], writes: bool) -> bool:
     name, rest = words[0], words[1:]
     if name == "export":
         return bool(rest) and all(map(SAFE_ENV.match, rest))
-    if all(map(_shell_variable, words)):
-        return True
-    if name in REFUSED and any(map(REFUSED[name].match, rest)):
+    # An argument with a variable may turn out to be such an option.
+    if name in REFUSED and any(REFUSED[name].match(w) or re.search(r"[$`]", w) for w in rest):
         return False
     if name in TEXT:
         return True
