@@ -65,10 +65,17 @@ case "$TOOL" in
     if [ "${MB_ALLOW_PROTECTED:-0}" = "1" ]; then
       exit 0
     fi
+    targets=()
     while IFS= read -r target; do
-      [ -z "$target" ] && continue
-      _guard_check_path "$target"
+      [ -z "$target" ] || targets+=("$target")
     done < <(extract_write_targets "$CMD")
+    # One checker process for all of them: a process per target cost seconds on a long script.
+    # Only a hit goes path by path, to name the file.
+    if [ "${#targets[@]}" -gt 0 ] && [ -n "$CHECKER" ] && ! bash "$CHECKER" "${targets[@]}" >/dev/null 2>&1; then
+      for target in "${targets[@]}"; do
+        _guard_check_path "$target"
+      done
+    fi
     printf '{}\n'
     exit 0
     ;;

@@ -5,7 +5,8 @@
 # every dispatched Task prompt (estimate: 1 token ≈ 4 chars). Persists state
 # to <bank>/.session-spend.json via scripts/mb-session-spend.sh. Reads the
 # soft / hard thresholds from pipeline.yaml:sprint_context_guard (defaults
-# 150k / 190k tokens).
+# 150k / 190k tokens). The count belongs to the session_id of the event: one
+# count for the whole bank let parallel sessions block each other.
 #
 # Bank discovery order:
 #   1. $MB_SESSION_BANK env var (explicit override, used by tests + /mb work)
@@ -45,7 +46,10 @@ if [ -z "$SPEND_SH" ] || [ ! -f "$SPEND_SH" ]; then
 fi
 
 # Lazy-init if state missing
+SID=$(echo "$INPUT" | jq -r '.session_id // empty' | tr -cd 'A-Za-z0-9_-')
+export MB_SPEND_SESSION="$SID"
 STATE="$BANK/.session-spend.json"
+[ -z "$SID" ] || STATE="$BANK/tmp/session-spend/$SID.json"
 if [ ! -f "$STATE" ]; then
   bash "$SPEND_SH" init --mb "$BANK" >/dev/null 2>&1 || exit 0
 fi

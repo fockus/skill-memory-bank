@@ -8,7 +8,7 @@ running `mb-team.sh` / `team ...`, or MB_ORCHESTRATOR=1), main thread only:
   - Edit/Write/NotebookEdit of a file inside the project tree but outside the bank is denied: the orchestrator
     delegates code as a track (`team track add <id> --followup …` after close).
   - A Bash command that writes there (see scripts/mb_team_guard_shell.py) is denied the same way.
-  - `git commit` is denied once per distinct command with the board and a pointer to `team commit`.
+  - `git commit` is denied once per session with the board and a pointer to `team commit`.
   - The first allowed tool call carries references/team-orchestrator-rules.md as additionalContext (once per
     session); an ordinary session gets nothing.
 Stop (here): reminds when the console is behind the team's decisions or over its line cap

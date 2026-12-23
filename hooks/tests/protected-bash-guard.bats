@@ -77,3 +77,19 @@ _guard() {
     echo "$output" | grep -q 'permissionDecision' || { echo "passed: $cmd"; return 1; }
   done
 }
+
+@test "bash_guard: many write targets cost one checker run, and a protected one among them is named" {
+  cmd=""
+  for i in $(seq 1 12); do cmd="$cmd echo x > out$i.txt;"; done
+  shim="$SANDBOX/bin"
+  mkdir -p "$shim"
+  printf '#!/bin/sh\ncase "$*" in *protected-check*) echo run >> "%s" ;; esac\nexec %s "$@"\n' \
+    "$SANDBOX/runs" "$(command -v bash)" > "$shim/bash"
+  chmod +x "$shim/bash"
+  payload="$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"
+  PATH="$shim:$PATH" run _guard "$payload"
+  [ "$output" = "{}" ]
+  [ "$(wc -l < "$SANDBOX/runs")" -eq 1 ]
+  run _guard "$(jq -n --arg c "$cmd echo k > .env" '{tool_name: "Bash", tool_input: {command: $c}}')"
+  [[ "$output" == *'permissionDecision'*'.env'* ]]
+}

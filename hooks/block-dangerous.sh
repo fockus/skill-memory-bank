@@ -9,10 +9,12 @@ COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 [ -z "$COMMAND" ] && exit 0
 
-# The git checks read BARE, one simple command per line: quoted text (a commit message, a grep pattern) is data,
-# unless a shell or an interpreter runs it. Without the parser every quoted text is checked as a command.
+# The checks read BARE, one simple command per line: quoted text and here-document bodies (a commit message, a
+# grep pattern, a source file being written) are data, unless a shell or an interpreter runs them. Without the
+# parser every quoted text is checked as a command.
 BARE=""
-if printf '%s' "$COMMAND" | tr -d "\"'\\\\\n" | grep -qi git; then
+if printf '%s' "$COMMAND" | tr -d "\"'\\\\\n" | grep -qiE \
+  'git|rm[[:space:]]+-|drop[[:space:]]|/dev/|mkfs|:\(\)|ch(mod|own)[[:space:]]|kill|curl|wget|~/\.(ssh|gnupg|aws)'; then
   BARE=$(printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/git_commands.py" --lines 2>/dev/null) \
     || BARE="$(printf '%s' "$COMMAND" | tr "\"'" '  ')"$'\n'"$(printf '%s' "$COMMAND" | tr "\"';&|" '  [\n*]')"
 fi
@@ -23,14 +25,20 @@ git_lines() {
     "(^|[[:space:](/<\\\\\`])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--?[^[:space:]]+))*[[:space:]]+$1([[:space:]]|\$)"
 }
 
+# bare <regex> — some simple command matches.
+bare() { printf '%s\n' "$BARE" | grep -qEi "$1"; }
+
 # BLOCK: destructive commands (exit 2)
-if echo "$COMMAND" | grep -qEi \
-  'rm\s+-rf\s+/($|\s)|rm\s+-rf\s+~|rm\s+-rf\s+/\*|rm\s+-rf\s+\.\s*$'; then
+# The home directory itself, not a folder inside it: removing ~/.cache/x is an ordinary cleanup.
+if bare '(^|[[:space:]/])rm[[:space:]]+-rf[[:space:]]+(/|/\*|(~[[:alnum:]_-]*|\$HOME|\$\{HOME\})(/|/\*)?)([[:space:]]|$)' \
+  || bare '(^|[[:space:]/])rm[[:space:]]+-rf[[:space:]]+\.[[:space:]]*$'; then
   echo "BLOCKED: rm -rf on the root/home directory" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi 'DROP\s+(TABLE|DATABASE)'; then
+# SQL always comes quoted or in a here-document, so it counts when a database client or an interpreter runs here.
+if echo "$COMMAND" | grep -qEi 'DROP\s+(TABLE|DATABASE)' && bare \
+  '(^|[[:space:]/])(psql|mysql|mariadb|sqlite3|duckdb|sqlcmd|cockroach|clickhouse[a-z-]*|(python|node|ruby|perl|php)[0-9.]*)([[:space:]]|$)'; then
   echo "BLOCKED: DROP TABLE/DATABASE" >&2
   exit 2
 fi
@@ -54,41 +62,46 @@ if { git_lines checkout; git_lines restore | grep -vE '[[:space:]](--staged|-S)(
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi '>\s*/dev/sd|dd\s+if=/dev/zero|mkfs\.'; then
+# A device, not a disk image in a file.
+if { echo "$COMMAND" | grep -qEi '>\s*/dev/(sd|disk|rdisk|nvme|hd|vd)' && bare '/dev/(sd|disk|rdisk|nvme|hd|vd)'; } \
+  || bare '(^|[[:space:]/])dd[[:space:]].*of=/dev/(sd|disk|rdisk|nvme|hd|vd)' \
+  || bare '(^|[[:space:]/])mkfs(\.[a-z0-9]+)?[[:space:]].*/dev/'; then
   echo "BLOCKED: disk-destructive command" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:'; then
+if echo "$COMMAND" | grep -qEi ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:' && bare '^:$'; then
   echo "BLOCKED: fork bomb" >&2
   exit 2
 fi
 
 # BLOCK: chmod/chown recursive on system dirs
-if echo "$COMMAND" | grep -qEi 'chmod\s+-R\s+.*\s+/(etc|usr|bin|sbin|var|System)'; then
+if bare 'chmod\s+-R\s+.*\s+/(etc|usr|bin|sbin|var|System)'; then
   echo "BLOCKED: recursive chmod on system directory" >&2
   exit 2
 fi
 
-if echo "$COMMAND" | grep -qEi 'chown\s+-R\s+.*\s+/(etc|usr|bin|var|System)'; then
+if bare 'chown\s+-R\s+.*\s+/(etc|usr|bin|var|System)'; then
   echo "BLOCKED: recursive chown on system directory" >&2
   exit 2
 fi
 
 # BLOCK: killing all processes
-if echo "$COMMAND" | grep -qEi 'kill\s+-9\s+-1|killall\s+-9'; then
+if bare 'kill\s+-9\s+-1|killall\s+-9'; then
   echo "BLOCKED: killing all processes" >&2
   exit 2
 fi
 
 # BLOCK: curl/wget pipe to shell without review
-if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)|wget\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)'; then
+if echo "$COMMAND" | grep -qEi 'curl\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)|wget\s+.*\|\s*(bash|sh|zsh)([^a-zA-Z0-9_]|$)' \
+  && bare '(^|[[:space:]/])(curl|wget)([[:space:]]|$)' && bare '^([^[:space:]]*/)?(bash|sh|zsh)([[:space:]]|$)'; then
   echo "BLOCKED: piping remote script to shell — review script first" >&2
   exit 2
 fi
 
 # BLOCK: modifying protected config files
-if echo "$COMMAND" | grep -qEi '>\s*~/.ssh/|>\s*~/.gnupg/|>\s*~/.aws/credentials'; then
+if echo "$COMMAND" | grep -qEi '>\s*~/.ssh/|>\s*~/.gnupg/|>\s*~/.aws/credentials' \
+  && bare '~/\.(ssh/|gnupg/|aws/credentials)'; then
   echo "BLOCKED: writing to protected config directory" >&2
   exit 2
 fi

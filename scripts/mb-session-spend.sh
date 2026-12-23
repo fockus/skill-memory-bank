@@ -11,7 +11,8 @@
 # Mirror of mb-work-budget.sh, but session-scoped (per Claude Code session) and
 # using `pipeline.yaml:sprint_context_guard` for thresholds instead of `budget`.
 #
-# State file: <bank>/.session-spend.json
+# State file: <bank>/.session-spend.json; with MB_SPEND_SESSION=<id> (set by the hook)
+#   <bank>/tmp/session-spend/<id>.json, so parallel sessions do not share a count
 #   {total_estimate_tokens, soft_warn_tokens, hard_stop_tokens, started}
 
 set -eu
@@ -23,7 +24,17 @@ PIPELINE="$SCRIPT_DIR/mb-pipeline.sh"
 source "$SCRIPT_DIR/_lib.sh"
 
 usage() {
-  sed -n '2,16p' "$0" >&2
+  sed -n '2,17p' "$0" >&2
+}
+
+state_path() {
+  local sid
+  sid="$(printf '%s' "${MB_SPEND_SESSION:-}" | tr -cd 'A-Za-z0-9_-')"
+  if [ -n "$sid" ]; then
+    printf '%s\n' "$1/tmp/session-spend/$sid.json"
+  else
+    printf '%s\n' "$1/.session-spend.json"
+  fi
 }
 
 resolve_pipeline_defaults() {
@@ -71,8 +82,10 @@ cmd_init() {
 
   local bank
   bank=$(mb_resolve_path "$mb_arg")
-  local state="$bank/.session-spend.json"
+  local state
+  state="$(state_path "$bank")"
 
+  mkdir -p "$(dirname "$state")"
   SOFT="$soft" HARD="$hard" STATE="$state" python3 - <<'PY'
 import datetime, json, os
 data = {
@@ -102,7 +115,8 @@ cmd_add() {
   fi
   local bank
   bank=$(mb_resolve_path "$mb_arg")
-  local state="$bank/.session-spend.json"
+  local state
+  state="$(state_path "$bank")"
   if [ ! -f "$state" ]; then
     echo "[session-spend] no active session (run 'init' first)" >&2
     exit 1
@@ -129,7 +143,8 @@ cmd_status() {
   done
   local bank
   bank=$(mb_resolve_path "$mb_arg")
-  local state="$bank/.session-spend.json"
+  local state
+  state="$(state_path "$bank")"
   if [ ! -f "$state" ]; then
     echo "[session-spend] no active session" >&2
     exit 1
@@ -155,7 +170,8 @@ cmd_check() {
   done
   local bank
   bank=$(mb_resolve_path "$mb_arg")
-  local state="$bank/.session-spend.json"
+  local state
+  state="$(state_path "$bank")"
   if [ ! -f "$state" ]; then
     exit 0
   fi
@@ -186,7 +202,8 @@ cmd_clear() {
   done
   local bank
   bank=$(mb_resolve_path "$mb_arg")
-  local state="$bank/.session-spend.json"
+  local state
+  state="$(state_path "$bank")"
   rm -f "$state"
 }
 

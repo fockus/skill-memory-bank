@@ -311,3 +311,14 @@ def test_check_publish_unset_mode_asks_only_with_ask(bats_repo: Path) -> None:
     assert default.returncode == 1
     assert "applying the default block" in default.stderr
     assert "Ask the user" not in default.stderr
+
+
+def test_digest_survives_a_bank_file_staged_and_edited_again(repo: Path) -> None:
+    clean = _ev(repo, "digest").stdout
+    page = repo / ".memory-bank" / "session.md"
+    page.write_text("one\n")
+    _git(repo, "add", str(page))
+    page.write_text("two\n")
+    got = _ev(repo, "digest")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == clean

@@ -89,3 +89,15 @@ def test_no_state_file_lazy_inits(tmp_path: Path) -> None:
     # Don't init — hook should lazy-init or fail open
     r = _run(_task(prompt="small"), env={"MB_SESSION_BANK": str(mb)})
     assert r.returncode == 0
+
+
+def test_each_session_has_its_own_count(tmp_path: Path) -> None:
+    mb = _init_mb(tmp_path)
+    (mb / "pipeline.yaml").write_text(
+        "sprint_context_guard:\n  soft_warn_tokens: 100\n  hard_stop_tokens: 400\n"
+    )
+    env = {"MB_SESSION_BANK": str(mb)}
+    one, two = ({**_task("x" * 1000), "session_id": sid} for sid in ("one", "two"))
+    assert _run(one, env=env).returncode == 0
+    assert _run(one, env=env).returncode == 2
+    assert _run(two, env=env).returncode == 0, "a full session must not block its neighbour"

@@ -105,7 +105,9 @@ def tree_digest(top: str, bank: str, rev: str = "") -> str:
         else:
             git(top, "add", "-A", *spec, env=env)
         if rel:
-            git(top, "rm", "-r", "--cached", "-q", "--ignore-unmatch", "--", rel, env=env)
+            # -f: a bank file staged and then edited again must not stop the digest; only the
+            # throwaway index changes.
+            git(top, "rm", "-rf", "--cached", "-q", "--ignore-unmatch", "--", rel, env=env)
         return git(top, "write-tree", env=env)
     finally:
         if os.path.exists(tmp_index):

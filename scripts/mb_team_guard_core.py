@@ -11,7 +11,7 @@ A session becomes an orchestrator when one of its shell commands runs `mb-team.s
 commands/team.md), or always with MB_ORCHESTRATOR=1. For such a session (a subagent always passes):
   - edit/write of a file inside the project tree but outside the bank -> deny (delegate it as a track);
   - a shell command that writes there (mb_team_guard_shell.py, heuristic) -> deny the same way;
-  - `git commit` -> deny once per distinct command, with the board and a pointer to `team commit`;
+  - `git commit` -> deny once per session, with the board and a pointer to `team commit`;
   - otherwise the first allowed call (or the first `prompt` phase) returns references/team-orchestrator-rules.md
     as a `context` message, once per session.
 Opt-out: MB_TEAM_GUARD=off, or `team_guard=off` in <bank>/.mb-config. Any error fails open (allow, "").
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -238,9 +237,8 @@ def violation(ev: dict, cwd: str, sid: str, st: dict) -> str:
     cmd = str(ev.get("command") or "")
     if hit := tree_write(cmd, cwd, st["tree"], st["bank"]):
         return delegate(f"shell write to {hit}", st)
-    if GIT_COMMIT.search(cmd) and once(
-        sid or "env", "commit:" + hashlib.sha1(cmd.encode()).hexdigest()[:12]
-    ):
+    # A reminder, not a gate: once per session. Per command it refused every new commit message.
+    if GIT_COMMIT.search(cmd) and once(sid or "env", "commit"):
         return commit_pointer(st)
     return ""
 

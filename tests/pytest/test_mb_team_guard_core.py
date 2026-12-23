@@ -74,12 +74,12 @@ def test_orchestrator_shell_write_into_the_tree_is_denied(proj):
     assert _shell(proj, "echo x > /tmp/mbt-core-out.txt") == ALLOW
 
 
-def test_raw_git_commit_is_denied_once_per_command(proj):
+def test_raw_git_commit_is_denied_once_per_session(proj):
     _register(proj)
     first = _shell(proj, "git commit -m x")
     assert first["decision"] == "deny" and "team commit" in first["message"]
     assert _shell(proj, "git commit -m x") == ALLOW
-    assert _shell(proj, "git commit -m y")["decision"] == "deny"
+    assert _shell(proj, "git commit -m y") == ALLOW
 
 
 def test_rules_come_once_per_session_as_context(proj):
