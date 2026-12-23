@@ -3,7 +3,7 @@ description: "Executes Memory Bank workflow modes from pipeline.yaml — existin
 allowed-tools: [Bash, Read, Task]
 ---
 
-# /mb work [target] [--workflow NAME] [--tier T] [--verify stage|plan|run|off] [--review] [--fix] [--loop N] [--range A-B] [--auto] [--dry-run] [--budget TOK] [--max-cycles N] [--qa] [--allow-protected]
+# /mb work [target] [--workflow NAME] [--tier T] [--verify stage|plan|run|off] [--review] [--fix] [--loop N] [--range A-B] [--step] [--auto] [--dry-run] [--budget TOK] [--max-cycles N] [--qa] [--allow-protected]
 
 **Claude Code: follow `references/claude/work.md`, unless it sent you here.** Others: run the workflow mode resolved from `pipeline.yaml`. By default (`medium`), `/mb work` is intentionally simple: **implement → verify → done** from an already-created plan/spec, with one verifier pass at the end of the plan. Presets run from **simple** (implementer self-check only) through **complex** (+ one reviewer) to **governed** (`implement → verify → review ensemble → judge → fix/backlog → done`); other modes: **full-cycle** (`discuss → sdd → plan → implement → verify → done`), **requirements-plan**, **implement-only**, **review-fix**, or **review-only**. Severity gates, judge gates, token budgets, protected-path checks, and the sprint context guard provide hard stops for `--auto` mode.
 
@@ -35,7 +35,7 @@ Parallel resolve under `MB_WORK_PARALLEL` (`--skip-claimed`): `references/work-l
 
 ## Per-item workflow for every host
 
-Run this loop for an explicit `/mb work` request or when Task routing selects it for implementation. Read the selected plan/spec first; an explicit whole-plan request authorizes continuation without repeating per-item approval.
+Run this loop for an explicit `/mb work` request or when Task routing selects it for implementation. Read the selected plan/spec first.
 
 **Dispatch adapters:** Claude Code uses the `Task(...)` examples below unchanged. Codex uses `spawn_agent(agent_type=<resolved name>, message=<same prompt>)` and waits for its result before dependent steps; its final response is delivered to the parent automatically. Codex has no native `/mb` slash command or Claude `Task` tool. Set `MB_AGENT=codex` on Codex; use `--host codex` consistently in workflow and work-plan resolution.
 
@@ -178,7 +178,7 @@ Run this loop for an explicit `/mb work` request or when Task routing selects it
    `<state baseline_ref>` is `baseline_ref` from `mb-work-state.sh status ${RUN_ID:+--run-id "$RUN_ID"} --mb <bank>`. `Final item: yes` only when the item has `final_verify: true`: the one plan-end pass, reusing recorded test results (AGR-134).
    - **Verdict PASS** → continue.
    - **`NOTHING TO VERIFY`** (no REQ, DoD item or case in the source) halts the item.
-   - **Verdict FAIL** → record `mb-work-state.sh step verify_fail` and run the ADaPT check (5c1). Below `adapt.verify_fail_cycles` re-dispatch the implementer with the findings and verify again; at the threshold the fork opens; with ADaPT off or no fork, **halt** the loop. Under `plan`/`run` cadence the fail counts on each item the findings name (`references/adapt.md`). Surface findings. Do not spend reviewer cycles on a verifier-failing item unless the selected workflow explicitly omits `verify`.
+   - **Verdict FAIL** → record `mb-work-state.sh step verify_fail` and run the ADaPT check (5c1). Below `adapt.verify_fail_cycles` re-dispatch with the findings (`BLOCKED` too; own model below `adapt.escalate_after` fails, then `premium`) and verify; at the threshold the fork opens; with ADaPT off or no fork, **halt** the loop. Under `plan`/`run` cadence the fail counts on each item the findings name (`references/adapt.md`). Surface findings. No reviewer cycles on a verifier-failing item unless the selected workflow explicitly omits `verify`.
 
    ### 5c1. ADaPT fork (only when step 1's `adapt.enabled`; `--no-adapt` = today's halt)
 
@@ -210,8 +210,8 @@ Run this loop for an explicit `/mb work` request or when Task routing selects it
 
    `close` reads the run id and source from the run state (`--run-id "$RUN_ID"` when several runs are open) and runs the protected-path check, `mb-work-state.sh done`, `mb-work-checkbox.sh flip` and the graph catch-up. Exit 1 (protected path, refused flip), 5 (declared Eval without red→green) or 6 (open ADaPT sub-items) leaves the item open — never route around it. Without a `judge` step (`medium`) close once `verify` passes, or after implement when `verify: false`. Details: `references/work-loop-reference.md` § 5g.
 
-   - Without `--auto` or existing whole-plan authorization: confirm before moving to the next item.
-   - With `--auto`: continue to the next item unless one of the hard stops (below) fired.
+   - Continue to the next item without asking unless a hard stop (below) fired or `pause: stage`.
+   - `pause: stage` (step 1 JSON; `--step` or `work_pause stage`): show each closed item and wait; a later `/mb work` resumes. `--auto`: no pause this run.
 
 6. **End-of-run summary.** When all requested items are processed, summarise: workflow used, items attempted, items PASS / WARN / FAIL, files touched, total budget spent, verifier verdicts, review cycles used; with QA on: QA runs, QA cycles used, bugs opened/fixed/left open by severity, and the `qa/runs/<id>/report.md` paths. From available dispatch results include elapsed time, dispatch counts by role, repeated checks and the main bottleneck. Omit unobserved metrics. For an OpenSpec change target, also run `bash "$SKILL_DIR"/scripts/mb-openspec.sh export <topic> --mb <bank>` (dry-run diff only) and show it; ask the user before any `export <topic> --mb <bank> --write`. Run `bash "$SKILL_DIR"/scripts/mb-work-budget.sh clear ${RUN_ID:+--run-id "$RUN_ID"} --mb <bank>` and `bash "$SKILL_DIR"/scripts/mb-work-state.sh clear ${RUN_ID:+--run-id "$RUN_ID"} --mb <bank>` to remove the budget and loop-state — the same run-id threading as `done`/`flip`, so a parallel run clears its own slot rather than the singleton.
 
@@ -233,9 +233,9 @@ bash "$SKILL_DIR"/scripts/mb-work-state.sh status --mb <bank>
 
 Live parallel runs: `mb-work-state.sh status --all` — `references/work-loop-reference.md` § Parallel runs from one session.
 
-## Hard stops for `--auto`
+## Hard stops (every run)
 
-The autopilot continues without per-item prompts **except** when:
+Every run halts when:
 
 | Trigger | Surfaced via | Halt? |
 |---------|--------------|-------|
@@ -245,6 +245,6 @@ The autopilot continues without per-item prompts **except** when:
 | `Write` / `Edit` attempt at a `protected_paths` glob without `--allow-protected` | step 5b (`mb-work-protected-check.sh`) | yes |
 | `--budget` exhausted | `mb-work-budget.sh check` exit 2 after Task | yes |
 | `sprint_context_guard.hard_stop_tokens` reached (190k default) | manual observation; halt and ask user to compact | yes |
-| `cross-model review SKIPPED` under `--auto` (`mb-work-codex-preflight.sh` reports `available:false`, or the reviewer parses as `verdict:"SKIPPED"`) | step 5d preamble | yes — a skipped cross-model gate requires explicit user confirmation before the loop proceeds, even under `--auto` |
+| `cross-model review SKIPPED` (`mb-work-codex-preflight.sh` reports `available:false`, or the reviewer parses as `verdict:"SKIPPED"`) | step 5d preamble | yes — a skipped cross-model gate requires explicit user confirmation before the loop proceeds |
 | Claim refused (exit 4) — `mb-work-state.sh init --run-id` under `MB_WORK_PARALLEL` finds a conflicting live claim | step 4 (`mb-work-state.sh init`) | yes — stop this run and pick a different pending item/source, or use `--takeover` for the same abandoned item only |
 | Active FREEZE on the cross-session board (`<bank>/COORDINATION.md` — the resolved bank, local **or** registered-global **or** legacy; never a hardcoded `.memory-bank/`) covers files of the current item, or an unACKed HANDOVER targets its scope | `mb-coord.sh active` at item start (board checkpoint; full protocol: `references/coordination.md`) | yes — wait for the lifting entry or escalate on the board |

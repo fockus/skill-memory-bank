@@ -45,6 +45,7 @@ bash "${MB_SKILLS_ROOT:-$HOME/.claude/skills/memory-bank}/scripts/mb-rules.sh" <
 | `set coverage` | `off` (default) · `<overall>/<core>/<infra>` percentages | `set coverage 80/95/70` |
 | `set principle` | `solid`·`dry`·`kiss`·`yagni` + `on`·`off` | `set principle kiss off` |
 | `set discipline` | `auto` · `strict` · `calm` (`discipline <value>` still works) | `set discipline strict` |
+| `set work_pause` | `off` (default: `/mb work` runs a plan to its end) · `stage` (stop after each stage); `--step` / `--auto` of a run win | `set work_pause stage` |
 
 `--scope=project` → the bank's `rules-profile.json` and the project `CLAUDE.md`/`AGENTS.md` only —
 their block lists just the project's differences from the user rules; Windsurf/Cline/Kilo rule files get the full block;

@@ -13,6 +13,10 @@ function argumentsForWork(argv) {
       if (options.target) throw new Error('Only one work target is supported');
       options.target = value; continue;
     }
+    if (value === '--step' || value === '--auto') {
+      if (options.pause && options.pause !== value) throw new Error('--step and --auto exclude each other');
+      options.pause = value; continue;
+    }
     const [key, inline] = value.slice(2).split('=', 2);
     if (!flags.has(key)) throw new Error(`Unsupported work flag: ${value}`);
     options[key] = inline ?? argv[++i];
@@ -31,6 +35,9 @@ function verdict(text, step) {
   return value;
 }
 
+// The pause mode belongs to a run, not to the pipeline: a resume may change it, and older records have none.
+const pipelineOf = ({ pause, ...workflow }) => JSON.stringify(workflow);
+
 export async function runWork(port) {
   const { pi, ctx, bank, argv, script, decoder, resolveLaunch, signal } = port;
   const options = argumentsForWork(argv);
@@ -41,7 +48,7 @@ export async function runWork(port) {
   const state = (...args) => exec('mb-work-state.sh', [...args, '--run-id', runId, '--mb', bank]);
   const pipelinePath = (await exec('mb-pipeline.sh', ['path', bank])).trim();
   const config = await decoder('pipeline', pipelinePath, ctx.cwd);
-  const workflow = JSON.parse(await exec('mb-workflow.sh', [ ...(options.workflow ? ['--workflow', options.workflow] : []), '--mb', bank, '--json' ]));
+  const workflow = JSON.parse(await exec('mb-workflow.sh', [ ...(options.workflow ? ['--workflow', options.workflow] : []), '--mb', bank, ...(options.pause ? [options.pause] : []), '--json' ]));
   if (config.workflows?.[workflow.name]?.review_profile === 'ensemble') throw new Error('Native ensemble review is not supported; select an explicit single-review pipeline rather than dropping ensemble gates');
   if (workflow.steps.includes('fix') && workflow.loop?.returns_to && workflow.loop.returns_to !== 'verify') throw new Error('Unsupported fix return step; refusing to alter selected gates');
   const supported = new Set(['implement', 'verify', 'review', 'judge', 'fix', 'done']);
@@ -82,7 +89,7 @@ export async function runWork(port) {
     if (prior) {
       saved = JSON.parse(await readFile(join(folder, `identity-${item.item_no}.json`), 'utf8'));
       if (saved.backend !== backend.name || saved.sessionId !== identity.sessionId) throw new Error('Conflicting resume backend/session owner');
-      if (saved.sourceHash !== identity.sourceHash || saved.pipelineHash !== identity.pipelineHash || JSON.stringify(saved.workflow) !== JSON.stringify(workflow)) throw new Error('Resume source/pipeline changed; owner reconciliation required');
+      if (saved.sourceHash !== identity.sourceHash || saved.pipelineHash !== identity.pipelineHash || pipelineOf(saved.workflow) !== pipelineOf(workflow)) throw new Error('Resume source/pipeline changed; owner reconciliation required');
       const terminal = JSON.parse(await readFile(join(folder, `implement-${item.item_no}-0.json.terminal.json`), 'utf8'));
       if (terminal.success !== true || terminal.state !== 'complete') throw new Error('Resume needs reconciled successful implementation receipt');
     }
@@ -203,6 +210,12 @@ export async function runWork(port) {
       // The only DoD writer, gated on this run's own done state (commands/work.md step 5g).
       await exec('mb-work-checkbox.sh', ['flip', item.source_path, String(item.item_no), '--run-id', runId, '--mb', bank]);
       completed.push({ ...identity, result: 'done', outputFolder: folder });
+    }
+    // Step mode: one closed item per run; a later run picks up the next pending one.
+    if (workflow.pause === 'stage' && item !== rows.at(-1)) {
+      return { runId, completed, pause: 'stage', remaining: rows.length - completed.length,
+        next: `Show the result of item ${item.item_no} and wait for the owner; run /work ${options.target ?? ''} again for the next item (--auto: no pause).`,
+        nativeEval: 'UNVERIFIED', runtimeInventory: backend.runtimeInventory, outputFolder: folder };
     }
   }
   return { runId, completed, nativeEval: 'UNVERIFIED', runtimeInventory: backend.runtimeInventory, outputFolder: folder };

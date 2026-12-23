@@ -1,11 +1,11 @@
 export const meta = {
   name: 'mb-team-track',
-  description: 'Run MB Team tracks: executor → verifier and review side by side → one fix → one re-check of that fix → a decision taken in code (a judge only for size extra); a track with a tier runs its tier pipeline instead. team.json, board and console are booked at every milestone',
+  description: 'Run MB Team tracks: executor → verifier and review side by side → fix and re-check rounds → a decision taken in code (a judge only for size extra); a track with a tier runs its tier pipeline instead. team.json, board and console are booked at every milestone',
   whenToUse: 'Driving /mb team tracks; args = the JSON printed by `mb-team.sh workflow-args --tracks A,B` (per track you may set start: execute|verify|fix|fix-review|judge, blocking = the previous judge blocking items, fixes, notes, reviewFile)',
   phases: [
     { title: 'Execute', detail: 'track agent, TDD, track prompt' },
     { title: 'Verify', detail: 'plan-verifier over the DoD plus the team commit rules gate' },
-    { title: 'Review', detail: 'cross-model reviewer, next to the verifier; then one re-check on the fix diff only. A tier runs its own rounds' },
+    { title: 'Review', detail: 'cross-model reviewer, next to the verifier; then a re-check after each fix, on the fix diffs. A tier runs its own rounds' },
     { title: 'Fix', detail: 'track agent: triages findings under the brief severity scale, failing test first' },
     { title: 'Judge', detail: 'the decision is recorded by one command that runs the rules gate first; mb-judge for size extra, for a preset with `judge: mb-judge` and for tiers that name one; a combined tier gets its verdict from the external verifier pass' },
   ],
@@ -14,7 +14,7 @@ export const meta = {
 // Every path, model and effort comes from args (mb_team_workflow.py); a workflow script cannot read files.
 const A = args
 // sha256 of this file with this line's value blanked (scripts/mb_team_script_sha.py; --refresh rewrites it).
-const SCRIPT_SHA = '9a314b6c8ddcf2cd7fdf449877962f7fad3ffc933885304d6903960d9ad5bbaf'
+const SCRIPT_SHA = 'b16c4a40d719faa786933bde35c3f1c4b0b5b577e253c108b2371e663be22b4b'
 const STARTS = ['execute', 'verify', 'fix', 'fix-review', 'judge']
 const q = (p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'")
 const book = (t, status, note, summary) =>
@@ -89,6 +89,35 @@ const call = async (prompt, o) => {
   }
   return r
 }
+// A Claude implementer has a turn limit (maxTurns): agent() throws there, and returns null on a terminal error or a
+// skip. Both are a signal. A role weaker than args.stronger continues on its own model until args.escalate_after attempts
+// failed, then once on the stronger one; any other role continues once on itself. Then BLOCKED with what is known. No split here: the orchestrator splits tracks.
+const STOPPED = 'stopped at the turn limit or returned nothing'
+const RANK = (m) => (['haiku', 'sonnet', 'opus', 'fable'].findIndex((x) => m.includes(x)) + 1) || 9
+const stronger = (role) => (A.stronger && (!role.model || RANK(role.model) < RANK(A.stronger.model)) ? { agent: role.agent, ...A.stronger } : role)
+const carry = async (t, role, label, phase, schema, prompt, left) => {
+  let why = ''
+  const own = stronger(role) === role ? 1 : left || A.escalate_after || 2 // left: own-model attempts still allowed
+  for (let k = 0; k <= own; k++) {
+    const again = k > 0
+    const by = k === own ? stronger(role) : role
+    if (by !== role) t.climbed = true
+    try {
+      const r = await call(prompt(again), opts(label, phase, by, schema))
+      if (r) return r
+      why = STOPPED
+    } catch (e) {
+      why = `${STOPPED}: ${e.message}`
+    }
+    if (by === role) t.cuts = (t.cuts || 0) + 1
+    log(`${label} (${by.model || 'inherit'}) ${why}`)
+  }
+  return { status: 'BLOCKED', kept: [], rejected: [], summary: `${label} and its ${own === 1 ? 'one continuation' : own + ' continuations'} ${why}. Partial work may be in the tree: compare git status with ${(t.files || []).join(', ') || 'the globs of the prompt'}; the report ${t.report} may be missing or unfinished` }
+}
+const AGAIN = (again) => (again ? `
+A first attempt ${STOPPED}. The tree holds its partial work: continue from it, do not redo it; finish the report section it began, if any.` : '')
+// The first attempt may have booked its steps already: then the move is refused and only a note lands.
+const REBOOK = (t, again, cmd) => (again ? `{ ${cmd}; } || ${book(t, '', 'continued after a stopped attempt')}` : cmd)
 // No clock here: Workflow refuses Date.now() / new Date() (they break resume). Wall time comes from the
 // agent transcripts' timestamps through `track usage-collect`; the run's start is args.run.
 const withUsage = (t, res) => ({ ...res,
@@ -139,13 +168,13 @@ ${t.notes ? 'Orchestrator notes: ' + t.notes : ''}`
 // A finished track that is checked again keeps its status: only a fix may reopen it.
 const VERIFYING = (t) => (/^done/.test(t.status || '') ? '' : 'verifying')
 
-const executeClaude = (t) => call(`${RULES}
+const executeClaude = (t) => carry(t, t, `exec:${t.id}`, 'Execute', STATUS, (again) => `${RULES}
 
-You are the executor of MB Team track ${t.id}.
-1. Run: ${book(t, 'dispatched', 'executor started')}
+You are the executor of MB Team track ${t.id}.${AGAIN(again)}
+1. Run: ${REBOOK(t, again, book(t, 'dispatched', 'executor started'))}
 2. ${execTask(t)}
 3. Unless you stopped with ADAPT, run: ${book(t, 'returned', '<one-line result with test counts>', t.report)}
-Return {status, summary} — ${SHORT}`, opts(`exec:${t.id}`, 'Execute', t, STATUS))
+Return {status, summary} — ${SHORT}`)
 
 // An ADaPT decision stands only when its record landed in team.json and on the board.
 const adaptBooked = (r) => !!(r && r.status === 'DONE')
@@ -207,11 +236,15 @@ Return {pass, issues, outside, checks} — issues are concrete unmet DoD items, 
 
 const verify = (t, begin) => (t.verifier.provider || (A.verify && A.verify.command) ? verifyExternal : verifyClaude)(t, begin)
 
+// A re-check of a track without a tier answers by item number: the number of the listed item a finding leaves open.
+const FIX_BY_ITEM = { ...FIX, properties: { ...FIX.properties, rejected: { type: 'array', items: { type: 'object', properties: { item: { type: 'integer' }, reason: { type: 'string' } }, required: ['item', 'reason'] } } } }
+const RECHECK_BY_ITEM = { ...REVIEW, properties: { ...REVIEW.properties, findings: { type: 'array', items: { type: 'object', properties: { ...REVIEW.properties.findings.items.properties, item: { type: 'integer' } }, required: ['severity', 'text', 'item'] } } } }
+
 // A re-check (tracks without a tier): were these items really fixed, and is each rejected one really no defect?
-const SCOPE = (items, rejected, diff) => `Check ONLY ${diff ? `the fix diff ${diff} and ` : ''}whether each item is resolved; do not re-review the rest of the track. An item still open keeps its severity (a DoD or gate item is a blocker); a new problem counts only when the fix introduces it. Items:
+const SCOPE = (items, rejected, diff) => `Check ONLY ${diff ? `the fix diff ${diff} and ` : ''}whether each item is resolved; do not re-review the rest of the track. An item still open keeps its severity (a DoD or gate item is a blocker); a new problem counts only when the fix introduces it. Each finding carries \`item\`: the number below of the item it leaves open, 0 for a new one. Items:
 ${numbered(items)}${rejected.length ? `
    The fixer rejected these; report one again only with proof that it is real:
-${numbered(rejected)}` : ''}`
+${rejected.map((x) => `item ${x.item}: ${x.reason}`).join('\n')}` : ''}`
 // What the agent that runs a re-check proves itself, next to the reviewer's reading.
 const PROVE = (t) => `Run the track's tests yourself (commands from the brief). ${RECHECK()}Then run ${GATE(t)}
    Every failing test and every line of a non-zero gate is a finding with severity blocker ("rules gate: <line>").`
@@ -226,7 +259,7 @@ const review = (t, round, max, diff, prev, { again, side, begin = '' } = {}) => 
   return call(`${RULES}
 
 You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at most ${max}, for MB Team track ${t.id}. Run first: ${side ? '' : catchUp(t)}${begin}${book(t, side ? '' : 'reviewing', `external review r${round} started`)}
-1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it to ${s}.diff (${MK(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (${MK(t)}).`}
+1. ${diff ? `This round reviews ONLY the fix diff ${diff}: copy it${diff.includes(' then ') ? ' (several files: concatenate them in this order)' : ''} to ${s}.diff (${MK(t)}); do not rebuild or widen it.` : `Build ${TRACK_DIFF} into ${s}.diff (${MK(t)}).`}
 2. Write ${s}.prompt.md from the template ${rv.template}, filling it from ${t.prompt}, ${t.report} and the brief, and add: ${TMPNOTE}${diff ? `; use the template's fix-diff shape${prev ? `, the previous findings are in ${prev} and the report's Fix section says which were kept or rejected` : ''}` : ''}.${again ? ` The reviewer's task: ${SCOPE(again.items, again.rejected, diff)}` : ''}
 3. Run exactly, in the background, and wait for it to finish (it can take 10–30 minutes):
    cd ${q(A.tree)} && ${cmd}
@@ -234,7 +267,7 @@ You run the cross-model review (${rv.model} ${rv.effort}), round ${round} of at 
 4. Read the model's answer with ${ANSWER(s, rv)} (the raw file holds JSON events with the usage; exit 1 = no final answer: verdict SKIPPED with that reason); the real verdict is the LAST "VERDICT:" block of that answer.
 5. ${again ? `${PROVE(t)} Add them to findings.
 6. ` : ''}Run: ${book(t, '', `external review r${round}: <verdict> <counts>`)}
-Return {verdict, file, findings} — file is the output path.`, opts(`review-r${round}:${t.id}`, 'Review', t.wrapper, REVIEW))
+Return {verdict, file, findings} — file is the output path.`, opts(`review-r${round}:${t.id}`, 'Review', t.wrapper, again ? RECHECK_BY_ITEM : REVIEW))
 }
 
 // The Claude reviewer: the re-check of a track without an external review, and the fallback when its CLI is missing.
@@ -247,7 +280,7 @@ You are the fresh reviewer (round ${round}) of MB Team track ${t.id}: you did no
    Severity by the brief's scale: blocker or major = shows in ordinary use and carries its proof (a failing run or a quoted code line); anything else is minor.
 2. ${again ? PROVE(t) : 'Run the tests you need for a proof.'}
 3. ${MK(t)}. Write your findings to ${s}.out.md. Run: ${book(t, '', `review r${round}: <verdict> <counts>`)}
-Return {verdict, file, findings} — verdict APPROVED or CHANGES_REQUESTED, file ${s}.out.md.`, opts(`review-r${round}:${t.id}`, 'Review', role, REVIEW))
+Return {verdict, file, findings} — verdict APPROVED or CHANGES_REQUESTED, file ${s}.out.md.`, opts(`review-r${round}:${t.id}`, 'Review', role, again ? RECHECK_BY_ITEM : REVIEW))
 }
 
 // triage: review findings are triaged here; verifier issues and judge blocking items are all fixed.
@@ -259,18 +292,21 @@ ${numbered(items)}
 const BASE = (t, out) => `Before any edit, save ${TRACK_DIFF} into ${out}.base.diff (${MK(t)}).`
 const fixDiff = (out) => `Write ONLY the fix changes into ${out}.diff: rebuild HEAD + ${out}.base.diff in a scratch copy (git archive HEAD <paths> | tar -x; git apply), then diff -u that copy against the working tree for the changed files.`
 
-const fix = (t, items, tag, triage, src) => {
+const fix = (t, items, tag, triage, src, { role = t.fix, byItem = false, failure = '', sameCycle = false, left } = {}) => {
   const out = `${stem(t)}-${tag}`
   const climbed = t.escalating || '' // `tier escalate … &&` of an escalation this fix starts
   t.escalating = ''
   const head = `MB Team track ${t.id} (task: ${t.prompt}; earlier report: ${t.report}${src ? '; review output: ' + src : ''})`
-  const role = t.fix
+  const schema = byItem ? FIX_BY_ITEM : FIX
+  const fixing = sameCycle ? 'fixing --same-cycle' : 'fixing' // one run of fix rounds is one fix cycle of the track
+  const answer = byItem ? 'rejected = [{item: its number in the list above, reason}]' : 'each item as given plus a short reason'
+  const earlier = failure ? `\nA previous fix attempt failed: ${failure}\nThe tree holds its partial work: continue from it, do not redo it, and name its files in your report section.` : ''
   if (role.provider) {
     const section = `Fix ${t.start}-${tag}`
     return call(`${RULES}
 
 You drive the external fixer (${role.model} ${role.effort}) of ${head}; you do not edit code yourself.
-1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `external fix of ${items.length} item(s)`)}
+1. Run: ${catchUp(t)}${climbed}${book(t, fixing, `external fix of ${items.length} item(s)`)}
 2. ${BASE(t, out)}
 3. Write ${out}.prompt.md, self-contained: the executor fixing the track, working tree ${A.tree}, the brief ${A.brief} (binding), never commit, push, use the network beyond the model, read secrets or run bookkeeping commands; it may write only the track's files and its report (the sandbox refuses anything else); a needed file outside them means: stop with STATUS: BLOCKED naming the path, never work around it; ${TMPNOTE} Then exactly:
 ${fixTask(t, items, tag, triage)}
@@ -278,17 +314,18 @@ ${fixTask(t, items, tag, triage)}
 5. status BLOCKED → return status BLOCKED with its reason (already booked; no step 6–7).
 6. ${fixDiff(out)}
 7. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
-Return {status, summary, kept, rejected} from the new Fix section — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, FIX))
+Return {status, summary, kept, rejected} from the new Fix section — ${answer}; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', t.wrapper, schema))
   }
-  return call(`${RULES}
+  const start = `${catchUp(t)}${climbed}${book(t, fixing, `fixing ${items.length} item(s)`)}`
+  return carry(t, role, `fix:${t.id}`, 'Fix', schema, (again) => `${RULES}
 
-You are the executor fixing ${head}.
-1. Run: ${catchUp(t)}${climbed}${book(t, 'fixing', `fixing ${items.length} item(s)`)}
-2. ${BASE(t, out)}
+You are the executor fixing ${head}.${AGAIN(again)}${earlier}
+1. Run: ${REBOOK(t, again || !!failure, start)}
+2. ${again ? `Keep ${out}.base.diff when it exists: it is the state before the first attempt. Only when it does not: ` : ''}${BASE(t, out)}
 3. ${fixTask(t, items, tag, triage)}
 4. ${fixDiff(out)}
 5. Run: ${book(t, 'returned', 'fixes done: <kept>/<rejected> counts', t.report)}
-Return {status, summary, kept, rejected} — each item as given plus a short reason; ${SHORT}`, opts(`fix:${t.id}`, 'Fix', role, FIX))
+Return {status, summary, kept, rejected} — ${answer}; ${SHORT}`, left)
 }
 
 // ctx: {unreviewed: the last fix diff no reviewer saw, or null; fixDiffs; blocking: the previous judge blocking items;
@@ -364,11 +401,39 @@ const notYet = (t) => (t.tier && (raw(t, 'executor') || raw(t.fix, 'fix') || raw
   : t.escalating || (t.escalate && (t.escalate.on_no_go || t.escalate.blocker_rounds)) ? 'automatic escalation' : null)
 
 const HARD = (f) => !/^(minor|info|nit)/i.test(f.severity)
+const STILL = ' — still open: '
+// What the next fix gets, decided by item number, not by wording: a verifier item (MUST) stays one until the re-check
+// drops it, the fixer cannot reject it, and a number that names no listed item lifts nothing.
+const afterRound = (items, rejected, findings) => {
+  const listed = (n) => Number.isInteger(n) && n >= 1 && n <= items.length
+  const open = new Map()
+  const reported = new Set()
+  const minor = []
+  for (const f of findings) {
+    const at = listed(f.item) ? items[f.item - 1] : ''
+    if (at) reported.add(f.item)
+    // No number on a hard finding: it may be a verifier item the re-check failed to name.
+    const must = at ? at.startsWith(MUST) : !!f.item || (HARD(f) && items.some((x) => x.startsWith(MUST)))
+    if (!must && !HARD(f)) { minor.push(finding(f)); continue }
+    const key = at ? f.item : finding(f)
+    const head = !must ? '' : at ? at.split(STILL)[0] + STILL : MUST
+    open.set(key, open.has(key) ? `${open.get(key)}; ${finding(f)}` : head + finding(f))
+  }
+  for (const x of rejected) {
+    if (!listed(x.item)) { minor.push(`rejected, unknown item ${x.item}: ${x.reason}`); continue }
+    const at = items[x.item - 1]
+    if (!at.startsWith(MUST)) { if (!reported.has(x.item)) minor.push(`rejected: ${at} (${x.reason})`) }
+    else if (!open.has(x.item)) open.set(x.item, at)
+  }
+  return { hard: [...new Set(open.values())], minor }
+}
+
 // Anything but a verdict with its findings (SKIPPED, ERROR, a refusal without a list) is no review.
 const ran = (r) => !!r && (/^APPROVED$/i.test(r.verdict) || (/^CHANGES_REQUESTED$/i.test(r.verdict) && r.findings.length > 0))
 
-// A track without a tier (AGR-160): verifier and review read the same diff side by side, ONE fix takes both
-// lists, ONE re-check looks at that fix. What is still open then is NO_GO for the orchestrator, never another round.
+// A track without a tier (AGR-160): verifier and review read the same diff side by side, a fix takes both lists and a
+// re-check looks at it. Fix k runs on the executor's own model below args.escalate_after and on args.stronger at it
+// (AGR-183, as in mb-work.js); a role not weaker gets one. What is still open after the last is NO_GO.
 async function runSized(t) {
   const reviews = []
   const fixDiffs = []
@@ -407,20 +472,40 @@ async function runSized(t) {
     hard = [...(v ? v.issues.map((x) => MUST + x) : []), ...found.filter(HARD).map(finding)] // an issue counts whatever `pass` says
     src = r ? r.file : src
   }
-  if (hard.length) {
-    const fx = await fix(t, hard, 'fix1', !/^fix/.test(t.start) && hard.some((x) => !x.startsWith(MUST)), src)
-    if (!fx || /BLOCKED/.test(fx.status)) return blocked(fx ? fx.summary : 'fix returned nothing')
-    if ((fx.kept || []).length) fixDiffs.push(`${stem(t)}-fix1.diff`)
-    const diff = fixDiffs[0] || null
+  let rounds = hard.length && !t.fix.provider && stronger(t.fix) !== t.fix ? A.escalate_after || 2 : 1
+  let failure = ''
+  let dead = false // a failed fix wrote no diff of its own: the re-check then reads the whole track diff
+  for (let k = 1; hard.length; k++) {
+    t.climbed = false
+    t.cuts = 0
+    const tag = `fix${k}`
+    const role = k === rounds && !t.fix.provider ? stronger(t.fix) : t.fix
+    const triage = !/^fix/.test(t.start) && hard.some((x) => !x.startsWith(MUST))
+    const fx = await fix(t, hard, tag, triage, src, { role, byItem: true, failure, sameCycle: k > 1, left: k < rounds ? rounds - k : 0 })
+    if (t.climbed) rounds = k // carry already moved this fix to the stronger model: it is the last one
+    else k += t.cuts // a cut-off attempt was one of the own-model rounds
+    if (!fx || /BLOCKED/.test(fx.status)) {
+      failure = fx ? fx.summary : 'fix returned nothing'
+      dead = true
+      if (k >= rounds) return { ...blocked(failure), blocking: [failure, ...hard], backlog: minor, reviewFile: src }
+      continue
+    }
+    failure = ''
+    if ((fx.kept || []).length) fixDiffs.push(`${stem(t)}-${tag}.diff`)
+    const diff = dead ? null : fixDiffs.join(' then ') || null
     const n = reviews.length + 1
     const how = { begin, again: { items: hard, rejected: fx.rejected || [] } }
-    let r = external ? await review(t, n, n, diff, src, how) : null
+    let r = external ? await review(t, n, Math.max(n, n + rounds - k), diff, src, how) : null
     if (!ran(r)) r = await reviewClaude(t, n, diff, external || !t.verifier || t.verifier.provider ? fresh : t.verifier, how)
     reviews.push(r ? r.verdict : 'NONE')
-    if (!ran(r)) return blocked('the re-check of the fix did not run')
+    const lost = 'the re-check of the fix did not run'
+    if (!ran(r)) return { ...blocked(lost), blocking: [lost, ...hard], backlog: minor, reviewFile: src }
     begun = true
-    hard = [...(fx.rejected || []).filter((x) => x.includes(MUST.trim())), ...r.findings.filter(HARD).map(finding)] // a verifier item is not the fixer's to reject
-    minor = [...minor, ...(fx.rejected || []), ...r.findings.filter((f) => !HARD(f)).map(finding)]
+    src = r.file || src
+    const next = afterRound(hard, fx.rejected || [], r.findings)
+    hard = next.hard
+    minor = [...new Set([...minor, ...next.minor])]
+    if (k >= rounds) break
   }
   const out = (decision, x) => {
     log(`${t.id}: ${decision}`)
@@ -453,7 +538,7 @@ async function runTrack(t) {
   const doFix = async (items, triage, src) => {
     const tag = `fix${fixDiffs.length + 1}`
     const r = await fix(t, items, tag, triage, src)
-    if (!r || /BLOCKED/.test(r.status)) fixBlocked = r ? r.summary : 'fix returned nothing'
+    if (!r || /BLOCKED/.test(r.status)) fixBlocked = [r ? r.summary : 'fix returned nothing', ...items]
     if (fixBlocked || (triage && !(r.kept || []).length)) return null
     fixDiffs.push(`${stem(t)}-${tag}.diff`)
     return fixDiffs[fixDiffs.length - 1]
@@ -588,7 +673,7 @@ async function runTrack(t) {
     if (!fixBlocked) j = (await verdict(items)) || NONE
   }
   const climbed = t.tier !== fromTier ? { escalated_from: fromTier, escalated_to: t.tier } : {}
-  if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: [fixBlocked], reviews, ...climbed }
+  if (fixBlocked) return { id: t.id, decision: 'BLOCKED', blocking: fixBlocked, reviews, ...climbed }
   log(`${t.id}: ${t.verdict ? 'verdict review' : 'judge'} ${j.decision}`)
   const res = { id: t.id, decision: j.decision, commit_paths: j.commit_paths, blocking: j.blocking, backlog: j.backlog,
     orchestrator_checks: j.orchestrator_checks, reviews, unreviewed_fix: unreviewed !== null, ...climbed }

@@ -54,6 +54,15 @@ complexity_escalation:
 - `proposed_subitems[]` — 2–5 entries, each with `title` and `Files:` (the files that sub-item edits).
   Together they cover the whole item (AND semantics): the parent closes only after all of them.
 
+## Escalation ladder
+
+A failure is a finished attempt that did not pass: `BLOCKED`, the turn limit, or findings of the final checks (a red
+test inside an attempt is not one). Below `adapt.escalate_after` (default 2) failures the item runs again on its own
+model with the failure evidence; from that count on, once on the host's `premium` model (effort medium); the tree may
+hold partial work to continue from. `1` = the first failure escalates. The fixes of the final checks count the same
+way, each with its own re-check. A further failure → split (the planner, effort high, 2–5
+sub-items); an item already on that model or a stronger one goes straight there. A sub-item that fails → stop for the owner. A `BLOCKED` because another run owns the item never escalates. An implementer that stops at its turn limit counts as `BLOCKED`.
+
 ## Fork — auto vs HITL
 
 - **auto** — the planner (`mb-architect`, decompose mode) splits only this item into 2–5 sub-items with
@@ -72,7 +81,8 @@ message and the run halts on that item.
 Stage 2 of `plans/2026-10-07_feature_adapt-lite.md` wires this into `/mb work` (`commands/work.md` step
 5c1). The mechanics live in `scripts/mb_work_adapt.py` and `scripts/mb-work-state.sh`.
 
-**Config.** `pipeline.yaml` → `adapt: {enabled: true, verify_fail_cycles: 3, item_token_budget: null,
+**Config.** The effective `verify_fail_cycles` is raised to `escalate_after + 1` when it is not larger (absent: exactly that;
+`1` set alone stays: fork at once). An invalid block is ignored with a warning. `pipeline.yaml` → `adapt: {enabled: true, escalate_after: 2, verify_fail_cycles: 3, item_token_budget: null,
 max_depth: 2}` (validated by `mb-pipeline-validate.sh`). `mb-workflow.sh --json` returns the effective
 block once per run as `adapt`. `--no-adapt` (or `enabled: false`) sets `enabled: false`, which means
 today's behavior: an escalation is a plain `BLOCKED` and a failed verify halts the item.
@@ -102,10 +112,11 @@ Without a trigger nothing changes. With `enabled: false`, `adapt-check` never tr
 
 **Fork.** On a trigger (once per item, even when several fire):
 
-- **auto (`--auto`)** — dispatch `roles.planner` (`mb-architect`, "Decompose mode") with the item body,
+- **auto (`pause: off`, the default)** — dispatch `roles.planner` (`mb-architect`, "Decompose mode") with the item body,
   the escalation block or guard reason, and the verifier findings. Pass its 2–5 sub-items as JSON to
   `mb-work-state.sh split <item> --subitems '[{"title":…,"Files":…},…]' --run-id "$RUN_ID" --mb <bank>`.
-- **HITL** — show reason, estimate and proposed sub-items, then ask for one of:
+  A split refused at `max_depth` stops the run for the owner.
+- **HITL (`pause: stage`)** — show reason, estimate and proposed sub-items, then ask for one of:
   - **continue** — record `step adapt_continue`, re-dispatch the implementer; a later failure can open
     a new fork;
   - **simplify** — stop the run; the item stays open until the user cuts its scope/DoD;
@@ -159,6 +170,14 @@ team:
   - `escalate`: a hint to the orchestrator to run `tier escalate`.
 - **NO_GO** (a tiered track). The final result carries `adapt: {reason: no_go, action, next}`. With
   `split`, the stop is booked too.
+
+**Turn limit** (a Claude executor or fixer, any track). A role weaker than the host's `premium` model is continued on its own model
+until `adapt.escalate_after` attempts stopped, then once on `premium` at effort medium; any other role is continued once
+on itself. A further stop is `BLOCKED` with the open items. The Workflow does not split: you do, or relaunch.
+
+**Fix rounds** (a track without a tier). As in `/mb work`: fix k runs on the executor's own model below
+`adapt.escalate_after` and on `premium` at it, each with its own re-check; a fix that `carry` moved to `premium` is the
+last one. A role not weaker than `premium`, or an external fixer, gets one. Tiered tracks keep their review rounds.
 
 **Split.** The orchestrator or the planner runs `mb-team.sh adapt split <ID> [--from <file with a block>] [--tier T]`.
 - The block comes from `--from`, or else the recorded one. A not-converging stop needs the planner's block.

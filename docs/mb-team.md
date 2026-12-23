@@ -87,7 +87,7 @@ replaces any row.
 | trivial | optional | none | none | mid | low |
 | small | required | none | none | mid | medium |
 | standard | required | plan-verifier | none | mid | medium |
-| large | required | plan-verifier | five lenses | premium | high |
+| large | required | plan-verifier | five lenses | mid | medium |
 | extra | required | plan-verifier | five lenses | premium | high |
 
 Layers, later wins, each value keeps its provenance: preset(size) → `team.overrides` → `init`

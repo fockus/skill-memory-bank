@@ -329,7 +329,7 @@ def test_files_closed_before_an_interruption_reach_the_final_checks_of_the_next_
     settle = _command(second, "settle", " settle ").split(" --files")[0]
     red = _bash(f"{settle} --files .env", repo)
     assert "SETTLED NO_GO" in red.stdout and _tool(repo, *confirm).returncode == 1
-    green = _bash(f"{settle} --files one/c.md", repo)
+    green = _bash(f"{settle} --files one/a.txt,one/b.txt,one/c.md", repo)  # the run's files, the prior ones too
     assert "SETTLED GO" in green.stdout, green.stdout + green.stderr
     told = _tool(repo, *confirm)
     assert told.returncode == 0 and "note: no test ran" in told.stdout  # not left to the agent that relays it
@@ -353,7 +353,9 @@ const agent = async (prompt, opts) => {
   const p = opts.label.split(':')[0];
   const n = (seen[p] = (seen[p] || 0) + 1);
   const own = sc[p + '#' + n] !== undefined ? sc[p + '#' + n] : sc[p];
+  if (own === 'THROW') throw new Error('60 turns'); // what agent() does at maxTurns
   if (own !== undefined) return own;
+  if (p.startsWith('split-')) return {items: []};
   if (p.startsWith('item-')) return {status: 'DONE', summary: 'ok', files: ['one/' + p + '.txt']};
   if (p === 'verify') return {pass: true, issues: []};
   if (p.startsWith('review') || p === 'recheck') return {verdict: 'APPROVED', findings: []};
@@ -363,7 +365,7 @@ const agent = async (prompt, opts) => {
   throw new Error('unexpected agent ' + opts.label);
 };
 const parallel = async (thunks) => Promise.all(thunks.map((t) => t()));
-const budget = {total: null, spent: () => sc.spent || 0, remaining: () => Infinity};
+const budget = {total: null, spent: () => (calls.length >= (sc.spentAfter || 0) ? sc.spent || 0 : 0), remaining: () => Infinity};
 new AsyncFunction('args', 'agent', 'parallel', 'pipeline', 'log', 'phase', 'budget', src)(
   JSON.parse(process.argv[2]), agent, parallel, null, () => {}, () => {}, budget)
   .then((res) => console.log(JSON.stringify({res, calls, together})));
@@ -415,7 +417,7 @@ def test_findings_get_one_fix_and_one_recheck(repo):
 
 def test_a_finding_open_after_the_recheck_is_no_go_and_the_last_item_stays_open(repo):
     out = _play(_args(repo), review=MAJOR, recheck=MAJOR)
-    assert _labels(out).count("fix") == 1 and "settle" not in _labels(out)
+    assert _labels(out).count("fix") == 2 and "settle" not in _labels(out)
     res = out["res"][0]
     assert res["decision"] == "NO_GO" and res["open"] == [3] and "race" in res["blocking"][0]
 
@@ -427,11 +429,9 @@ def test_a_red_gate_is_no_go_even_when_every_agent_agreed(repo):
 
 def test_a_blocked_item_stops_the_run_and_keeps_what_is_closed(repo):
     out = _play(_args(repo), **{"item-2": {"status": "BLOCKED", "summary": "needs a key", "files": []}})
-    assert _labels(out) == ["item-1", "item-2"] or sorted(_labels(out)) == ["item-1", "item-2"]
+    assert set(_labels(out)) == {"item-1", "item-2", "split-2"} and "item-3" not in _labels(out)
     res = out["res"][0]
-    assert res["decision"] == "BLOCKED" and res["closed"] == [1] and "item 2: needs a key" in res["blocking"][0]
-    split = _play(_args(repo), **{"item-3": {"status": "ADAPT", "summary": "two parts", "files": []}})["res"][0]
-    assert split["decision"] == "ADAPT" and "split item 3" in split["next"]
+    assert res["decision"] == "BLOCKED" and res["closed"] == [1] and "item 2" in res["blocking"][0]
 
 
 def test_extra_runs_the_ensemble_and_the_judge(repo):
@@ -463,12 +463,36 @@ def test_issues_next_to_a_pass_and_a_refusal_without_findings_never_give_go(repo
 
 def test_a_rejected_verifier_item_a_red_line_and_a_thrown_error_never_give_go(repo):
     bad = {"pass": False, "issues": ["no test for gamma"]}
-    fx = {"status": "DONE", "summary": "", "kept": [], "rejected": ["must fix: no test for gamma: not needed"], "files": []}
+    fx = {"status": "DONE", "summary": "", "kept": [], "rejected": [{"item": 1, "reason": "not needed"}], "files": []}
     assert _play(_args(repo), verify=bad, fix=fx)["res"][0]["decision"] == "NO_GO"
     relayed = _play(_args(repo), settle={"settled": "GO", "lines": ["red: tests: x"]})["res"][0]
     assert relayed["decision"] == "NO_GO" and 3 in relayed["open"]
     broken = _play(_args(repo), settle={"settled": "GO"})["res"][0]  # `lines` missing: the script throws
     assert broken["decision"] == "BLOCKED" and "the lane stopped" in broken["blocking"][0]
+    assert sorted(broken["closed"]) == [1, 2] and broken["open"] == [3] and "one/item-1.txt" in broken["files"]
+
+
+def test_a_call_that_throws_keeps_the_findings_the_files_and_what_is_closed(repo):
+    bad = {"pass": False, "issues": ["no test for gamma"]}
+    for scenario, finding in (({"fix": "THROW", "verify": bad}, "no test for gamma"), ({"fix": "THROW", "review": MAJOR}, "race"),
+                              ({"recheck": "THROW", "review": MAJOR}, "race"), ({"verify": "THROW", "review": MAJOR}, "race"),
+                              ({"review": "THROW", "verify": bad}, "no test for gamma"), ({"settle": "THROW"}, "did not finish")):
+        out = _play(_args(repo), **scenario)
+        res = out["res"][0]
+        assert res["decision"] == "BLOCKED" and any(finding in x for x in res["blocking"]), (scenario, res)
+        assert sorted(res["closed"]) == [1, 2] and res["open"] == [3] and "one/item-1.txt" in res["files"], scenario
+        assert _labels(out).count("fix") <= 2
+        assert any("the fix stopped" in x for x in res["backlog"]) == (scenario.get("fix") == "THROW")
+
+
+def test_a_declared_pathspec_stands_for_the_files_that_changed(repo):
+    (repo / "one").mkdir()
+    flags = ("gate", "--mb", ".memory-bank", "--files")
+    unchanged = _tool(repo, *flags, ":(top)x.txt,:(top)one")
+    assert unchanged.returncode == 1 and "no files" in unchanged.stderr
+    (repo / "one" / ".env").write_text("k\n", encoding="utf-8")
+    red = _tool(repo, *flags, "x.txt,:(top)one/**")
+    assert red.returncode == 1 and "red: protected" in red.stdout and "one/.env" in red.stdout
 
 
 def test_the_files_and_open_points_of_a_stopped_run_reach_the_next_checks(repo):
@@ -513,7 +537,7 @@ def test_claude_work_command_is_short_and_the_other_hosts_keep_theirs():
     assert "workflows/mb-work.js" in claude and "mb_work_workflow.py" in claude
     assert "references/claude/work.md" in shared and "## Per-item workflow for every host" in shared
     assert "references/claude/work.md" in (ROOT / "references" / "mb" / "work.md").read_text(encoding="utf-8")
-    for decision in ("GO", "GO_WITH_BACKLOG", "NO_GO", "BLOCKED", "ADAPT", "BUDGET", "STALE_SCRIPT"):
+    for decision in ("GO", "GO_WITH_BACKLOG", "NO_GO", "BLOCKED", "BUDGET", "STALE_SCRIPT"):
         assert f"| `{decision}` |" in claude, decision
 
 

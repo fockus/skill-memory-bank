@@ -127,6 +127,8 @@ def validate_settings(data: dict) -> list[ValidationError]:
         errors += validate_architecture(data["architecture"])
     if "discipline" in data:
         errors += validate_discipline(data["discipline"])
+    if "work_pause" in data:
+        errors += _choice("work_pause", data["work_pause"], ("off", "stage"))
     return errors
 
 
@@ -158,7 +160,7 @@ def _lookup(tree: dict, dotted: str) -> tuple[bool, object]:
 def resolve_quality(user: dict | None, project: dict | None) -> dict:
     """Effective settings: defaults, then user, then project — per leaf key — with sources."""
     defaults = {"quality": DEFAULT_QUALITY, "architecture": DEFAULT_ARCHITECTURE,
-                "delivery": DEFAULT_DELIVERY, "discipline": DEFAULT_DISCIPLINE}
+                "delivery": DEFAULT_DELIVERY, "discipline": DEFAULT_DISCIPLINE, "work_pause": "off"}
     # `architecture` is one leaf: a project list replaces the user list whole.
     values = _flat(defaults)
     sources = dict.fromkeys(values, "default")
@@ -181,6 +183,7 @@ def resolve_quality(user: dict | None, project: dict | None) -> dict:
                          "custom": next((i["custom"] for i in items if isinstance(i, dict)), None)},
         "delivery": values["delivery"],
         "discipline": values["discipline"],
+        "work_pause": values["work_pause"],
         "sources": sources,
     }
 
@@ -210,6 +213,8 @@ def render_project_rules(resolved: dict) -> str:
               f"- TDD: {q['tdd']}" + (" (standard+ tier; small: one test per behavior)" if q["tdd"] == "small+" else ""),
               f"- Testing Trophy: {q['testing_trophy']}",
               f"- Coverage: {coverage}",
+              "", "### Work", "",
+              f"- work_pause: {resolved.get('work_pause', 'off')}",
               RULES_MD_END]
     return "\n".join(lines) + "\n"
 
@@ -229,6 +234,7 @@ def _text(resolved: dict) -> str:
     arch = resolved["architecture"]
     flat["architecture"] = ", ".join(arch["names"] + ([f"custom: {arch['custom']}"] if arch["custom"] else []))
     flat["delivery"], flat["discipline"] = resolved["delivery"], resolved["discipline"]
+    flat["work_pause"] = resolved["work_pause"]
     shown = {k: json.dumps(v) if isinstance(v, bool) else v for k, v in flat.items()}
     return "".join(f"{k} = {v} ({resolved['sources'][k]})\n" for k, v in shown.items())
 

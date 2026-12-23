@@ -19,10 +19,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from mb_team_config import load_configs  # noqa: E402
 from mb_team_workflow import tier_roles  # noqa: E402
+from test_mb_team_workflow_args import _args as _workflow_args  # noqa: E402
+from test_mb_team_workflow_args import _with_tracks  # noqa: E402
 from test_mb_team_workflow_script import (  # noqa: E402
     _ARGS,
     _DRIVER,
     WORKFLOW,
+    _extra,
     _labels,
     _prompt,
     _track,
@@ -31,6 +34,7 @@ from test_mb_team_workflow_script import (  # noqa: E402
 # sc.combined / sc.judges = decisions of the combined passes / judge calls in order (default GO).
 _TIER_DRIVER = _DRIVER.replace(
     "  if (p === 'exec') return",
+    "  if (sc.cut && sc.cut[p]-- > 0) throw new Error('60 turns');\n"
     "  const verdict = (d, why) => ({decision: d, rationale: 'blocker: r', blocking: d === 'NO_GO' && why ? [why] : [],\n"
     "    backlog: [], commit_paths: ['f/x.txt'], orchestrator_checks: []});\n"
     "  if (p.startsWith('combined') && sc.goWithIssue) { sc.goWithIssue = false;\n"
@@ -89,11 +93,14 @@ ADAPT = {"review_rounds": 2, "on_trouble": {"not_converging": "split", "no_go": 
 
 
 def _run(
-    *tracks: dict, checks: list[str] | None = None, adapt: dict | None = None, **scenario
+    *tracks: dict, checks: list[str] | None = None, adapt: dict | None = None, escalate_after: int | None = None, **scenario
 ) -> dict:
     args = copy.deepcopy(_ARGS)
     args["tracks"] = list(tracks)
     args["adapt"] = adapt or ADAPT
+    args["stronger"] = {"model": "opus", "effort": "medium"}
+    if escalate_after:
+        args["escalate_after"] = escalate_after
     if checks is not None:
         args["checks"] = checks
     r = subprocess.run(
@@ -610,3 +617,150 @@ def test_only_an_exact_adapt_status_takes_the_adapt_path():
     assert "adapt" not in _labels(out) and _labels(out)[:2] == ["exec", "verify"]
     out = _run(_tiered("medium"), execStatus=" adapt ")
     assert _labels(out) == ["exec", "adapt"]
+
+
+def _models(out: dict, label: str) -> list[tuple]:
+    return [(c["opts"]["model"], c["opts"]["effort"]) for c in _calls(out, label)]
+
+
+SONNET = {"model": "sonnet", "effort": "medium", "fix": {"agent": "mb-developer", "model": "sonnet", "effort": "medium"}}
+
+
+def test_a_claude_executor_cut_off_at_its_turn_limit_is_continued_once_on_the_stronger_model():
+    out = _run(_track(rounds=0, **SONNET), escalate_after=1, cut={"exec": 1})
+    assert _models(out, "exec") == [("sonnet", "medium"), ("opus", "medium")]
+    again = _calls(out, "exec")[1]["prompt"]
+    assert "continue from it, do not redo it" in again and "--status dispatched" in again and "; } || " in again
+    assert out["res"][0]["decision"] == "GO"
+    res = _run(_track(**SONNET), escalate_after=1, cut={"exec": 9})
+    assert _labels(res) == ["exec", "exec"] and res["res"][0]["decision"] == "BLOCKED"
+    why = res["res"][0]["blocking"][0]
+    assert "60 turns" in why and "f/**" in why and "/b/reports/demo/A.md" in why
+    fable = _run(_track(model="fable", effort="low"), cut={"exec": 1})
+    assert _models(fable, "exec") == [("fable", "low")] * 2  # never moved down
+
+
+def test_a_cut_off_executor_stays_on_its_own_model_until_escalate_after():
+    own, up = ("sonnet", "medium"), ("opus", "medium")
+    for after, asked in ((None, 2), (3, 3)):
+        out = _run(_track(rounds=0, **SONNET), escalate_after=after, cut={"exec": asked})
+        assert _models(out, "exec") == [own] * asked + [up] and out["res"][0]["decision"] == "GO"
+        dead = _run(_track(**SONNET), escalate_after=after, cut={"exec": 9})
+        assert _labels(dead) == ["exec"] * (asked + 1)
+        assert f"{asked} continuations" in dead["res"][0]["blocking"][0]
+    fix = _run(_track(rounds=0, **SONNET), cut={"fix": 1}, verifyFail=True)
+    assert _models(fix, "fix") == [own, up]
+
+
+def test_a_claude_fix_cut_off_is_continued_once_and_keeps_the_open_items():
+    out = _run(_track(rounds=0, **SONNET), cut={"fix": 1}, verifyFail=True)
+    assert _models(out, "fix") == [("sonnet", "medium"), ("opus", "medium")]
+    assert "R1-execute-fix1.base.diff when it exists" in _calls(out, "fix")[1]["prompt"]  # else the re-check sees half the fix
+    for track in (_track(rounds=0, **SONNET), _tiered("complex")):
+        dead = _run(track, escalate_after=1, cut={"fix": 9}, verifyFail=True)
+        res = dead["res"][0]
+        assert _labels(dead).count("fix") == 2 and res["decision"] == "BLOCKED"
+        assert "60 turns" in res["blocking"][0] and any("srp a/x.py" in x for x in res["blocking"][1:])
+
+
+def test_an_external_executor_is_not_continued_on_a_claude_model():
+    out = _run(_tiered("simple"), cut={"exec": 1})
+    assert _labels(out) == ["exec"] and out["res"][0]["decision"] == "BLOCKED"
+
+
+def test_the_stronger_model_is_the_premium_slot_of_the_project(tmp_path):
+    for i, (text, want) in enumerate(((None, "opus"), ("model_profiles:\n  claude-code: {premium: fable}\n", "fable"))):
+        (tmp_path / str(i)).mkdir()
+        bank = _with_tracks(tmp_path / str(i), text, {"A": "large"})
+        assert _workflow_args(bank, "A")["stronger"] == {"model": want, "effort": "medium"}
+        assert _workflow_args(bank, "A")["escalate_after"] == 2
+
+
+def _red(*found: tuple) -> dict:
+    return {"verdict": "CHANGES_REQUESTED", "file": "/r",
+            "findings": [{"severity": s, "where": "x:1", "text": text, "item": item} for s, text, item in found]}
+
+
+def test_red_re_checks_get_fixes_until_the_stronger_model_had_one():
+    own, up = ("sonnet", "medium"), ("opus", "medium")
+    red = {str(n): _red(("major", f"still {n}", 1)) for n in range(1, 4)}
+    for after, ladder in ((1, [up]), (2, [own, up]), (3, [own, own, up])):
+        out = _run(_track(rounds=0, **SONNET), escalate_after=after, verifyFail=True, rv=red)
+        assert _models(out, "fix") == ladder and len(out["res"][0]["reviews"]) == after
+        assert out["res"][0]["decision"] == "NO_GO" and f"still {after}" in out["res"][0]["blocking"][0]
+        assert [f"## Fix execute-fix{n}" in c["prompt"] for n, c in enumerate(_calls(out, "fix"), 1)] == [True] * after
+        if after == 2:
+            second = _calls(out, "review-r2")[0]["prompt"]
+            assert "fix1.diff then " in second and "fix2.diff" in second and "still 1" in _calls(out, "fix")[1]["prompt"]
+
+
+def test_a_verifier_item_rejected_in_both_rounds_stays_blocking():
+    ok = {"verdict": "APPROVED", "file": "/r", "findings": []}
+    out = _run(_track(rounds=0, **SONNET), verifyFail=True, rejectAll=True, rv={"1": ok, "2": ok})
+    second = _calls(out, "fix")[1]["prompt"]
+    assert "must fix: srp" in second and "all must be fixed" in second
+    assert out["res"][0]["decision"] == "NO_GO" and "must fix: srp" in out["res"][0]["blocking"][0]
+
+
+def test_a_dead_first_fix_moves_on_and_the_re_check_reads_the_whole_diff():
+    out = _run(_track(rounds=0, **SONNET), verifyFail=True, firstBlocked=True, rv={"1": {"verdict": "APPROVED", "file": "/r", "findings": []}})
+    second = _calls(out, "fix")[1]
+    assert "cannot reproduce" in second["prompt"] and "must fix: srp" in second["prompt"]
+    assert "fix2.diff" not in _calls(out, "review-r1")[0]["prompt"] and out["res"][0]["decision"] == "GO"
+
+
+def test_minor_points_of_two_rounds_are_neither_lost_nor_doubled():
+    rv = {"1": _red(("major", "race", 1), ("minor", "name", 0)),
+          "2": {"verdict": "APPROVED", "file": "/r", "findings": [{"severity": "minor", "where": "x:1", "text": "name", "item": 0},
+                                                                {"severity": "minor", "where": "y:2", "text": "typo", "item": 0}]}}
+    rv["2"]["findings"].pop(0)  # round 1's own point must survive round 2
+    res = _run(_track(rounds=0, **SONNET), verifyFail=True, rv=rv)["res"][0]
+    assert res["decision"] == "GO_WITH_BACKLOG" and len(res["backlog"]) == 2
+    assert "name" in res["backlog"][0] and "typo" in res["backlog"][1]
+
+
+def test_an_extra_track_keeps_one_fix_and_its_judge():
+    out = _run(_extra(), rv={"1": _red(("major", "race", 0)), "2": _red(("major", "race", 1))})
+    assert _labels(out).count("fix") == 1 and "judge" not in _labels(out) and out["res"][0]["decision"] == "NO_GO"
+    assert _labels(_run(_extra())).count("judge") == 1
+
+
+def test_the_next_fix_reads_the_re_check_and_an_unnumbered_finding_stays_obligatory():
+    red = {**_red(("major", "lost", 0)), "file": "/recheck1"}
+    out = _run(_track(rounds=0, **SONNET), verifyFail=True, rv={"1": red})
+    second = _calls(out, "fix")[1]["prompt"]
+    assert "review output: /recheck1" in second and "must fix: major x:1: lost" in second
+
+
+def test_a_re_check_that_did_not_run_keeps_the_open_items_and_minors():
+    none = {"verdict": "SKIPPED", "file": "/r", "findings": []}
+    rv = {"1": _red(("major", "race", 1), ("minor", "name", 0)), "2": none, "3": none}
+    res = _run(_track(rounds=0, **SONNET), verifyFail=True, rv=rv)["res"][0]
+    assert res["decision"] == "BLOCKED" and "did not run" in res["blocking"][0]
+    assert any("race" in x for x in res["blocking"]) and any("name" in x for x in res["backlog"])
+
+
+def test_the_fix_rounds_of_one_run_are_one_fix_cycle():
+    red = {"1": _red(("major", "race", 1))}
+    first, second = _calls(_run(_track(rounds=0, **SONNET), verifyFail=True, rv=red), "fix")
+    assert "--status fixing" in first["prompt"] and "--same-cycle" not in first["prompt"]
+    assert "--status fixing --same-cycle" in second["prompt"]
+
+
+def test_cut_offs_count_as_own_model_attempts():
+    own, up = ("sonnet", "medium"), ("opus", "medium")
+    for cut in (1, 2):
+        out = _run(_track(rounds=0, **SONNET), escalate_after=3, verifyFail=True, cut={"fix": cut},
+                   rv={"1": _red(("major", "race", 1))})
+        # two own-model attempts in all, cut off or finished, then the stronger one
+        assert _models(out, "fix")[:3] == [own, own, up]
+
+
+def test_one_cut_off_with_escalate_after_2_moves_to_the_stronger_model():
+    out = _run(_track(rounds=0, **SONNET), escalate_after=2, verifyFail=True, cut={"fix": 1})
+    assert _models(out, "fix") == [("sonnet", "medium"), ("opus", "medium")]
+
+
+def test_a_review_round_never_exceeds_its_announced_total():
+    out = _run(_track(), verifyFail=True, cut={"fix": 1})  # own model is the strongest: the cut-off uses up the one round
+    assert len(_calls(out, "fix")) == 2 and "round 2 of at most 2," in _prompt(out, "review-r2")

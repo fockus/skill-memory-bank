@@ -34,9 +34,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mb_team_script_sha as script_sha  # noqa: E402
 import mb_team_state as st  # noqa: E402
 import mb_team_tiers as tiers_mod  # noqa: E402
+import mb_work_adapt  # noqa: E402
 import mb_work_models as models_mod  # noqa: E402
 from mb_team_config import external_review  # noqa: E402
 from mb_team_pipeline import EFFORT_DEFAULTS  # noqa: E402
+from mb_team_pipeline import _model as slot_model  # noqa: E402
 from mb_team_state import TeamError  # noqa: E402
 
 SKILL = st.HERE.parent
@@ -135,6 +137,7 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
     host = team.get("host") or "claude-code"
     cost = models_mod.resolve_cost(project, bundled, host)
     judge_model = _model(models_mod.resolve_model("judge", project, bundled, host, cost)[0])
+    premium = _model(slot_model("premium", project, bundled, host, []))
     rv = external_review(project, bundled, cfg)
     values = {
         k: shlex.quote(v)
@@ -234,6 +237,9 @@ def build(bank: str, topic: str, ids: list[str], start: str) -> dict:
         # The script refuses to run when this differs from its own SCRIPT_SHA (a stale cached copy).
         "script_sha": script_sha.digest(script_sha.SCRIPT.read_text(encoding="utf-8")),
         "review": {**rv, "template": template},
+        # who continues a Claude executor or fix that stopped at its turn limit; None = the role's own model
+        "stronger": {"model": premium, "effort": "medium"} if premium else None,
+        "escalate_after": mb_work_adapt.effective(project.get("adapt"))["escalate_after"],
         "tracks": tracks,
     }
 

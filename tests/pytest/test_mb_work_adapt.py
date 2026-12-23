@@ -18,8 +18,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 VALIDATE = REPO_ROOT / "scripts" / "mb-pipeline-validate.sh"
 BASE = (REPO_ROOT / "references" / "pipeline.default.yaml").read_text(encoding="utf-8")
 DEFAULT_LINE = (
-    "adapt: {enabled: true, verify_fail_cycles: 3, item_token_budget: null, max_depth: 2, "
-    "review_cycles: 3, judge_cycles: 2, cascade_stop: 3}"
+    "adapt: {enabled: true, escalate_after: 2, verify_fail_cycles: 3, item_token_budget: null, max_depth: 2, "
+    "review_cycles: 3, judge_cycles: 2, cascade_stop: 3, max_turns: 100}"
 )
 
 
@@ -53,6 +53,7 @@ def test_default_adapt_block_validates_clean(tmp_path: pathlib.Path, hide_yaml: 
     [
         ("{enabled: yes-please}", "adapt.enabled"),
         ("{verify_fail_cycles: 0}", "adapt.verify_fail_cycles"),
+        ("{escalate_after: 0}", "adapt.escalate_after"),
         ("{item_token_budget: -5}", "adapt.item_token_budget"),
         ("{max_depth: 0}", "adapt.max_depth"),
         ("{max_dpeth: 2}", "unknown keys"),
@@ -203,6 +204,24 @@ def test_adapt_config_new_keys_default_and_override(tmp_path: pathlib.Path) -> N
     mine = tmp_path / "p.yaml"
     mine.write_text("adapt: {cascade_stop: 5}\n", encoding="utf-8")
     assert cfg(str(mine))["cascade_stop"] == 5
+    for block, want in (
+        ("cascade_stop: 5", (2, 3)),
+        ("verify_fail_cycles: 2", (2, 3)),  # an old project: the fork moves past the stronger model
+        ("verify_fail_cycles: 1", (2, 1)),
+        ("escalate_after: 3", (3, 4)),
+        ("escalate_after: 1, verify_fail_cycles: 2", (1, 2)),
+        ("escalate_after: 1", (1, 2)),
+        ("escalate_after: 3, verify_fail_cycles: 3, max_turns: 90", (3, 4)),
+        ("escalate_after: 1, verify_fail_cycles: 1", (1, 2)),
+    ):
+        mine.write_text(f"adapt: {{{block}}}\n", encoding="utf-8")
+        got = cfg(str(mine))
+        assert (got["escalate_after"], got["verify_fail_cycles"]) == want, block
+    mine.write_text("adapt: {escalate_after: 0}\n", encoding="utf-8")
+    bad = run_main(load_adapt().main, ["config", "--pipeline", str(mine)])
+    assert "adapt block ignored" in bad.stderr and json.loads(bad.stdout)["escalate_after"] == 2
+    old = BASE.replace(DEFAULT_LINE, "adapt: {verify_fail_cycles: 2}")
+    assert _validate(tmp_path, old, hide_yaml=False).returncode == 0
 
 
 STAGE18_FILES = (

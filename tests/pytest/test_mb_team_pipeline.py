@@ -230,3 +230,41 @@ def test_ambiguous_prompt_returns_question_not_guess(text: str) -> None:
     code, out = _parse(text)
     assert code == 3
     assert out["questions"]
+
+
+def test_only_extra_starts_on_the_premium_executor(tmp_path: Path) -> None:
+    large = _ok(BUNDLED, "--size", "large", "--host", "claude-code")["pipeline"]
+    assert (large["models"]["executor"], large["effort"]) == ("sonnet", "medium")
+    assert (large["models"]["verifier"], large["models"]["lead"]) == ("sonnet", "opus")
+    extra = _ok(BUNDLED, "--size", "extra", "--host", "claude-code")["pipeline"]
+    assert (extra["models"]["executor"], extra["effort"]) == ("opus", "high")
+    path = tmp_path / "pipeline.yaml"
+    path.write_text("team:\n  overrides:\n    models: {executor: premium}\n", encoding="utf-8")
+    assert _ok(path, "--size", "large", "--host", "claude-code")["pipeline"]["models"]["executor"] == "opus"
+
+
+def test_a_role_model_of_the_project_beats_the_bundled_preset(tmp_path: Path) -> None:
+    def executor(text: str, *args: str) -> str:
+        path = tmp_path / "pipeline.yaml"
+        path.write_text(text, encoding="utf-8")
+        out = _ok(path, "--size", "large", "--host", "claude-code", *args)
+        return out["pipeline"]["models"]["executor"]
+
+    pin = "roles:\n  developer: {agent: mb-developer, model: opus}\n"
+    assert executor(pin) == "opus"
+    assert executor(pin, "--role", "backend") == "opus"
+    assert executor(pin, "--attr", "models.executor=haiku") == "haiku"
+    assert executor(pin + "team:\n  presets:\n    large:\n      models:\n        executor: mid\n") == "sonnet"
+    assert executor(pin + "team:\n  overrides:\n    models:\n      executor: mid\n") == "sonnet"
+
+
+def test_a_role_model_never_lowers_an_extra_track(tmp_path: Path) -> None:
+    path = tmp_path / "pipeline.yaml"
+
+    def executor(model: str, *args: str) -> str:
+        path.write_text(f"roles:\n  developer: {{agent: mb-developer, model: {model}}}\n", encoding="utf-8")
+        return _ok(path, "--size", "extra", *args)["pipeline"]["models"]["executor"]
+
+    assert {m: executor(m) for m in ("haiku", "sonnet", "mid", "fable")} == {
+        "haiku": "opus", "sonnet": "opus", "mid": "opus", "fable": "fable"}
+    assert executor("haiku", "--attr", "models.executor=sonnet") == "sonnet"  # the user's word for this track

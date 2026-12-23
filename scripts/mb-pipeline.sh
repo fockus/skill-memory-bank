@@ -6,6 +6,10 @@
 #         [--host H --preset P --cost C --model-premium X --model-mid Y]
 #                               …rendered as a host template (mb_config_hosts.py)
 #   matrix [--host …] [mb_path] Effective workflow + per-role model matrix
+#   pins   [--host H] [mb_path] What the project pins above the shipped default (read-only)
+#   adopt-defaults [--yes] [--host H] [mb_path]
+#                               Show (or with --yes apply, keeping a backup) the defaults
+#   render-agents     [mb_path] Claude Code: apply adapt.max_turns to <project>/.claude/agents/
 #   show              [mb_path] Print the resolved pipeline (project → default)
 #   path              [mb_path] Print absolute path to the resolved pipeline
 #   validate [path]   [mb_path] Validate the resolved (or given) pipeline
@@ -36,6 +40,8 @@ Usage:
   mb-pipeline init  [--force] [--host H] [--preset P] [--cost C]
                     [--model-premium X] [--model-mid Y] [mb_path]
   mb-pipeline matrix [--host H] [--cost C] [--preset P] [--verify V] [mb_path]
+  mb-pipeline pins  [--host H] [mb_path]
+  mb-pipeline adopt-defaults [--yes] [--host H] [mb_path]
   mb-pipeline list                 [mb_path]
   mb-pipeline new  NAME [--agent a,b] [--from NAME|default] [--default] [--force] [mb_path]
   mb-pipeline use  NAME            [mb_path]
@@ -274,12 +280,52 @@ cmd_matrix() {
   exec python3 "$SCRIPT_DIR/mb_config_hosts.py" show "$@"
 }
 
+# pins | adopt-defaults [--yes] [--host H] [mb_path] → scripts/mb_pipeline_adopt.py
+cmd_adopt() {
+  local sub="$1" host="" mb_arg="" flags=()
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --yes) flags=(--yes); shift ;;
+      --host)
+        if [ "$#" -ge 2 ]; then host="$2"; shift 2;
+        else echo "[pipeline] --host requires a value" >&2; exit 2; fi ;;
+      --host=*) host="${1#*=}"; shift ;;
+      -h|--help) usage; exit 0 ;;
+      -*) echo "[pipeline] unknown option: $1" >&2; exit 2 ;;
+      *) if [ -z "$mb_arg" ]; then mb_arg="$1"; fi; shift ;;
+    esac
+  done
+  [ -n "$host" ] || host=$(mb_detect_host)
+  local active rc=0   # the same file `path` prints for this bank and host
+  active=$(MB_PIPELINE_HOST="$host" resolve_selected_pipeline_path "$mb_arg" "${MB_PIPELINE:-}") || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "[pipeline] the selected pipeline cannot be resolved; see: mb-pipeline.sh list" >&2
+    exit "$rc"
+  fi
+  exec python3 "$SCRIPT_DIR/mb_pipeline_adopt.py" "$sub" --file "$active" \
+    --host "${host:-claude-code}" "${flags[@]+"${flags[@]}"}"
+}
+
 cmd_path() {
   parse_select_args "$@"
   local out rc=0
   out=$(resolve_selected_pipeline_path "$SELECT_MB" "$SELECT_NAME") || rc=$?
   if [ "$rc" -ne 0 ]; then exit "$rc"; fi
   printf '%s\n' "$out"
+}
+
+# render-agents [mb_path] — adapt.max_turns as Claude Code agent files (scripts/mb_agent_turns.py).
+cmd_render_agents() {
+  parse_select_args "$@"
+  local resolved project rc=0
+  resolved=$(resolve_selected_pipeline_path "$SELECT_MB" "$SELECT_NAME") || rc=$?
+  if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+  case "${SELECT_MB%/}" in
+    */.memory-bank) project=$(dirname "${SELECT_MB%/}") ;;
+    *) project=$(git rev-parse --show-toplevel 2>/dev/null || pwd) ;;
+  esac
+  exec python3 "$SCRIPT_DIR/mb_agent_turns.py" --project "$project" --pipeline "$resolved"
 }
 
 # validate --all: schema-check every <bank>/pipelines/*.yaml + detect cross-file
@@ -570,7 +616,9 @@ main() {
     use) shift; cmd_use "$@" ;;
     list) shift; cmd_list "$@" ;;
     show) shift; cmd_show "$@" ;;
+    render-agents) shift; cmd_render_agents "$@" ;;
     matrix) shift; cmd_matrix "$@" ;;
+    pins|adopt-defaults) cmd_adopt "$@" ;;
     path) shift; cmd_path "$@" ;;
     validate) shift; cmd_validate "$@" ;;
     *)

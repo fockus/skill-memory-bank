@@ -213,8 +213,8 @@ Field reference:
 
 ```bash
 # Empty target: pick the active plan from roadmap.md mb-active-plans (status + depends_on decide)
-/mb work
-/mb work --auto
+/mb work            # runs the plan to its end
+/mb work --step     # stops after each stage
 
 # Execute all tasks from specs/inventory-sync/tasks.md (topic = Form 3 resolution)
 /mb work inventory-sync
@@ -232,8 +232,8 @@ Field reference:
 # Backward compat: classic plan with mb-stage markers (no linked_spec)
 /mb work plans/2026-05-21_refactor_auth-service.md
 
-# Autopilot with budget cap using workflow.default (usually execution)
-/mb work --auto --budget 200000
+# Budget cap using workflow.default (usually execution)
+/mb work --budget 200000
 
 # Full interactive one-pass flow: discuss -> sdd -> plan -> implement -> verify -> review -> fix
 /mb work "inventory sync" --workflow full-cycle

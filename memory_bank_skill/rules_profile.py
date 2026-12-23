@@ -70,6 +70,7 @@ _CANONICAL_KEYS = frozenset(
         "key_rules",
         "quality",
         "discipline",
+        "work_pause",
     }
 )
 
@@ -205,6 +206,9 @@ def validate_profile(data: dict) -> list[ValidationError]:
     from memory_bank_skill import quality  # noqa: PLC0415 — quality imports this module
 
     errors.extend(quality.validate_settings(data))
+
+    if "work_pause" in data and data["work_pause"] not in ("off", "stage"):
+        errors.append(ValidationError("work_pause", f"work_pause {data['work_pause']!r} not in allowed values: off, stage"))
 
     if "key_rules" in data:
         from memory_bank_skill import key_rules  # noqa: PLC0415 — key_rules imports this module

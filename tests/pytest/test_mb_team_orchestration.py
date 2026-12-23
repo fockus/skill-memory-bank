@@ -484,3 +484,11 @@ def test_guard_stop_a_hanging_board_read_skips_the_decision_check(tmp_path, monk
     assert cg.check(bank, teams, console, "S1") == (False, False)  # skipped, nothing recorded as seen
     assert cg.check(bank, teams, console, "S1", "cap") == (False, True)  # the line cap still reminds
     assert seen["timeout"] is not None and seen["timeout"] <= 2
+
+
+def test_a_later_fix_round_of_one_run_adds_no_fix_cycle(tmp_path):
+    bank = _demo(tmp_path)
+    for step in (["dispatched"], ["returned"], ["fixing"], ["returned"], ["fixing", "--same-cycle"]):
+        _ok(_team(tmp_path, bank, "track", "set", "A", "--status", *step))
+    track = _team_json(bank)["tracks"][0]
+    assert track["status"] == "fixing" and track["fix_cycle"] == 1

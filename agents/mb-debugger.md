@@ -4,7 +4,8 @@ description: Systematic-debugging specialist for memory-bank. Use when a bug, fa
 tools: Bash, Read, Write, Edit, Grep, Glob, SendMessage
 color: orange
 compose: mb-engineering-core mb-tooling-core
-effort: high
+effort: medium
+maxTurns: 100
 ---
 <!-- Adapted from superpowers 5.1.0 skills/systematic-debugging/SKILL.md (MIT License, Copyright (c) 2025 Jesse Vincent) — https://github.com/obra/superpowers -->
 

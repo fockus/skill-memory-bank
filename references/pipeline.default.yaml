@@ -271,6 +271,10 @@ sprint_context_guard:
   hard_stop_tokens: 190000
 
 # ===== ADaPT — decompose as needed (references/adapt.md, AGR-080/082) =====
+# escalate_after: failed attempts (BLOCKED, turn limit, red final checks) on the item's own model
+# before it moves to the stronger one; 1 = the first failure. verify_fail_cycles is raised above it.
+# max_turns: request limit of an implementer agent (>= 10); a cut-off one is continued by a fresh one.
+# Claude Code only, applied by `mb-pipeline.sh render-agents`; other hosts get no limit.
 # The implementer takes an item whole; the fork opens on its complexity_escalation
 # block, after verify failed verify_fail_cycles times on one item, or when the item
 # spent more than item_token_budget tokens (null = off). auto: the planner splits
@@ -278,7 +282,7 @@ sprint_context_guard:
 # Sub-items nest at most max_depth levels. `/mb work --no-adapt` = halt as before.
 # review_cycles / judge_cycles / verify_fail_cycles: failed cycles per item before the fork;
 # cascade_stop: consecutive escalations in one run before the run stops (journal, adapt.md).
-adapt: {enabled: true, verify_fail_cycles: 3, item_token_budget: null, max_depth: 2, review_cycles: 3, judge_cycles: 2, cascade_stop: 3}
+adapt: {enabled: true, escalate_after: 2, verify_fail_cycles: 3, item_token_budget: null, max_depth: 2, review_cycles: 3, judge_cycles: 2, cascade_stop: 3, max_turns: 100}
 
 # ===== Drive — /mb drive (commands/drive.md) =====
 # parallel: two or more ready, independent plans with disjoint files run as one /mb team; only a
@@ -497,8 +501,8 @@ team:
       verifier: plan-verifier
       review: lenses
       lenses: [logic, tests, code_rules, security, scalability]
-      models: {executor: premium, verifier: mid, lenses: premium, lead: premium}
-      effort: high
+      models: {executor: mid, verifier: mid, lenses: premium, lead: premium}
+      effort: medium
     extra:
       mode: work
       work: orchestrated

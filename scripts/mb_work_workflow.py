@@ -76,8 +76,11 @@ def cmd_close(args, checked: bool = False) -> int:
         r = sh("mb-work-state.sh", *cmd, env=parallel_env())
         if r.returncode == 0 and (args.unchecked or checked):
             source = _source_of(args.mb, args.run_id)
-            rows = [x for x in unchecked(args.mb) if not (checked and x["source"] == source)]
-            rows += [] if checked else [{"source": source, "item": args.item, "files": files}]
+            # A settle clears what it checked; a row another session added since its args stays for the next run.
+            rows = [x for x in unchecked(args.mb) if not (checked and x["source"] == source and (
+                x["item"] == args.item or set(x["files"]) <= set(files)))]
+            rows += [] if checked else [{"source": source, "item": args.item, "files": files,
+                                           "head": proc(["git", "rev-parse", "HEAD"]).stdout.strip()}]
             ledger(args.mb).write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
     sys.stdout.write(r.stdout)
     sys.stderr.write(r.stderr)
@@ -168,6 +171,9 @@ def main(argv: list[str]) -> int:
     a.add_argument("--budget", type=int, default=0)
     a.add_argument("--notes", default="")
     a.add_argument("--files", default="")
+    pause = a.add_mutually_exclusive_group()
+    pause.add_argument("--step", action="store_true")
+    pause.add_argument("--auto", action="store_true")
     b = sub.add_parser("begin")
     b.add_argument("--kind", choices=("plan", "spec"), required=True)
     b.add_argument("--source", required=True)

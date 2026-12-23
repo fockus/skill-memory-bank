@@ -167,3 +167,14 @@ teardown() {
   [ "$status" -ne 0 ]
   grep -q "carrying an Eval declaration" "$LOOP"
 }
+
+@test "eval_first: a failing eval_red keeps the recorded red" {
+  # a retry that records again after the code exists must not wipe the proof: green stays reachable
+  local c="$TMP/cmd.sh"; _flip_cmd "$c"
+  bash "$WS" eval-red --cmd-file "$c" --output-re 'not ok [0-9]+ foo_gate' --expected-exit 1 --mb "$BANK"
+  touch "$IMPL"
+  run bash "$WS" eval-red --cmd-file "$c" --output-re 'not ok [0-9]+ foo_gate' --expected-exit 1 --mb "$BANK"
+  [ "$status" -eq 1 ]
+  run bash "$WS" eval-green --cmd-file "$c" --mb "$BANK"
+  [ "$status" -eq 0 ]
+}

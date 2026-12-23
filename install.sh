@@ -1720,6 +1720,18 @@ for f in "$SOURCE_SKILL_DIR"/agents/*.md; do
   # composed into the agents that declare `compose:` (scripts/mb-agent-render.py),
   # not standalone subagents — keep them out of the ~/.claude/agents/ registry.
   if head -5 "$f" | grep -qiE '^partial:[[:space:]]*true[[:space:]]*$'; then
+    # A copy placed there by hand is listed to the model as a dispatchable agent:
+    # unchanged → removed, edited → moved aside (same rule as remove_previous_orphans).
+    stray="$CLAUDE_DIR/agents/$(basename "$f")"
+    if [ -f "$stray" ] && [ ! -L "$stray" ]; then
+      if cmp -s "$f" "$stray"; then
+        rm -f "$stray"
+      else
+        stray_backup="$stray.pre-mb-backup.$(date +%s)"
+        mv "$stray" "$stray_backup"
+        echo -e "  ${YELLOW}!${NC} $stray is a partial, not an agent, but was edited — moved to $stray_backup" >&2
+      fi
+    fi
     continue
   fi
   "$MB_PY" "$SOURCE_SKILL_DIR/scripts/mb-agent-render.py" "$f" --skill-dir "$SOURCE_SKILL_DIR" \

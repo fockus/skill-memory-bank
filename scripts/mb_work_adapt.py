@@ -41,14 +41,16 @@ from mb_work_waves import assign_waves  # noqa: E402
 
 DEFAULTS = {
     "enabled": True,
+    "escalate_after": 2,  # failed attempts before an item moves to the stronger model
     "verify_fail_cycles": 3,
     "item_token_budget": None,
     "max_depth": 2,
     "review_cycles": 3,
     "judge_cycles": 2,
     "cascade_stop": 3,
+    "max_turns": 100,  # request limit of an implementer agent
 }
-_INT_KEYS = ("verify_fail_cycles", "max_depth", "review_cycles", "judge_cycles", "cascade_stop")
+_INT_KEYS = ("escalate_after", "verify_fail_cycles", "max_depth", "review_cycles", "judge_cycles", "cascade_stop")
 DEFAULT_PIPELINE = HERE.parent / "references" / "pipeline.default.yaml"
 
 
@@ -77,6 +79,8 @@ def validate(cfg: dict, err) -> None:
     for key in _INT_KEYS:
         if key in block and not (_is_int(block[key]) and block[key] >= 1):
             err(f"adapt.{key}: must be int >= 1 (got {block[key]!r})")
+    if "max_turns" in block and not (_is_int(block["max_turns"]) and block["max_turns"] >= 10):
+        err(f"adapt.max_turns: must be int >= 10 (got {block['max_turns']!r})")
     budget = block.get("item_token_budget")
     if budget is not None and not (_is_int(budget) and budget > 0):
         err(f"adapt.item_token_budget: must be null or int > 0 (got {budget!r})")
@@ -96,14 +100,25 @@ def load_config(pipeline: str = "", no_adapt: bool = False) -> dict:
             block = minimal_pipeline_load(text).get("adapt")
     except Exception:
         block = None
-    cfg = dict(DEFAULTS)
-    if isinstance(block, dict):
-        errors: list[str] = []
-        validate({"adapt": block}, errors.append)
-        if not errors:
-            cfg.update({k: v for k, v in block.items() if k in DEFAULTS})
+    cfg = effective(block)
     if no_adapt:
         cfg["enabled"] = False
+    return cfg
+
+
+def effective(block) -> dict:
+    """The `adapt:` block of a project over the defaults."""
+    errors: list[str] = []
+    validate({"adapt": block}, errors.append)
+    if errors:
+        print(f"warning: pipeline.yaml adapt block ignored, the defaults apply: {'; '.join(errors)}", file=sys.stderr)
+    own = block if isinstance(block, dict) and not errors else {}
+    cfg = {**DEFAULTS, **{k: v for k, v in own.items() if k in DEFAULTS}}
+    # The fork comes after the stronger model had its try; `verify_fail_cycles: 1` set alone means fork at once.
+    if "verify_fail_cycles" not in own:
+        cfg["verify_fail_cycles"] = cfg["escalate_after"] + 1
+    elif "escalate_after" in own or cfg["verify_fail_cycles"] > 1:
+        cfg["verify_fail_cycles"] = max(cfg["verify_fail_cycles"], cfg["escalate_after"] + 1)
     return cfg
 
 

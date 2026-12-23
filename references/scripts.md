@@ -116,6 +116,7 @@ Scripts work with `.memory-bank/` in the current directory or through the `mb_pa
 | Script | Purpose |
 |--------|---------|
 | `mb-pipeline.sh` | Manage the project's `pipeline.yaml` (spec §9) |
+| `mb_pipeline_adopt.py` | `mb-pipeline.sh pins` / `adopt-defaults`: values pinned above the shipped default; `--yes` applies them with a backup |
 | `mb-pipeline-validate.sh` | Structural validation for `pipeline.yaml` (spec §9) |
 | `mb-work-resolve.sh` | Resolve `<target>` arg into a plan/spec path (spec §8.2) |
 | `mb-work-range.sh` | Emit per-stage indices (plan mode) or per-sprint paths |
@@ -248,6 +249,7 @@ Sourced helpers and Python modules behind the entry points above — not called 
 | `mb_bank_commit.py` | Commit behind `mb-auto-commit.sh`: commits a local bank through Git's partial commit with an isolated index, leaving unrelated staging untouched |
 | `mb-history-rotate.py` | Rotates generated history only (handoffs, session logs) with the same windows as `mb-compact.sh`; never prunes plans or notes |
 | `mb_config_hosts.py` | Host templates for `mb-pipeline.sh init --host` (`/mb config init`) and the role → model matrix of `mb-pipeline.sh matrix` (`/mb config show`), AGR-074 |
+| `mb_agent_turns.py` | `adapt.max_turns` on Claude Code (`mb-pipeline.sh render-agents`): writes marked implementer agents into `<project>/.claude/agents/`, removes them at the shipped value; the note `mb_work_args.py` prints |
 | `mb_work_adapt.py` | ADaPT-lite for `/mb work`: `adapt:` config + schema, `complexity_escalation` parsing (`parse`), sub-items in run state behind `mb-work-state.sh split`/`sub-done`/`adapt-check` and the `done` gate (`references/adapt.md`) |
 | `mb_work_adapt_block.py` | ADaPT input parsing split out of `mb_work_adapt.py`: `complexity_escalation` block and scope-guard path matching |
 | `mb_work_adapt_journal.py` | ADaPT escalation journal `<bank>/tmp/escalations.jsonl` under `mb_lock_acquire`: `esc-open|esc-resolve|esc-clean|esc-summary`, cascade stop |

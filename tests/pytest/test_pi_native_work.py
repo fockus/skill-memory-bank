@@ -845,3 +845,43 @@ def test_standalone_verify_rejects_an_unavailable_configured_model(tmp_path):
     assert "Unavailable model: openai/missing" in result.get("error", ""), result
     assert not result["launches"] and not result["messages"]
     assert verify_inputs(mb) == before
+
+
+def _result(result):
+    return json.loads(next(m["content"] for m in result["messages"] if m.get("customType") == "mb-native-work"))
+
+
+def test_pi_native_step_stops_after_one_item_and_resumes(tmp_path):
+    mb, source = project(tmp_path, steps="implement, done")
+    source.write_text(source.read_text() + "<!-- mb-stage:2 -->\n## Stage 2: Next\n\n**Role:** developer\n\n- [ ] second\n")
+    first = _result(host(tmp_path, tmp_path, args="work sample --step"))
+    assert (first["pause"], len(first["completed"]), first["remaining"]) == ("stage", 1, 1)
+    assert "- [ ] second" in source.read_text()
+    second = _result(host(tmp_path, tmp_path, args="work sample --step"))
+    assert len(second["completed"]) == 1 and "pause" not in second
+    assert "- [ ] second" not in source.read_text()
+
+
+@pytest.mark.parametrize("older", [False, True])
+def test_pi_native_resume_ignores_the_pause_mode(tmp_path, older):
+    mb, _ = project(tmp_path)
+    failed = host(tmp_path, tmp_path, args="work sample --range 1 --step", negative={"step": "verify", "verdict": "FAIL"})
+    assert failed.get("error")
+    run_id = evidence(mb)[0]["run_id"]
+    if older:  # a record from before the pause mode existed
+        record = mb / f"reports/native-work/{run_id}/identity-1.json"
+        saved = json.loads(record.read_text())
+        del saved["workflow"]["pause"]
+        record.write_text(json.dumps(saved))
+    resumed = host(tmp_path, tmp_path, args=f"work sample --range 1 --resume-run {run_id}")
+    assert not resumed.get("error"), resumed
+
+
+@pytest.mark.parametrize(("steps", "flags", "error"), [
+    ("implement", "--step", "'done' step"),
+    ("implement, done", "--step --auto", "exclude each other"),
+])
+def test_pi_native_refuses_an_impossible_step_mode_before_any_launch(tmp_path, steps, flags, error):
+    project(tmp_path, steps=steps)
+    result = host(tmp_path, tmp_path, args=f"work sample {flags}")
+    assert error in result.get("error", "") and not result["launches"], result

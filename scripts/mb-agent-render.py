@@ -8,10 +8,10 @@ orchestrator never re-types partial files into each prompt.
 
 Frontmatter per host (`--host`, default claude):
   claude    as written, minus `compose:`
-  opencode  drops `effort` and `model`: OpenCode forwards unknown keys to the provider as model
+  opencode  drops `effort`, `model` and `maxTurns`: OpenCode forwards unknown keys to the provider as model
             options, and its `model` is `provider/id`, not a Claude alias
   pi        `effort` becomes `thinking` (pi-subagents and the Memory Bank dispatcher read it),
-            `tools` become pi built-in names, `model` is dropped
+            `tools` become pi built-in names, `model` and `maxTurns` are dropped
   cursor    keeps only `name` and `description`: Cursor subagents (cursor.com/docs/agent/subagents)
             document name/description/model/readonly/is_background, and a Claude alias is not a
             Cursor model id, so `model` is omitted (= inherit the parent model) unless
@@ -27,6 +27,8 @@ OpenCode only a `provider/id`) or `model = "<id>"` (Codex). `inherit`, no role, 
 no PyYAML → no model key, output identical to a render without `--pipeline`.
 Codex inherits for Claude-only aliases; an explicit role `thinking` overrides its Markdown effort.
 
+With `--pipeline` the `maxTurns` written for claude is its `adapt.max_turns`; no other host gets a limit.
+
 Usage: mb-agent-render.py SRC --skill-dir DIR [--host claude|opencode|pi|cursor|codex]
                           [--pipeline PATH [--cost premium|optimal|economy]]
 """
@@ -39,7 +41,7 @@ import sys
 from pathlib import Path
 
 HOSTS = ("claude", "opencode", "pi", "cursor", "codex")
-DROPPED_KEYS = {"opencode": {"effort", "model"}, "pi": {"model"}}
+DROPPED_KEYS = {"opencode": {"effort", "model", "maxTurns"}, "pi": {"model", "maxTurns"}}
 # Pi's --tools allowlist is an exact match on its built-in names; Glob maps to find, the rest
 # (WebSearch, WebFetch, SendMessage) have no pi built-in and are dropped.
 PI_TOOL_NAMES = {"bash": "bash", "read": "read", "write": "write", "edit": "edit",
@@ -74,6 +76,13 @@ def role_settings(agent: str, host: str, pipeline: Path, cost: str = "") -> tupl
             or (host == "codex" and model.lower() in {"opus", "sonnet", "haiku", "fable"})):
         model = ""
     return model, str(roles[role].get("thinking") or "")
+
+
+def turns_of(pipeline: Path) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import mb_work_adapt
+
+    return mb_work_adapt.load_config(str(pipeline))["max_turns"]
 
 
 def split_frontmatter(text: str) -> tuple[list[str], str] | None:
@@ -138,7 +147,9 @@ def _codex_toml(src: Path, fields: dict[str, str], tools: list[str], body: str, 
 
 
 def render(src: Path, skill_dir: Path, host: str = "claude", pipeline: Path | None = None,
-           cost: str = "") -> str:
+           cost: str = "", turns: int | None = None) -> str:
+    if turns is None and pipeline and host == "claude":
+        turns = turns_of(pipeline)
     text = src.read_text(encoding="utf-8")
     parts = split_frontmatter(text)
     if parts is None:
@@ -162,6 +173,8 @@ def render(src: Path, skill_dir: Path, host: str = "claude", pipeline: Path | No
         if key in DROPPED_KEYS.get(host, set()) or (host == "cursor" and key not in CURSOR_KEYS):
             continue
         converted = _pi_line(line) if host == "pi" else line
+        if key == "maxTurns" and turns:
+            converted = f"maxTurns: {turns}"
         if converted is not None:
             kept.append(converted)
     model, thinking = role_settings(fields.get("name") or src.stem, host, pipeline, cost) \

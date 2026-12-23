@@ -110,7 +110,8 @@ role, independently of the preset; the host supplies the two model ids:
 | `pi`, `opencode` | your current model / `--model-mid`, written by `/mb config init --host` |
 
 `/mb config show --host <h> --preset <p> --cost <c>` prints the resulting role → agent → model
-matrix; explicit `roles.<role>.model` entries win over every tier.
+matrix; explicit `roles.<role>.model` entries win over every tier. On critical (`extra`) work in `/mb team`
+and in Claude Code's `/mb work`, one weaker than the premium model does not replace it.
 
 ## Target resolution
 
@@ -190,9 +191,10 @@ Three additive layers wrap the base loop without replacing any numbered step:
 These three layers are fully opt-in and additive — a project that never sets `--contract` or hits
 a stagnant trend sees byte-identical behavior to the base loop.
 
-## Hard stops under `--auto`
+## Hard stops
 
-Autopilot mode (`--auto`) skips per-item confirmation prompts but never skips a genuine hard stop:
+A run goes to the end of the plan without asking between stages. `--step`, or a saved `work_pause: stage`, stops after each
+closed stage; `--auto` cancels the saved setting for one run. No mode skips a genuine hard stop:
 cycle-budget exhaustion, a plan-verifier FAIL, a protected-path violation without
 `--allow-protected`, budget exhaustion (`--budget TOK`), the sprint context guard's hard-stop
 token threshold, a skipped cross-model review wave, a claim refused under parallel execution, or

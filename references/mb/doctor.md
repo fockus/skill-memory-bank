@@ -29,6 +29,14 @@ If the script is not yet implemented, the agent must manually check the items fr
 
 **v2 naming migration check** is delegated to the subagent — see `agents/mb-doctor.md` → "Check: v2 naming migration". The agent will flag v1 files missing their v2 counterpart (WARN) or coexisting v1+v2 pairs (ERROR, manual resolution required) and point the user to `scripts/mb-migrate-v2.sh`.
 
+**Pipeline pins** (read-only) run next:
+
+```bash
+bash "$SKILL_DIR"/scripts/mb-pipeline.sh pins
+```
+
+Show the `[pipeline] active file…` line and each `pinned above default:` / `custom, not compared:` line in the report as INFO, with the hint: `/mb config adopt-defaults` shows the difference and applies it after confirmation.
+
 Run the MB Doctor subagent:
 
 ```

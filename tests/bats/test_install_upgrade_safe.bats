@@ -291,6 +291,23 @@ _inferred_options() {
   [ -f "$foreign" ]
 }
 
+@test "a partial copied into ~/.claude/agents by hand: removed when unchanged, backed up with a warning when edited" {
+  _sync_current
+  local agents="$HOME/.claude/agents"
+  mkdir -p "$agents"
+  cp "$SRC/agents/mb-engineering-core.md" "$SRC/agents/mb-tooling-core.md" "$agents/"
+  printf 'user edit\n' >> "$agents/mb-tooling-core.md"
+  printf -- '---\nname: mb-own\ndescription: mine\n---\nbody\n' > "$agents/mb-own.md"
+
+  _install --non-interactive --clients claude-code --project-root "$PROJECT"
+  refute_file "$agents/mb-engineering-core.md"
+  refute_file "$agents/mb-tooling-core.md"
+  assert_grep -qF 'user edit' "$agents"/mb-tooling-core.md.pre-mb-backup.*
+  assert_grep -qF 'mb-tooling-core.md' "$T/install.log"
+  [ -f "$agents/mb-own.md" ]
+  [ -f "$agents/mb-developer.md" ]
+}
+
 @test "Homebrew keg: the manifest lives outside the versioned keg so saved options survive brew upgrade" {
   # shellcheck disable=SC1091
   . "$REPO_ROOT/scripts/_lib.sh"

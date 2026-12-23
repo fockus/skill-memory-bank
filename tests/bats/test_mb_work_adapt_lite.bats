@@ -85,7 +85,7 @@ report_with() {  # <subitems yaml lines...> → report file path
   [ "$(bash "$WS" status --mb "$BANK" | jq -r .phase)" = "done" ]
 }
 
-@test "adapt: verify failed 3 times triggers the guard, 2 times does not" {
+@test "adapt: verify failed 3 times triggers the guard, twice does not" {
   bash "$WS" step verify_fail --mb "$BANK"
   bash "$WS" step verify_fail --mb "$BANK"
   run bash "$WS" adapt-check --mb "$BANK"
@@ -154,7 +154,7 @@ report_with() {  # <subitems yaml lines...> → report file path
   python3 -c "import yaml" 2>/dev/null || skip "PyYAML required"
   run bash "$REPO_ROOT/scripts/mb-workflow.sh" --mb "$BANK" --json
   [ "$status" -eq 0 ]
-  jq -e '.adapt == {"enabled":true,"verify_fail_cycles":3,"item_token_budget":null,"max_depth":2,"review_cycles":3,"judge_cycles":2,"cascade_stop":3}' <<<"$output"
+  jq -e '.adapt == {"enabled":true,"escalate_after":2,"verify_fail_cycles":3,"item_token_budget":null,"max_depth":2,"review_cycles":3,"judge_cycles":2,"cascade_stop":3,"max_turns":100}' <<<"$output"
   run bash "$REPO_ROOT/scripts/mb-workflow.sh" --mb "$BANK" --no-adapt --json
   jq -e '.adapt.enabled == false' <<<"$output"
 }

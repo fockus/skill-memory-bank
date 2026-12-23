@@ -212,11 +212,11 @@ pi_settings() {  # $1 = file, $2 = provider, $3 = model
   [ "$status" -eq 2 ]
 }
 
-@test "config show on this repo: explicit models win (opus roles, codex-cli reviewer gpt-6.3-astra)" {
+@test "config show on this repo: explicit models win (sonnet implementer, opus judge, codex-cli reviewer gpt-6.3-astra)" {
   cd "$REPO_ROOT" || return 1
   run bash "$PIPE" matrix --host claude-code "$REPO_ROOT/.memory-bank"
   [ "$status" -eq 0 ]
-  [[ "$output" =~ developer\ +mb-developer\ +opus\ +role ]]
+  [[ "$output" =~ developer\ +mb-developer\ +sonnet\ +role ]]
   [[ "$output" =~ reviewer\ +codex-cli\ +gpt-6.3-astra\ +role ]]
   [[ "$output" =~ judge\ +mb-judge\ +opus\ +role ]]
 }

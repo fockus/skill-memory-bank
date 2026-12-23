@@ -35,7 +35,8 @@
 #   mb-rules.sh init --interactive [--scope=...]   (checklist on stdin; install.sh onboarding)
 #   mb-rules.sh set architecture <name[,name…][,custom:<text>]> | tdd on|off|small+
 #       | trophy on|off | coverage off|<overall>/<core>/<infra>
-#       | principle solid|dry|kiss|yagni on|off | discipline auto|strict|calm  [--scope=...]
+#       | principle solid|dry|kiss|yagni on|off | discipline auto|strict|calm
+#       | work_pause stage|off (stage = /mb work stops after each stage)  [--scope=...]
 #   mb-rules.sh discipline auto|strict|calm [--scope=...]   (alias of set discipline)
 #       Edit the scope's rules profile (key_rules; architecture; quality — also the switch
 #       of solid/dry/kiss/yagni, tdd, testing-trophy, coverage; discipline), then sync that

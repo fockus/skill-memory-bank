@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from mb_team_config import pipeline_path
@@ -67,6 +68,8 @@ def pipeline(bank: str, project: dict, bundled: dict, args) -> dict:
     r = sh("mb-workflow.sh", *cmd)
     if r.returncode != 0:
         raise Refused(r.stderr.strip() or "mb-workflow.sh failed", r.returncode)
+    if r.stderr.strip():  # an ignored `adapt:` block is said out loud
+        print(r.stderr.strip(), file=sys.stderr)
     flow = json.loads(r.stdout)
     steps, loop = flow["steps"], flow.get("loop") or {}
     gates = {**(bundled["review"]["severity_gate"]), **((project.get("review") or {}).get("severity_gate") or {})}

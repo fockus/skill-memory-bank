@@ -33,7 +33,7 @@ BASELINE_HEADINGS = [
     "5g. Item done",
     "Concurrent core-file writes",
     "Resume after interruption",
-    "Hard stops for `--auto`",
+    "Hard stops (every run)",
 ]
 
 # Section tag linked from work.md → heading prefix in the loop reference.

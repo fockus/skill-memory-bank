@@ -29,7 +29,8 @@ def test_adapt_reference_carries_triggers_fork_and_depth() -> None:
     text = ADAPT.read_text(encoding="utf-8")
     for token in ("verify_fail_cycles", "item_token_budget", "max_depth",
                   "continue", "simplify", "decompose", "skip", "arXiv 2311.05772",
-                  "svp-adapt-escalation", "implemented in Stage 2"):
+                  "svp-adapt-escalation", "implemented in Stage 2",
+                  "auto (`pause: off`, the default)", "HITL (`pause: stage`)"):
         assert token in text, f"adapt.md lacks {token!r}"
 
 

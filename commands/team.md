@@ -14,19 +14,19 @@ argument-hint: "<init|track|plan|prompt|next|status|checkpoint|review|collect|co
 - Commits only through `team commit`, only after the user's yes; read `mb-coord.sh active` first; never push.
 
 <!-- toc:start -->
-Read this file whole: 374 lines — one Read call, no offset or limit. Sections by line:
+Read this file whole: 377 lines — one Read call, no offset or limit. Sections by line:
 - L43–L55 · 0. Setup
 - L56–L82 · 1. Start a team — `init`
-- L83–L148 · 2. Add tracks — `track add`
-- L149–L162 · 3. Plan and confirm — `plan`
-- L163–L223 · 4. The loop — `next`
-- L224–L256 · 5. Track returns — `track set`
-- L257–L271 · 6. Resources — `mb-lock.sh`
-- L272–L302 · 7. Collect, checkpoint, commit, known red, close
-- L303–L317 · 8. Team review cycles — `review`
-- L318–L333 · 9. Hosts
-- L334–L348 · 10. Safety
-- L349–L374 · Reference
+- L83–L150 · 2. Add tracks — `track add`
+- L151–L164 · 3. Plan and confirm — `plan`
+- L165–L226 · 4. The loop — `next`
+- L227–L259 · 5. Track returns — `track set`
+- L260–L274 · 6. Resources — `mb-lock.sh`
+- L275–L305 · 7. Collect, checkpoint, commit, known red, close
+- L306–L320 · 8. Team review cycles — `review`
+- L321–L336 · 9. Hosts
+- L337–L351 · 10. Safety
+- L352–L377 · Reference
 <!-- toc:end -->
 
 Run one task as several **tracks** in parallel, all editing one integration tree. Tracks are role agents
@@ -118,8 +118,10 @@ lens.<name>`; values `premium`, `mid`, an exact id or `inherit`), `--effort low|
 | trivial | work (orchestrated) | optional | none | none | mid | low |
 | small | work (orchestrated) | required | none | none | mid | medium |
 | standard | work (orchestrated) | required | plan-verifier | none | mid | medium |
-| large | work (orchestrated) | required | plan-verifier | lenses (all five) | premium | high |
+| large | work (orchestrated) | required | plan-verifier | lenses (all five) | mid | medium |
 | extra | work (orchestrated) | required | plan-verifier | lenses (all five) | premium | high |
+
+A project's `roles.<role>.model` (else `roles.developer.model`) replaces the executor of a bundled preset, as in `/mb work`; at size `extra` only when it is not weaker than the bundled one.
 
 No size given: estimate it per `references/effort-tiers.md` and state it in one line; security, money, user data or
 reliability → `extra`. **Layers**, later wins, each value keeps its provenance: preset(size) → `team.overrides` →
@@ -187,12 +189,13 @@ Call the Workflow tool with `scriptPath: "$SKILL_DIR/workflows/mb-team-track.js"
 "mb-team-track"`) and `args` = that JSON (per track you may add `notes`, `fixes`, `reviewFile`, or `blocking` = the last
 blocking items). A track with a tier (`--tier`, `references/team-tiers.md`) takes its roles from `team.tiers` (a sandboxed Pi executor/fixer, a verdict review in place of a judge, the wrapper model); otherwise the stages are: executor →
 verifier (with `team commit-check`, the commit's rules gate) and, when the preset has a review, one cross-model review of the same diff side by
-side → one fix over both lists (it triages review findings; a verifier issue is always fixed) → one re-check of exactly that fix → decision.
+side → a fix over both lists (it triages review findings; a verifier issue is always fixed) → a re-check of exactly that fix → decision.
+As in `/mb work`, a red re-check gets another fix until `adapt.escalate_after` (default 2) fixes ran, the last on the premium model; a role already there gets one.
 The decision is code, not a model (AGR-160): a blocker or major still open, or a red rules gate or test, is `NO_GO`; minor findings go to `backlog`
 without a fix; the last agent only runs the command that records it. A judge runs for `size: extra` and for a preset or track with `judge: mb-judge`. A missing reviewer CLI falls back
 to a Claude reviewer.
 `start`: `verify` (work done outside), `fix` or `fix-review` (fix `blocking`/`fixes`, then the re-check), `judge` (check again after an edit
-or a resolved gate: the verifier, or the judge for `extra`). After `NO_GO` you decide: relaunch with `fix`, split the track, or ask the user. A BLOCKED or silent fix stops the track as `BLOCKED`; review and fix files carry the
+or a resolved gate: the verifier, or the judge for `extra`). After `NO_GO` you decide: relaunch with `fix`, split the track, or ask the user. A Claude executor or fix that stops at its turn limit is continued on its own model until `adapt.escalate_after` attempts stopped, then once on the premium model; a further stop, or a BLOCKED fix, ends the track as `BLOCKED` with its open items (check `git status` for partial work); review and fix files carry the
 run id from `workflow-args`. Returns per track `{decision, commit_paths, blocking, backlog, orchestrator_checks,
 reviews, unreviewed_fix, usage}` (`usage` only when agent() reports tokens; otherwise run `team track usage-collect --workflow-dir <run dir>`, which fills `track.usage` in team.json) — run every `orchestrator_checks` item before `team commit`; details in `journal.jsonl`. The verdict in team.json holds (decision + digest of the track's diff, `.memory-bank/**` excluded); `team commit`
 refuses with no verdict, `NO_GO`, or an edit after it (re-run `start: judge`). A script whose `SCRIPT_SHA` differs from
@@ -240,7 +243,7 @@ track may go back to `fixing` for a team-review fix. `verifying` and `reviewing`
 re-dispatched with the findings by you, and `next` answers `wait` for it.
 
 **One execution path.** Every track runs through `/mb work` (AGR-103): the track's `source` is its plan or spec, or,
-when `track add` got no `--source`, its own prompt (a one-stage plan). You run the real `/mb work` loop for the track
+when `track add` got no `--source`, its own prompt (a one-stage plan). You run the real `/mb work` loop for the track, always with `--auto` (a saved `work_pause: stage` would stop it)
 (per-run slot, eval gates, checkbox flips); the claim is keyed by the source path, so two tracks never share one: pass the track's source PATH as the positional `<source>` of `mb-work-state.sh init` (not the JSON `source` category). For several items of one source run in parallel, use `<path>#<item_no>` as the claim key.
 Export `MB_WORK_PARALLEL=1`, mint a run id with `mb-work-state.sh new-run-id`, pick the workflow —
 verifier and review none → `--workflow simple`; verifier only → `medium`; review single → `complex` (`--verify off`
@@ -352,7 +355,7 @@ once tracks are collected and the flow is green, and every `stop_human` returns 
 |---|---|
 | `init <topic>` | `--goal G \| --no-goal`, `--plan`, `--tree`, `--mirror`, `--max-parallel`, `--budget`, `--team-review`, `--title`, `--host`, pipeline attributes |
 | `track add <id>` | `--task \| --task-file`, `--dod`…, `--title`, `--role`, `--files`, `--deps`, `--resources`, `--source`, `--contract`, `--followup`, `--tier T`, pipeline attributes, `--layer` |
-| `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
+| `track set <id>` | `--status S [--summary-file F]`, `--note N`, `--add-files g1,g2`, `--same-cycle` (with `--status fixing`: a later fix round of the same Workflow run, no new fix cycle), `--contract C`, `--tier T`, or pipeline attributes with `--layer` |
 | `tier` | `show` · `suggest <id> [--lines N]` · `escalate <id> --reason R` |
 | `track usage` | `<id> --stage S [--round N] --tokens N` (adds), `--wall SEC`, `--estimate N`; `track usage-collect [--workflow-dir D] [--external]` reads a Workflow run (journal + agent transcripts) and, with `--external`, the Pi/codex JSON outputs of the tracks (tokens by kind, `cost_usd`), each once |
 | `adapt` | `record <id> --reason R [--action A] [--from F]` · `split <id> [--from F] [--tier T]` · `clear <id> --note N` (`references/adapt.md` § MB Team tracks) |

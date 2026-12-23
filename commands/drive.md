@@ -122,7 +122,7 @@ running a check or the firewall.
 team to create; the next two paragraphs are for the other hosts. Start every printed plan in one turn. Each returns on its
 own: report that plan (§5) and call `next` at once, which starts what it made ready while the others go on.
 
-- `python3 "$SKILL_DIR/scripts/mb_work_workflow.py" args --mb "$BANK" --target <plan> --size <tier>` into
+- `python3 "$SKILL_DIR/scripts/mb_work_workflow.py" args --mb "$BANK" --target <plan> --size <tier> --auto` into
   a file of its own per plan, then `bash "$SKILL_DIR/scripts/mb-drive.sh" launched --bank "$BANK" --run-id <id> --args <file>`
   (exit 1: the plan runs already or `team.max_parallel` is reached), then the Workflow tool as `references/claude/work.md` § `route: workflow` says, `confirm` included. A plan
   that comes alone with `route: main` while nothing runs you do yourself, as that file says, without `launched`.
@@ -135,6 +135,8 @@ own: report that plan (§5) and call `next` at once, which starts what it made r
 - A Workflow that is gone without a result: report its plan with the outcome `ok`; an open plan counts as a stall and comes back.
 
 **`work <plan>`.** Run the plan with `/mb work <plan> --auto` (`commands/work.md`), with these rules under drive:
+
+- drive never pauses between stages, whatever the rules profile says: `--auto` is always passed, `--step` never.
 
 - always export `MB_WORK_PARALLEL=1`: per-run work slots, so this run never shares state with another drive or team.
 - Claim with the plan path as the positional `<source>` of `mb-work-state.sh init` (a path-keyed claim).

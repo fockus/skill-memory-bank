@@ -19,6 +19,7 @@ import sys
 
 TIERS = ("premium", "optimal", "economy")
 SLOTS = ("premium", "mid")
+FAMILIES = ("haiku", "sonnet", "opus", "fable")  # weakest first
 HOST_KEYS = ("cost", "preset", "verify", "qa")
 CADENCES = ("stage", "plan", "run", "off")
 CLASSES = ("implementer", "planner", "researcher", "verifier", "reviewer", "judge")
@@ -103,6 +104,23 @@ def resolve_model(role, cfg, default_cfg, host, cost, cli_model="", legacy_devel
             return str(profile[slot]), "profile"
         sys.stderr.write(f"[work-plan] model_profiles.{host}.{slot} unset: {role} inherits\n")
     return "inherit", "inherit"
+
+
+def strength(model: str, profile: dict):
+    """Rank of a model id, or None when unknown."""
+    if not re.search("|".join(FAMILIES), model):
+        # A host whose ids carry no Claude family (codex): rank by the profile slot.
+        for slot, family in (("premium", "opus"), ("mid", "sonnet")):
+            if model == profile.get(slot):
+                return FAMILIES.index(family)
+    match = re.fullmatch(r"(?:claude-)?(%s)(?:-[\d-]+)?" % "|".join(FAMILIES), model)
+    return FAMILIES.index(match.group(1)) if match else None
+
+
+def weaker(model: str, than: str, profile: dict) -> bool:
+    """True only when both ranks are known: an unknown id is the project's own choice."""
+    have, want = strength(model, profile), strength(than, profile)
+    return have is not None and want is not None and have < want
 
 
 def strict_models(cfg: dict, default_cfg: dict) -> list:

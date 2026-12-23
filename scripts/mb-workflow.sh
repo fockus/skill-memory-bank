@@ -64,6 +64,7 @@ VERIFY_CADENCE=""
 TIER=""
 HOST=""
 NO_ADAPT=""
+PAUSE_FLAG=""
 LENSES=""
 FLAG_QA="${FLAG_QA:-}"
 
@@ -97,6 +98,12 @@ while [ "$#" -gt 0 ]; do
     --lenses) LENSES="${2:-}"; shift 2 ;;
     --lenses=*) LENSES="${1#--lenses=}"; shift ;;
     --qa) FLAG_QA="on"; shift ;;
+    --step | --auto)
+      if [ "$1" = "--step" ]; then NEW_PAUSE="stage"; else NEW_PAUSE="off"; fi
+      if [ -n "$PAUSE_FLAG" ] && [ "$PAUSE_FLAG" != "$NEW_PAUSE" ]; then
+        echo "[workflow] --step and --auto exclude each other" >&2; exit 2
+      fi
+      PAUSE_FLAG="$NEW_PAUSE"; shift ;;
     --json) OUTPUT="json"; shift ;;
     --steps) OUTPUT="steps"; shift ;;
     --loop) OUTPUT="loop"; shift ;;
@@ -110,6 +117,9 @@ done
 [ -n "$HOST" ] || HOST=$(mb_detect_host)
 
 PIPELINE_PATH=$(bash "$PIPELINE" path "$MB_ARG" 2>/dev/null || true)
+# Pause between stages: run flag > project rules profile > user rules profile > off.
+BANK="$(mb_resolve_path "$MB_ARG" 2>/dev/null || true)"
+USER_PROFILE="$(mb_agent_config_dir claude-code)/memory-bank/rules-profile.json"
 if [ -z "$PIPELINE_PATH" ]; then
   PIPELINE_PATH="$SCRIPT_DIR/../references/pipeline.default.yaml"
 fi
@@ -117,7 +127,8 @@ fi
 PIPELINE_YAML="$PIPELINE_PATH" WORKFLOW_NAME="$WORKFLOW" OUTPUT="$OUTPUT" \
 FLAG_REVIEW="$FLAG_REVIEW" FLAG_JUDGE="$FLAG_JUDGE" FLAG_FIX="$FLAG_FIX" FLAG_DISCUSS="$FLAG_DISCUSS" \
 FLAG_SDD="$FLAG_SDD" FLAG_PLAN="$FLAG_PLAN" STAGES_OVERRIDE="$STAGES_OVERRIDE" \
-VERIFY_CADENCE="$VERIFY_CADENCE" TIER="$TIER" HOST="$HOST" NO_ADAPT="$NO_ADAPT" MB_SD="$SCRIPT_DIR" LENSES="$LENSES" FLAG_QA="$FLAG_QA" \
+VERIFY_CADENCE="$VERIFY_CADENCE" TIER="$TIER" HOST="$HOST" NO_ADAPT="$NO_ADAPT" MB_SD="$SCRIPT_DIR" PAUSE_FLAG="$PAUSE_FLAG" PROFILES="$USER_PROFILE
+${BANK:-.memory-bank}/rules-profile.json" LENSES="$LENSES" FLAG_QA="$FLAG_QA" \
 python3 - <<'PY'
 import json
 import os
@@ -400,6 +411,20 @@ resolved = {
     "self_verify": self_verify,
     "host": host,
 }
+pause = "off"
+for profile in os.environ["PROFILES"].split("\n"):  # user, then project
+    try:
+        value = json.load(open(profile, encoding="utf-8")).get("work_pause")
+    except (OSError, ValueError, AttributeError):
+        continue
+    if value in ("off", "stage"):
+        pause = value
+if "done" not in steps:  # nothing closes an item, so a later run would start at the same one
+    if os.environ["PAUSE_FLAG"] == "stage":
+        sys.stderr.write(f"[workflow] --step needs a workflow with a 'done' step; '{name}' closes no item\n")
+        sys.exit(2)
+    pause = "off"
+resolved["pause"] = os.environ["PAUSE_FLAG"] or pause
 sys.path.insert(0, os.environ["MB_SD"])
 import mb_work_adapt  # noqa: E402
 

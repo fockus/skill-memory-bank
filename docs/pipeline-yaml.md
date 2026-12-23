@@ -251,7 +251,8 @@ The tier picks only the model; reasoning effort stays in the agent file. Role cl
 `reviewer_*`), `judge`. `mb-work-plan.sh` resolves each role, first match wins:
 
 1. `--model <id>` — the item's own role only (`model_source: cli`);
-2. `roles.<role>.model` — an item role without one takes `roles.developer.model`, as before (`role`);
+2. `roles.<role>.model` — an item role without one takes `roles.developer.model`, as before (`role`).
+   On critical (`extra`) work in `/mb team` and in Claude Code's `/mb work`, one weaker than the premium model does not replace it;
 3. `model_profiles[host][cost_tiers[cost][class]]` (`profile`);
 4. `inherit` — the dispatch passes no model; a profile with an unset slot warns and inherits.
 
@@ -291,6 +292,16 @@ Host constraints:
 The validator rejects an unknown tier or role class, a slot other than `premium|mid`, a profile
 without both slots, a `mid` model that matches `discipline.strict_models` (no cheapest model),
 unknown `hosts.<host>` keys and an undeclared `hosts.<host>.preset`.
+
+## adapt — escalation and ADaPT
+
+`adapt: {enabled: true, escalate_after: 2, verify_fail_cycles: 3, …}`. `escalate_after` (integer >= 1) is the number of
+failed attempts (`BLOCKED`, turn limit, red final checks) before a weaker role moves to the stronger model; `1` = the
+first failure. `verify_fail_cycles` is raised to `escalate_after + 1` when it is not larger.
+
+`max_turns` (integer >= 10, default 100) is the request limit of an implementer agent (replaying 30 days of logs, 100 saves about 8-10% of implementer spend in a field project with 2% of the runs cut twice; 60 cuts 9% twice and sends them to Opus), **Claude Code only**: run
+`mb-pipeline.sh render-agents` and start a new session. A cut-off implementer is continued by a fresh one. Pi, OpenCode,
+Codex and Cursor get no limit. All keys: `references/adapt.md`.
 
 ## team — `/mb team` presets, review, resources, checkpoints
 

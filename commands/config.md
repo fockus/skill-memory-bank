@@ -1,5 +1,5 @@
 ---
-description: "Manages the execution pipeline.yaml — init / show / validate / path. Use when setting up or checking /mb work roles, models, workflows or gates — «настрой пайплайн»."
+description: "Manages the execution pipeline.yaml — init / show / validate / path / adopt-defaults. Use when setting up or checking /mb work roles, models, workflows or gates — «настрой пайплайн»."
 allowed-tools: [Bash, Read]
 ---
 
@@ -42,6 +42,8 @@ The shipped default is always present and self-validates. Projects do not need t
 | `init --host <claude-code\|codex\|pi\|opencode\|cursor> [--preset simple\|medium\|complex\|governed] [--cost premium\|optimal\|economy] [--model-premium X] [--model-mid Y] [--force]` | Write `<bank>/pipeline.yaml` from the default with `workflow.default`, `cost` and that host's `model_profiles` entry set (comments kept, result validated). |
 | `show [--host H] [--cost C] [--preset P] [--verify V]` | Print the effective matrix: workflow steps + verify cadence, then per role agent → model → model_source → discipline, plus host notes and the project quality settings with their source (`mb-profile.sh quality`). |
 | `show --raw` | Print the effective config file as-is (project override → default fallback). |
+| `pins [--host H]` | Read-only: one line per value the active pipeline (the file `path` prints for that host) pins above the shipped default (stronger implementer model or a `cost` that raises implementers, heavier `effort_tiers`, `workflow.default` or `hosts.<host>.preset`, review/judge added to a shipped preset). |
+| `adopt-defaults [--yes] [--host H]` | Show that difference as old → new; only with `--yes` apply it, keeping `<file>.bak-<timestamp>` next to the edited file. |
 | `path` | Print absolute path to the effective config file. |
 | `validate [yaml_file]` | Structural schema check (spec §9). Without an argument: validate the resolved file. With a file argument: validate that file directly. |
 
@@ -63,12 +65,27 @@ All subcommands accept an optional trailing `[mb_path]` to point at an alternati
 - OpenCode and Cursor read the subagent model statically from the installed agent files:
   `init --host opencode|cursor` re-renders them with the tier models (`model:` frontmatter), and
   adapter install reads the project `pipeline.yaml` too. Codex `.toml` roles get `model = "<id>"`.
+- `adapt.max_turns` (request limit of an implementer, Claude Code only, default 100; a cut-off one is continued by a fresh one): after
+  changing it run `mb-pipeline.sh render-agents` (writes `<project>/.claude/agents/`) and start a new session. The other
+  hosts get no limit (`docs/pipeline-yaml.md`).
 - `show` resolves through `mb-workflow.sh` (steps, cadence, host detection) and
   `scripts/mb_work_models.py` (models), the same code `/mb work` uses. Explicit
   `roles.<role>.model` shows as `role`, tier picks as `profile`, nothing as `inherit`.
 - `show --raw` cats the resolved file as-is (preserves comments).
 - `path` prints `realpath` of the resolved file.
 - `validate` runs `scripts/mb-pipeline-validate.sh` against the resolved (or explicit) path. Exit 0 means schema-clean; exit 1 dumps `[validate] <key>: <reason>` lines to stderr.
+
+## Adopting the shipped defaults
+
+1. Run `adopt-defaults` without `--yes` and show the user its output, the active file included.
+2. Ask the user to confirm. Never add `--yes` on your own. A `cost` line names every role whose
+   model changes, old → new: when verifier, reviewer or judge is among them, say so in the question.
+3. Only after a yes, run it again with `--yes` and report the backup path.
+
+Only the listed values change; a role pin is removed so the default resolves it. Explicit reviewer,
+verifier and judge pins, `protected_paths`, the rubric, custom workflows and comments stay. Lines marked
+`change by hand` were not edited (for example, a comment sits inside the text to cut);
+`custom, not compared` values are left alone. The shipped default is never edited.
 
 ## Underlying scripts
 
@@ -77,6 +94,8 @@ bash "$SKILL_DIR"/scripts/mb-pipeline.sh init [--force] [mb_path]
 bash "$SKILL_DIR"/scripts/mb-pipeline.sh init --host H [--preset P] [--cost C] \
      [--model-premium X] [--model-mid Y] [--force] [mb_path]
 bash "$SKILL_DIR"/scripts/mb-pipeline.sh matrix [--host H] [--cost C] [--preset P] [--verify V] [mb_path]   # /mb config show
+bash "$SKILL_DIR"/scripts/mb-pipeline.sh pins [--host H]  [mb_path]
+bash "$SKILL_DIR"/scripts/mb-pipeline.sh adopt-defaults [--yes] [--host H] [mb_path]
 bash "$SKILL_DIR"/scripts/mb-pipeline.sh show              [mb_path]   # /mb config show --raw
 bash "$SKILL_DIR"/scripts/mb-pipeline.sh path              [mb_path]
 bash "$SKILL_DIR"/scripts/mb-pipeline.sh validate [file]   [mb_path]
@@ -119,7 +138,7 @@ User: /mb work auth-refactor --auto
 
 ## Out of scope
 
-- Does not edit an existing `pipeline.yaml` for you (use a real editor; `init --force` rewrites it).
+- Does not edit an existing `pipeline.yaml` for you, except `adopt-defaults --yes` (use a real editor; `init --force` rewrites it).
 - Does not warn on schema-valid-but-strange values (e.g. zero `max_cycles` would fail validation; `max_cycles: 99` would not).
 - Does not migrate older versions — there is only `version: 1` today.
 

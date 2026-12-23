@@ -153,6 +153,18 @@ def resolve(team: dict, project: dict, bundled: dict, layers: dict, *, host: str
     needed = ["executor"] + (["verifier"] if values["verifier"] != "none" else [])
     needed += {"single": ["reviewer"], "lenses": ["lead", "lenses"]}.get(values["review"], [])
     cost = models_mod.resolve_cost(project, bundled, host)
+    # A model the project pinned for the role beats the BUNDLED preset, as in /mb work; a project preset,
+    # `overrides` and track attributes stay stronger. At size extra it never lowers the bundled executor (AGR-184).
+    own = ((project.get("team") or {}).get("presets") or {}).get(size) or {}
+    roles = project.get("roles") or {}
+    pinned = (roles.get(role) or {}).get("model") or (roles.get("developer") or {}).get("model")
+    if (pinned not in (None, "", "inherit") and prov.get("models.executor") == f"preset:{size}"
+            and "models.executor" not in flatten(own)
+            and not (size == "extra" and models_mod.weaker(
+                _model(str(pinned), project, bundled, host, []),
+                _model(str(values["models.executor"]), project, bundled, host, []),
+                models_mod.merged(project, bundled, "model_profiles").get(host) or {}))):
+        values["models.executor"], prov["models.executor"] = pinned, "role"
     resolved_models: dict = {}
     for key in needed:
         raw = values.get(f"models.{key}")

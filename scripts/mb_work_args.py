@@ -15,7 +15,9 @@ sys.path.insert(0, str(SCRIPTS))
 
 import mb_team_script_sha as script_sha  # noqa: E402
 import mb_work_items as items_mod  # noqa: E402
+import mb_work_models as models  # noqa: E402
 import mb_work_waves as waves_mod  # noqa: E402
+from mb_agent_turns import note as turns_note  # noqa: E402
 from mb_team_config import load_configs  # noqa: E402
 from mb_work_stages import (  # noqa: E402
     SKILL,
@@ -93,7 +95,22 @@ def unchecked(bank: str) -> list[dict]:
         return []
 
 
-def _lane(bank: str, target: str, rng: str, resume: bool, held: dict, run: str, lane_no: int) -> tuple[dict, list[set]] | None:
+def ladder(project: dict, bundled: dict, route: str) -> tuple[dict | None, dict | None]:
+    """(escalate, split): the stronger model a failed item moves to, and who splits it after that. Only the Workflow
+    climbs it, so the `main` route runs without a Claude premium model."""
+    profile = models.merged(project, bundled, "model_profiles").get("claude-code") or {}
+    premium = claude_model(profile.get("premium"))
+    if not premium and route != "workflow":
+        return None, None
+    if not premium:
+        raise Refused("model_profiles.claude-code.premium names no Claude model: a failed item has nowhere to escalate")
+    planner = (project.get("roles") or {}).get("planner") or {}
+    return ({"model": premium, "effort": "medium"},
+            {"agent": "mb-architect", "model": claude_model(planner.get("model")) or premium, "effort": "high"})
+
+
+def _lane(bank: str, target: str, rng: str, resume: bool, held: dict, run: str, lane_no: int, critical: dict | None,
+          profile: dict) -> tuple[dict, list[set]] | None:
     lines = _plan_lines(bank, target, rng)
     pending = [x for x in lines if x["status"] != "done"]
     if not pending:
@@ -111,9 +128,18 @@ def _lane(bank: str, target: str, rng: str, resume: bool, held: dict, run: str, 
         if owner and not resume:
             raise Refused(f"item {n} of {path.name} is open in run {owner}: another session works on it, or a run "
                           "was interrupted; add --resume to continue it here", 4)
+        model, effort = claude_model(x.get("model")), x.get("thinking")
+        # On a critical run `--model` wins, a role model only when it is not weaker than the premium one (AGR-184).
+        if critical and x.get("model_source") != "cli" and (
+                x.get("model_source") != "role" or models.weaker(model, critical["model"], profile)):
+            model, effort = critical["model"], effort or critical["effort"]
+        if not model:
+            raise Refused(f"item {n}: {x['agent']} has no named model (got {x.get('model')!r}); set roles.<role>.model "
+                          "or model_profiles.claude-code.mid in pipeline.yaml")
         optional = {
-            "model": claude_model(x.get("model")),
-            "effort": x.get("thinking"),
+            "model": model,
+            "effort": effort,
+            "files": sorted(f for f in waves_mod.declared_files(item) if not f.startswith(("/", "../", "~"))),
             "strict": x.get("discipline") == "strict",
             "eval": bool(re.search(r"^\s*\*\*Eval:\*\*\s*(?!none)\S", body, re.M | re.I)),
         }
@@ -126,8 +152,10 @@ def _lane(bank: str, target: str, rng: str, resume: bool, held: dict, run: str, 
         })
         scopes.append(waves_mod.declared_files(item))
     first = pending[0]
-    done = {x["item_no"] for x in lines} - {x["item_no"] for x in pending}
-    prior = [x for x in unchecked(bank) if x["source"] == os.path.realpath(path) and x["item"] in done]
+    prior = [x for x in unchecked(bank) if x["source"] == os.path.realpath(path)]
+    if prior:  # an item open now, in the range or outside it, is not a closed one to check
+        todo = {x["item_no"] for x in (_plan_lines(bank, target, "") if rng else lines) if x["status"] != "done"}
+        prior = [x for x in prior if x["item"] not in todo]
     spec = first.get("spec_path") or (str(path) if first["kind"] == "task" else "")
     lane = {
         "id": path.parent.name if first["kind"] == "task" else path.stem,
@@ -147,16 +175,46 @@ def _lane(bank: str, target: str, rng: str, resume: bool, held: dict, run: str, 
     return lane, scopes
 
 
+def _changed(pathspec: str) -> list[str]:
+    found = []
+    for cmd in (["diff", "--name-only", "--relative", "-z", "HEAD"], ["ls-files", "-o", "--exclude-standard", "-z"]):
+        r = proc(["git", *cmd, "--", pathspec])
+        if r.returncode:
+            raise Refused(f"git {cmd[0]} {pathspec}: {r.stderr.strip()}")
+        found += filter(None, r.stdout.split("\0"))
+    return found
+
+
 def csv_paths(value: str) -> list[str]:
-    """Tree-relative paths, once each: agents report the same file absolute and relative."""
+    """Tree-relative paths, once each: agents report the same file absolute and relative. A `:(top)` pathspec (the
+    declared files of an item whose attempt died, mb-work.js) stands for the files it matches that differ from HEAD."""
     tree = os.path.realpath(".")
     out = {}
     for raw in filter(None, (p.strip() for p in value.split(","))):
+        if raw.startswith(":(top)"):
+            out.update(dict.fromkeys(_changed(raw)))
+            continue
         rel = os.path.relpath(os.path.join(os.path.realpath(os.path.dirname(raw) or "."), os.path.basename(raw)), tree)
         if rel.startswith("../"):
             raise Refused(f"{raw} is outside the repository {tree}", 2)
         out[rel] = None
     return list(out)
+
+
+def _baseline(bank: str, lanes: list[dict], head: str) -> str:
+    """HEAD, or what it was before the first unchecked item: the owner may commit between the stages of a step run.
+    After a rebase or amend that is the last commit both histories share."""
+    if len(lanes) == 1:
+        source = os.path.realpath(lanes[0]["source"])
+        for row in unchecked(bank):
+            if row["source"] != source:
+                continue
+            base = proc(["git", "merge-base", row.get("head") or "", head])
+            if base.returncode == 0:
+                return base.stdout.strip()
+            print(f"note: item {row['item']} was closed unchecked and its starting commit is unknown: changes of it "
+                  "that are committed already are not in the diff the checks read", file=sys.stderr)
+    return head
 
 
 def build(args) -> dict:
@@ -165,12 +223,21 @@ def build(args) -> dict:
     flow = pipeline(bank, project, bundled, args)
     run = sh("mb-work-state.sh", "new-run-id", env=parallel_env()).stdout.strip()
     held = _open_runs(bank)
-    found = [_lane(bank, t, args.range, args.resume, held, run, k) for k, t in enumerate(args.target or [""], 1)]
+    escalate, split = ladder(project, bundled, flow["route"])
+    profile = models.merged(project, bundled, "model_profiles").get("claude-code") or {}
+    critical = escalate if (args.tier or args.size) == "extra" else None
+    found = [_lane(bank, t, args.range, args.resume, held, run, k, critical, profile) for k, t in enumerate(args.target or [""], 1)]
     lanes, scopes = [x[0] for x in found if x], [x[1] for x in found if x]
     for lane in lanes if flow["verify"] else []:
         lane["verifier"] = gatekeeper(project, bundled, "verifier", lane["verifier"]["model"])
     if not lanes:
         raise Refused("nothing pending: every item of the target is done")
+    step = "stage" if args.step else "off" if args.auto else flow["pause"]
+    remaining = 0
+    if step == "stage":  # one item per run, on both routes: the next /mb work starts at the next pending one
+        lanes, scopes = lanes[:1], scopes[:1]
+        remaining = sum(map(len, lanes[0]["waves"])) - 1  # above 0: close --unchecked, the last run checks the plan
+        lanes[0]["waves"], scopes[0] = [lanes[0]["waves"][0][:1]], scopes[0][:1]
     for a in range(len(lanes)):
         for b in range(a + 1, len(lanes)):
             if any(waves_mod.conflicts(x, y) for x in scopes[a] for y in scopes[b]):
@@ -182,6 +249,8 @@ def build(args) -> dict:
         prior = lanes[0].setdefault("prior", {"items": [], "files": []})
         prior["files"] = sorted({*prior["files"], *csv_paths(args.files)})
     head = proc(["git", "rev-parse", "HEAD"], cwd=tree).stdout.strip()
+    if note := turns_note(Path(tree), flow["adapt"]["max_turns"]):
+        print(note, file=sys.stderr)
     return {
         "run": run,
         "bank": bank,
@@ -189,7 +258,9 @@ def build(args) -> dict:
         "skill": str(SKILL),
         "workflow": flow["name"],
         "route": flow["route"],
-        "baseline": head,
+        "pause": step,
+        "remaining": remaining,
+        "baseline": _baseline(bank, lanes, head),
         "budget": args.budget,
         "notes": args.notes,
         "allow_protected": args.allow_protected,
@@ -200,6 +271,9 @@ def build(args) -> dict:
         "reviewers": reviewers(project, bundled, flow),
         "criteria": criteria(bank, project),
         "judge": gatekeeper(project, bundled, "judge", lanes[0]["judge_model"]) if "judge" in flow["steps"] else None,
+        "escalate": escalate,
+        "escalate_after": flow["adapt"]["escalate_after"],
+        "split": split,
         "script_sha": script_sha.digest(SCRIPT.read_text(encoding="utf-8")),
         "lanes": lanes,
     }

@@ -188,7 +188,7 @@ def cmd_track_set(args) -> int:
                 raise TeamError(f"track {args.id}: contract {contract} is not frozen (or changed since): "
                                 f"python3 {st.HERE}/mb_contract.py freeze {contract} --tree {team['tree']}")
             if args.status == "fixing":
-                track["fix_cycle"] += 1
+                track["fix_cycle"] += 0 if args.same_cycle else 1  # later fix rounds of one Workflow run
                 # A fix reopens the track: its return must be collected again, or a team-review
                 # fix on a returned track stays `returned` and `next` waits forever.
                 track["collected"] = False
@@ -290,6 +290,7 @@ def _parser() -> argparse.ArgumentParser:
     tset.add_argument("id")
     tset.add_argument("--status", default="", choices=("", *st.MOVES, *st.TERMINAL))
     tset.add_argument("--summary-file", default="")
+    tset.add_argument("--same-cycle", action="store_true")
     tset.add_argument("--contract", default="")
     tset.add_argument("--note", default="", help="one line for the console and the board")
     tset.add_argument("--add-files", default="", help="globs to add, e.g. a shared fix the judge lists for commit")

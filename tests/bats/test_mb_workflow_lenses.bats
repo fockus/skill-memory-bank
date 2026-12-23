@@ -94,7 +94,7 @@ _baseline_tree() {  # → $OLD: a copy of scripts/ + references/ with baseline e
   for args in "" "--workflow governed" "--workflow complex --verify stage" "--tier large" \
       "--workflow simple" "--workflow governed --no-judge" "--steps --workflow full"; do
     # shellcheck disable=SC2086
-    new=$(bash "$WORKFLOW" --mb "$MB" --host claude-code $args)
+    new=$(bash "$WORKFLOW" --mb "$MB" --host claude-code $args | sed 's/, "pause": "off"//')  # added after the baseline
     # shellcheck disable=SC2086
     old=$(bash "$OLD/scripts/mb-workflow.sh" --mb "$MB" --host claude-code $args)
     [ "$new" = "$old" ] || { echo "differs for: $args"; diff <(echo "$old") <(echo "$new"); false; }

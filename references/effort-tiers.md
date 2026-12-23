@@ -64,7 +64,7 @@ workflow for it through `/mb work`; `/mb team` sizes are set in `team.presets`.
   one test per spec scenario. **Docs:** what the spec requires.
 - **Verification:** per the spec; the full suite before a push or PR, as the project's `publish_gate` decides (default `block`).
 - **QA:** on under `auto` when `qa/README.md` exists.
-- **Workflow:** `/mb work` on the spec. Claude Code: the native Workflow (one reviewer, one fix, one re-check). Other hosts: preset `complex` (adds one reviewer and a bounded fix loop).
+- **Workflow:** `/mb work` on the spec. Claude Code: the native Workflow (one reviewer, then fix and re-check rounds up to `adapt.escalate_after`). Other hosts: preset `complex` (adds one reviewer and a bounded fix loop).
 
 ### extra
 

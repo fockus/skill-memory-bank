@@ -150,7 +150,7 @@ def test_this_repo_keeps_its_explicit_models(tmp_path: Path) -> None:
                                       encoding="utf-8")
     items = _items(mb, plan, "--host", "claude-code")
     assert [(i["role"], i["model"], i["model_source"]) for i in items] == [
-        ("developer", "opus", "role"), ("architect", "opus", "role"), ("researcher", "opus", "role")]
+        ("developer", "sonnet", "role"), ("architect", "opus", "role"), ("researcher", "sonnet", "role")]
     assert items[0]["step_models"]["reviewer"] == "gpt-6.3-astra"
     assert items[0]["step_models"]["judge"] == "opus"
 

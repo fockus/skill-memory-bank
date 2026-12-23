@@ -65,7 +65,7 @@ With no index yet, offer `memory-bank rag init` once per project and use the gra
 | `groom <topic>` (also `grooming`) | Critical grooming session for any task/idea at any stage: challenge necessity + approach, cover white spots, propose... (see `commands/groom.md`) | `references/mb/groom.md` |
 | `sdd <topic> [--force]` | Create Kiro-style spec triple `specs/<topic>/{requirements,design,tasks}.md` | `references/mb/sdd.md` |
 | `openspec <import\|list\|status\|sync\|export> [args]` | OpenSpec ↔ MB round-trip: import, three-way sync, dry-run export, `export --new` via `scripts/mb-openspec.sh`; `/mb work <change-id>` runs it in place | `references/mb/openspec.md` |
-| `config <init\|show\|validate\|path>` | Manage execution `pipeline.yaml` (spec §9) | `references/mb/config.md` |
+| `config <init\|show\|validate\|path\|pins\|adopt-defaults>` | Manage execution `pipeline.yaml` (spec §9) | `references/mb/config.md` |
 | `pipeline <list\|new\|use\|show\|path\|validate>` | Manage **multiple named pipelines** under `<bank>/pipelines/<name>.yaml` (different models + workflow per pipeline) | `references/mb/pipeline.md` |
 | `work [target] [--range A-B] [--dry-run]` | Execute stages from a plan | `references/mb/work.md` |
 | `verify` | Verify plan execution (plan vs code) | `references/mb/verify.md` |

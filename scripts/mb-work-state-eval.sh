@@ -270,7 +270,7 @@ cmd_eval_red() {
   local tmp; tmp=$(mktemp)
   STATE="$state" TMP="$tmp" SNAP="$snap" RED_EXIT="$rc" RED_MATCH="$red_match" \
     OUTPUT_RE="$output_re" EXPECTED_EXIT="$expected_exit" RED_ANCHOR="$red_anchor" \
-    MB_SD="$SCRIPT_DIR" python3 - <<'PY'
+    MB_SD="$SCRIPT_DIR" python3 - <<'PY' || { rm -f "$tmp" "$snap"; exit 1; }
 import json, os, datetime, hashlib, sys
 sys.path.insert(0, os.environ["MB_SD"])
 import mb_work_eval_proof as proof
@@ -286,15 +286,15 @@ e = {
     "red_observed": rm,
     "red_match": rm,
     "green_exit": None,
-    # The declared anchors this red was judged against (review [10]).
     "output_re": os.environ.get("OUTPUT_RE", ""),
     "expected_exit": os.environ.get("EXPECTED_EXIT", ""),
-    # "none" when C1 declared neither anchor (red judged by exit != 0 alone).
     "red_anchor": os.environ.get("RED_ANCHOR", "declared"),
 }
 e["sig"] = proof.sign(e)
-data["eval"] = e
-data["updated"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+old = data.get("eval") or {}  # a retry that records again must not wipe the proof of an earlier red
+if not rm and old.get("red_match") and "sig" in old and proof.verify(old):
+    sys.exit("[work-state] eval-red: not a red; the recorded one is kept")
+data["eval"], data["updated"] = e, datetime.datetime.now(datetime.timezone.utc).isoformat()
 open(os.environ["TMP"], "w", encoding="utf-8").write(json.dumps(data) + "\n")
 PY
   mv "$tmp" "$state"

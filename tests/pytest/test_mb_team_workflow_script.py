@@ -44,11 +44,12 @@ const agent = async (prompt, opts) => {
   if (p === 'verify' && sc.verifyOdd) return {pass: true, issues: ['test_x fails']};
   if (p === 'exec') return {status: 'DONE', summary: 'ok'};
   if (p === 'fix' && sc.fixSilent) return null;
+  if (p === 'fix' && sc.firstBlocked) { sc.firstBlocked = false; return {status: 'BLOCKED', summary: 'cannot reproduce', kept: [], rejected: []}; }
   if (p === 'fix' && sc.fixBlocked) return {status: 'BLOCKED', summary: 'cannot reproduce', kept: [], rejected: []};
   if (p.startsWith('review')) { rounds[id] = (rounds[id] || 0) + 1; if (sc.rv && sc.rv[rounds[id]]) return sc.rv[rounds[id]]; }
   if (p.startsWith('review') && sc.approvedMinor)
     return {verdict: 'APPROVED', file: '/r1', findings: [{severity: 'minor', where: 'y:2', text: 'nit'}]};
-  if (p === 'fix') return sc.rejectAll ? {status: 'DONE', summary: 'none kept', kept: [], rejected: ['bug: not real']}
+  if (p === 'fix') return sc.rejectAll ? {status: 'DONE', summary: 'none kept', kept: [], rejected: [{item: 1, reason: 'not real'}]}
                                        : {status: 'DONE', summary: 'ok', kept: ['bug'], rejected: []};
   if (p === 'verify') return sc.verifyFail ? {pass: false, issues: ['srp a/x.py 320 lines']} : {pass: true, issues: []};
   if (p.startsWith('review')) {
@@ -206,7 +207,7 @@ def test_minor_findings_go_to_the_backlog_without_a_fix():
 def test_rejected_findings_are_checked_by_the_reviewer_not_taken_on_trust():
     out = _run(rejectAll=True)
     assert _labels(out)[3:] == ["fix", "review-r2", "settle"]
-    assert "bug: not real" in _prompt(out, "review-r2")
+    assert "item 1: not real" in _prompt(out, "review-r2")
 
 
 def test_verifier_rechecks_the_fix_of_a_track_without_review():
@@ -344,7 +345,8 @@ def test_team_command_runs_the_track_loop_through_the_workflow_script():
 def test_blocked_or_silent_fix_blocks_the_track_without_review_or_judge():
     for flag in ("fixBlocked", "fixSilent"):
         out = _run(_track(rounds=1, start="fix-review", blocking=["race in save()"]), **{flag: True})
-        assert _labels(out) == ["fix"] and out["res"][0]["decision"] == "BLOCKED"
+        # a silent fix is continued once (its turn limit), a BLOCKED one is an answer
+        assert _labels(out) == ["fix"] * (2 if flag == "fixSilent" else 1) and out["res"][0]["decision"] == "BLOCKED"
     assert "cannot reproduce" in _run(_track(), fixBlocked=True)["res"][0]["blocking"][0]
     assert _labels(_run(_track(rounds=0), verifyFail=True, fixBlocked=True)) == ["exec", "verify", "fix"]
 

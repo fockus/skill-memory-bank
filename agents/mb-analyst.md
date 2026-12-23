@@ -5,6 +5,7 @@ tools: Bash, Read, Write, Edit, Grep, Glob, SendMessage
 color: blue
 compose: mb-engineering-core mb-tooling-core
 effort: medium
+maxTurns: 100
 ---
 
 # MB Analyst — Subagent Prompt

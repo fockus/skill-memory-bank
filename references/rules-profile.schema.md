@@ -59,6 +59,7 @@ Memory Bank rules without weakening the immutable safety baseline.
 | `key_rules` | object | no | see [Key rules selection](#key-rules-selection) |
 | `quality` | object | no | see [Quality settings](#quality-settings) |
 | `discipline` | string | no (default `auto`) | `auto`, `strict`, `calm` — see [Quality settings](#quality-settings) |
+| `work_pause` | string | no (default `off`) | `off`, `stage` — `stage` makes `/mb work` stop after each stage; `--step` / `--auto` of a run win |
 
 Unknown top-level keys are rejected by `validate_profile`.
 

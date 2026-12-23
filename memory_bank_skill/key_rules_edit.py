@@ -11,7 +11,7 @@ CLI (invoked by scripts/mb-rules.sh):
          | set <key> <value...> | discipline <value>   (alias of `set discipline`)
     set keys: architecture <name[,name…][,custom:<text>]> | tdd on|off|small+ | trophy on|off
               | coverage off|<overall>/<core>/<infra> | principle <solid|dry|kiss|yagni> on|off
-              | discipline auto|strict|calm
+              | discipline auto|strict|calm | work_pause stage|off
 Exit: 0 ok · 2 invalid selection or setting (unknown or locked id, bad custom rule, bad value).
 
 Profile-backed rows have one switch each (AGR-076/077): enable/disable of solid/dry/kiss/yagni,
@@ -96,6 +96,7 @@ class Selection:
         self.quality = json.loads(json.dumps(data.get("quality") or {}))
         self.discipline: str | None = data.get("discipline")
         self.architecture: str | list | None = data.get("architecture")
+        self.work_pause: str | None = data.get("work_pause")
         self.rules = {r["id"]: r for r in catalog["rules"]}
         self.numbers = {i: r["id"] for i, r in enumerate(catalog["rules"], 1)}
 
@@ -103,6 +104,8 @@ class Selection:
         own = {"key_rules": self.layer, "quality": self.quality}
         if self.architecture is not None:
             own["architecture"] = self.architecture
+        if self.work_pause:
+            own["work_pause"] = self.work_pause
         return own
 
     def resolved(self) -> dict:
@@ -163,9 +166,11 @@ class Selection:
             _put(self.quality, ("principles", values[0]), values[1])
         elif key == "discipline" and len(values) == 1:
             self.discipline = value
+        elif key == "work_pause" and len(values) == 1:
+            self.work_pause = value
         else:
             raise SelectionError(f"bad setting: set {key} {value}".rstrip()
-                                 + " (keys: architecture, tdd, trophy, coverage, principle, discipline)")
+                                 + " (keys: architecture, tdd, trophy, coverage, principle, discipline, work_pause)")
 
     def toggle(self, rule_id: str) -> None:
         (self.disable if rule_id in self.active() else self.enable)(rule_id)
@@ -187,7 +192,7 @@ class Selection:
 def save(path: str, scope: str, sel: Selection) -> None:
     data = _read(path)
     if (not data and not any(sel.layer.values()) and not sel.quality and not sel.discipline
-            and sel.architecture is None):
+            and sel.architecture is None and not sel.work_pause):
         return  # nothing selected and no profile yet — the defaults need no file
     if not data:
         # No architecture: a project-class row renders only once the profile sets it.
@@ -199,6 +204,8 @@ def save(path: str, scope: str, sel: Selection) -> None:
         data["quality"] = sel.quality
     if sel.discipline:
         data["discipline"] = sel.discipline
+    if sel.work_pause:
+        data["work_pause"] = sel.work_pause
     if sel.architecture is not None and "architecture" not in data:
         # The slot `mb-profile.sh init` uses, so a later save keeps the key order.
         items = list(data.items())

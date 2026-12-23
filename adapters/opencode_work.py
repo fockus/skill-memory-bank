@@ -18,10 +18,10 @@ from memory_bank_skill.pipeline_yaml import load_file
 WORKFLOW_VALUES = {"--workflow", "--verify", "--tier", "--stages", "--lenses"}
 WORKFLOW_SWITCHES = {f"--{prefix}{name}" for prefix in ("", "no-")
                      for name in ("review", "judge", "fix", "brainstorm", "sdd", "plan")}
-WORKFLOW_SWITCHES |= {"--no-adapt", "--qa"}
+WORKFLOW_SWITCHES |= {"--no-adapt", "--qa", "--step", "--auto"}
 PLAN_VALUES = {"--range", "--cost", "--model", "--step-model", "--target"}
 DRIVER_VALUES = {"--budget", "--loop", "--max-cycles", "--run-id"}
-DRIVER_SWITCHES = {"--auto", "--dry-run", "--allow-protected"}
+DRIVER_SWITCHES = {"--dry-run", "--allow-protected"}
 
 
 def selected_steps(cfg: dict, default: dict, workflow: dict) -> dict[str, str]:
