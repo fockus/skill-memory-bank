@@ -296,6 +296,67 @@ def test_prepare_phase_seeds_checkouts_and_points_pi_at_the_proxy_without_a_mode
     )  # packages install online here
 
 
+def _two_task_args(tmp_path: Path, *extra: str) -> list[str]:
+    """One task with a live origin and one whose repository does not exist."""
+    origin, base = _origin(tmp_path)
+    (tmp_path / "s.md").write_text("task")
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps({"tasks": [
+        {"id": "live", "repo": str(origin), "base_commit": base, "statement": "s.md",
+         "checks": [{"name": "grader"}]},
+        {"id": "gone", "repo": str(tmp_path / "no-such-repo"), "base_commit": base,
+         "statement": "s.md", "checks": [{"name": "grader"}]},
+    ]}))  # fmt: skip
+    return ["run", "--tasks", str(tasks), "--arm", "none", "--model", "m",
+            "--out", str(tmp_path / "r.jsonl"), "--work-root", str(tmp_path / "w"),
+            "--sandbox", "container", *extra]  # fmt: skip
+
+
+def test_prepare_leaves_out_a_task_whose_repository_is_gone(bench, tmp_path, capsys):
+    """One dead link used to cost a full restart of every arm; now it costs that task."""
+    code = bench.main(_two_task_args(tmp_path, "--phase", "prepare"))
+
+    assert code == 0
+    err = capsys.readouterr().err
+    assert "UNSEEDABLE gone" in err and "UNSEEDABLE live" not in err
+    seeds = json.loads((tmp_path / "w" / "none" / "prepared.json").read_text())
+    assert list(seeds) == ["live-d1"]
+    assert not (tmp_path / "w" / "none" / "gone-d1").exists()  # no half-made clone left behind
+
+
+def test_prepare_stops_when_no_task_can_be_seeded(bench, tmp_path, capsys):
+    origin, base = _origin(tmp_path)
+    (tmp_path / "s.md").write_text("task")
+    tasks = tmp_path / "tasks.json"
+    tasks.write_text(json.dumps({"tasks": [
+        {"id": "gone", "repo": str(tmp_path / "nope"), "base_commit": base, "statement": "s.md",
+         "checks": [{"name": "grader"}]},
+    ]}))  # fmt: skip
+
+    code = bench.main(["run", "--tasks", str(tasks), "--arm", "none", "--model", "m", "--out",
+                       str(tmp_path / "r.jsonl"), "--work-root", str(tmp_path / "w"),
+                       "--sandbox", "container", "--phase", "prepare"])  # fmt: skip
+
+    assert code == 2 and "no task could be seeded" in capsys.readouterr().err
+
+
+def test_the_agent_phase_skips_a_task_that_was_never_seeded(bench, tmp_path, capsys, monkeypatch):
+    """Every arm skips the same task, so the comparison stays on the ones that ran."""
+    args = _two_task_args(tmp_path)  # one origin, reused by both phases
+    assert bench.main([*args, "--phase", "prepare"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(bench, "run_task", lambda task, *a: {
+        "task": task["id"], "arm": "none", "draw": 1, "solved": False, "cost_usd": 0.0,
+        "wall_sec": 1, "patch": "p"})  # fmt: skip
+
+    code = bench.main([*args, "--phase", "agent", "--yes"])
+
+    assert code == 0
+    assert "gone: SKIPPED, never seeded" in capsys.readouterr().err
+    rows = [json.loads(x) for x in (tmp_path / "r.jsonl").read_text().splitlines()]
+    assert [r["task"] for r in rows] == ["live"]  # the dead task leaves no row at all
+
+
 def test_agent_phase_needs_yes_and_a_prepared_arm(bench, tmp_path, capsys):
     args = _phase_args(tmp_path, "--backend", "pi", "--phase", "agent")
 
@@ -321,11 +382,12 @@ def test_stub_mode_agent_container_holds_no_credential_and_reaches_only_the_prox
                                           capture_output=True).returncode != 0:  # fmt: skip
         pytest.skip("requires the baseline commit in the clone (a shallow CI checkout has no history)")
     # The Docker VM mounts only $HOME, so the output dir lives in the repo, not the system temp dir.
-    out = Path(BENCH / f".isolation-{secrets.token_hex(4)}")
+    run = f"iso{secrets.token_hex(4)}"
+    out = Path(BENCH / f".isolation-{run}")
     try:
         proc = subprocess.run(["bash", str(PILOT / "pilot.sh"), "isolation-check"],
                               env={"PATH": __import__("os").environ["PATH"], "HOME": str(Path.home()),
-                                   "PILOT_OUT": str(out)},
+                                   "PILOT_OUT": str(out), "PILOT_RUN": run},
                               capture_output=True, text=True, timeout=1200)  # fmt: skip
         assert proc.returncode == 0, proc.stderr[-2000:]
         (cred,) = json.loads((out / "stub-login" / "auth.json").read_text()).values()  # default: opencode-go
@@ -354,7 +416,7 @@ def test_stub_mode_agent_container_holds_no_credential_and_reaches_only_the_prox
         )
         assert info["HostConfig"]["CapDrop"] == ["ALL"] and list(
             info["NetworkSettings"]["Networks"]
-        ) == ["mb-skill-bench-int"]
+        ) == [f"mb-skill-bench-int-{run}"]  # run-scoped: two runs never share a network
         # no egress but the proxy, which forwards only the pilot model's chat-completions call
         assert all(v.startswith("failed") for v in probe["dns"].values())
         assert all(v.startswith("failed") for v in probe["tcp_outside"].values())
@@ -385,3 +447,50 @@ def test_join_rows_keeps_only_each_arms_own_rows_and_refuses_a_planted_link(tmp_
     joined = (tmp_path / "agent" / "results.jsonl").read_text().splitlines()
     assert [json.loads(line) for line in joined] == [own]
     assert proc.stderr.count("refusing") == 2 and "host secret" not in proc.stderr
+
+
+@pytest.mark.parametrize("run", ["-bad", "a/b", "a b", "x" * 41, "a;rm", ".hidden"])
+def test_pilot_refuses_a_run_name_that_is_not_a_safe_docker_and_path_token(tmp_path, run):
+    """PILOT_RUN names a network, a container and an output path: it is validated, not quoted."""
+    proc = subprocess.run(["bash", str(PILOT / "pilot.sh"), "join"],
+                          env={"PATH": __import__("os").environ["PATH"], "HOME": str(tmp_path),
+                               "PILOT_RUN": run},
+                          capture_output=True, text=True, timeout=30)  # fmt: skip
+
+    assert proc.returncode == 2 and "PILOT_RUN" in proc.stderr
+
+
+def test_a_named_run_scopes_the_output_dir_the_network_and_the_relay(tmp_path):
+    run = "shard3"
+
+    out, net, relay = _pilot_probe(tmp_path, 'echo "$OUT|$NET|$RELAY"', PILOT_RUN=run).split("|")
+    assert out == f"{tmp_path}/skill-benchmark-pilot/{run}"
+    assert net == f"mb-skill-bench-int-{run}" and relay == f"mb-skill-bench-relay-{run}"
+
+
+def _pilot_probe(tmp_path: Path, line: str, **env) -> str:
+    """Run pilot.sh up to its dispatch, printing `line`, from a copy outside the repo."""
+    script = (PILOT / "pilot.sh").read_text().replace(
+        'cmd="${1:-}"', f'{line}\nexit 0\ncmd="${{1:-}}"', 1
+    )
+    (tmp_path / "probe.sh").write_text(script)
+    proc = subprocess.run(["bash", str(tmp_path / "probe.sh")],
+                          env={"PATH": __import__("os").environ["PATH"], "HOME": str(tmp_path), **env},
+                          capture_output=True, text=True, timeout=60)  # fmt: skip
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    return proc.stdout.strip()
+
+
+@pytest.mark.parametrize(("env", "cap"), [
+    ({}, 900),                                        # the 3-task pilot subset, unchanged
+    ({"PILOT_TASKS": "all"}, 9000),                   # the whole roster
+    ({"PILOT_TASKS": "all", "PILOT_SHARD": "1/4"}, 2400),
+    ({"PILOT_MAX_REQUESTS": "42"}, 42),               # an explicit cap still wins
+])  # fmt: skip
+def test_the_proxy_request_cap_grows_with_the_tasks_the_run_selects(tmp_path, env, cap):
+    """A cap sized for 3 tasks would cut a 30-task arm short instead of failing it loudly."""
+    # the copy runs outside the repo, so point it back at the real task file
+    line = f'BENCH="{BENCH}"; HOST_TASKS="{BENCH}/tasks.json"; request_cap; echo "$MAX_REQUESTS"'
+    out = _pilot_probe(tmp_path, line, **env)
+
+    assert out == str(cap)

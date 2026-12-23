@@ -1,0 +1,887 @@
+{
+  "source": "rhiever/superpowers-benchmark@1cc0a573e4700533eeca04646363320146aaa9bd data/tasks.json",
+  "suites_not_ported": {
+    "swe-bench-live": "graded only by the pinned microsoft/SWE-bench-Live evaluator and its answer-data split; no grader here (README.md \u00a7 Task source)"
+  },
+  "portable_python": {
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+    "release": "CPython 3.12.16, standalone 20261201",
+    "archive_sha256": "9c494efad4224aa6f6ed2e0083ff26abd2a743c6698451fd99758974b453a617"
+  },
+  "swift_test_exclusions": [
+    "Tests/TUIkitTests/FrameDiffWriterTests.swift",
+    "Tests/TUIkitCoreTests/TerminalSurfaceTests.swift"
+  ],
+  "tasks": [
+    {
+      "id": "agentjido__jido-153",
+      "language": "Elixir",
+      "repo": "https://github.com/agentjido/jido.git",
+      "base_commit": "b099b27c7629f5c419ae1fcacb79133f30bd5867",
+      "statement": "statements/agentjido__jido-153.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/agentjido__jido-153@sha256:693de5e7e7b165af8c249daeda38161a285e406df31a0a90b4d6f5c5b96bcc62",
+        "workdir": "/jido",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "bf0de3ef1802f50d466cb71f6e572dca1f16d9c804306b31818944e01fc88fab",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "mit-lae__idealgasthermo.jl-11",
+      "language": "Julia",
+      "repo": "https://github.com/mit-lae/idealgasthermo.jl.git",
+      "base_commit": "3e79dbe92f73eb7ddb9e6c810507258453398dd5",
+      "statement": "statements/mit-lae__idealgasthermo.jl-11.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/mit-lae__idealgasthermo.jl-11@sha256:372cb6d1ff19d3507ed6898a714cfebb48c3d381e1232ce7db1e3a2606a4d0fb",
+        "workdir": "/IdealGasThermo.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "f7edbfc851a16b5059527ab5b1cd9c84395c47671ef8b4583effac0221a00ad3",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "jeong-sik__masc-1250",
+      "language": "OCaml",
+      "repo": "https://github.com/jeong-sik/masc.git",
+      "base_commit": "699a20b59d6ca9d4bb562945e1147be13902e57d",
+      "statement": "statements/jeong-sik__masc-1250.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/jeong-sik__masc-1250@sha256:c4e8a9afea8887c9c75d2f73a62b8abfb710b42b922a9428d5c0a5f084371119",
+        "workdir": "/masc",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "99d69698ec2cb73289549197c2a68a9c33a28ea89a75391023f6f205a42541c9",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "almartin82__njschooldata-278",
+      "language": "R",
+      "repo": "https://github.com/almartin82/njschooldata.git",
+      "base_commit": "d3779fc88ecf1eb414542c094fd705a6d7650382",
+      "statement": "statements/almartin82__njschooldata-278.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/almartin82__njschooldata-278@sha256:44fd9ed7126c1e975da89d93481dffb4f54cbc50061fc1e0ba2768fdc9606fe7",
+        "workdir": "/njschooldata",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "bbb4aed2d023dd1182087e20d554dc10bd6f979e6aacc2203f37ec12ce147d7c",
+        "needs_portable_python": true,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "phranck__tuikit-53",
+      "language": "Swift",
+      "repo": "https://github.com/phranck/tuikit.git",
+      "base_commit": "9f9aaed5ba332adaa678f07744395b9de812bbf0",
+      "statement": "statements/phranck__tuikit-53.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/phranck__tuikit-53@sha256:c342adcd572fa1cb5923c00ebf3dac1fc2a663f94ef97c93b6078b0361725626",
+        "workdir": "/TUIkit",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "8ecf968e891490d9a4bf86f414e38828a7f9196b3f26ac016d5c3845733eb40a",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "sudo-tee__opencode.nvim-367",
+      "language": "Lua",
+      "repo": "https://github.com/sudo-tee/opencode.nvim.git",
+      "base_commit": "92ad9bf550f10ac24c0076dd564fa5b424ce4fab",
+      "statement": "statements/sudo-tee__opencode.nvim-367.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/sudo-tee__opencode.nvim-367@sha256:2c010000154bfc6b50b3924b22a056fcfa65076b4264c46e5569497392af028e",
+        "workdir": "/opencode.nvim",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "97a00bc3f252be77b33a65a4db84b154cf36443d9a6161a38bf10d6200d71249",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "jeong-sik__masc-4997",
+      "language": "OCaml",
+      "repo": "https://github.com/jeong-sik/masc.git",
+      "base_commit": "864ea80d0ff16129c5e6c96c1455d4cf91d37d72",
+      "statement": "statements/jeong-sik__masc-4997.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/jeong-sik__masc-4997@sha256:f72e66e4ec5f7eb99d382ef55dbc50afbe8a08be95a85683b3e231c55a223605",
+        "workdir": "/masc",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "96f35c69672bd71697a50c0289329dd82b03b8c8d9caf4c26170ab621feef056",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "kuhumcst__dannet-199",
+      "language": "Clojure",
+      "repo": "https://github.com/kuhumcst/dannet.git",
+      "base_commit": "ab6a034c67f6b822f2a96c66ff153bbb27ae40a1",
+      "statement": "statements/kuhumcst__dannet-199.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/kuhumcst__dannet-199@sha256:29835b5fffff29020917a4835633fe5d2fda7ce62ff469929333d8435d5419c5",
+        "workdir": "/DanNet",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "e768bc8acaa8e6f5525911f1f2df7a563e138ba0fbfbd5b4f78cd49023b0b94e",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "tulipaenergy__tulipaenergymodel.jl-1653",
+      "language": "Julia",
+      "repo": "https://github.com/tulipaenergy/tulipaenergymodel.jl.git",
+      "base_commit": "45c379833f5cf259cc74cf2e0d379d7dbc17e9f2",
+      "statement": "statements/tulipaenergy__tulipaenergymodel.jl-1653.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/tulipaenergy__tulipaenergymodel.jl-1653@sha256:b615d05d7b165c4776e0b5267290698ad8a93ea3103776672cb5a1a7d8575260",
+        "workdir": "/TulipaEnergyModel.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "ed98d4e440682cd8866e96e7ab00c84a405f73066aaca420bb8547953f493ed5",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "coder__claudecode.nvim-290",
+      "language": "Lua",
+      "repo": "https://github.com/coder/claudecode.nvim.git",
+      "base_commit": "bcb3fe205efe88771e8801d0a99b6fcb0a982bbb",
+      "statement": "statements/coder__claudecode.nvim-290.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/coder__claudecode.nvim-290@sha256:e09cd75d494c2568399a3a0acd42121074bf0abbbf5da8e14ee22d29a8c45d04",
+        "workdir": "/claudecode.nvim",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "86a3521b96a247ce5b1bd4d531b13fcffb412119747253a1cf23720405f222f1",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "tv-labs__lua-285",
+      "language": "Elixir",
+      "repo": "https://github.com/tv-labs/lua.git",
+      "base_commit": "3a4a0c897ce3a95cf488959a14e123b544eb95cd",
+      "statement": "statements/tv-labs__lua-285.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/tv-labs__lua-285@sha256:6274e1fb37226f13a6d02e9ac4ff1d9501fba2a7e8353272ae53a9fd6545e7d0",
+        "workdir": "/lua",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "6bd6f6ac36e330b7c14bf4e68bbc0533757cdf4d92f86d05eed1d1e3db054568",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "frank-fs__frank-179",
+      "language": "F#",
+      "repo": "https://github.com/frank-fs/frank.git",
+      "base_commit": "2468a38ecfd945221e7aee1b3c215eb8e4815f33",
+      "statement": "statements/frank-fs__frank-179.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/frank-fs__frank-179@sha256:3b9e5e4d6686bebfaa0cd75d91b8cf8519bb44dd45f6ed29a0ed8470aa2625ce",
+        "workdir": "/frank",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "0a9692d99805144e5cb5481bf836bdb228d28a9ac4f9a11f65149fbfe41d0d1f",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "scottarbeit__grace-173",
+      "language": "F#",
+      "repo": "https://github.com/scottarbeit/grace.git",
+      "base_commit": "692c618bf27fa4d0ca1131e0a2b216d677101948",
+      "statement": "statements/scottarbeit__grace-173.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/scottarbeit__grace-173@sha256:af037c505b9814e8988c7df8b2302b4807f0652210ac5a2c5b512f2bd8d90bc2",
+        "workdir": "/Grace",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "d4b534a6d8048e52919a2aadf8009cbfa6db5b2999fb036e291a8a2480786fc6",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "brandonchinn178__kdl-hs-20",
+      "language": "Haskell",
+      "repo": "https://github.com/brandonchinn178/kdl-hs.git",
+      "base_commit": "3a36e38c03db293b075722798595a97613cc2342",
+      "statement": "statements/brandonchinn178__kdl-hs-20.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/brandonchinn178__kdl-hs-20@sha256:591974419bbaf18f7d0016e6e98ad85c71c2d35065d00b93381fb411db99f6b3",
+        "workdir": "/kdl-hs",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "f4ee9a67321d835acc94fa04fb8b28024a087f2314633732799285a3ffe04c3f",
+        "needs_portable_python": false,
+        "source_license": "BSD-3-Clause"
+      }
+    },
+    {
+      "id": "agentjido__req_llm-887",
+      "language": "Elixir",
+      "repo": "https://github.com/agentjido/req_llm.git",
+      "base_commit": "5d4fe8c5e0413113b54374ce4c29763c1e7e79e7",
+      "statement": "statements/agentjido__req_llm-887.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/agentjido__req_llm-887@sha256:d96612bbf13c6574a62d8c65161128ebfdef52e1e15b6a2fc4f67742d84a96fd",
+        "workdir": "/req_llm",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "174f790e6fce230ae9aafcae28af953aa844b5e41809c0bc001c0effd4625bf9",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "widgrensit__asobi-259",
+      "language": "Erlang",
+      "repo": "https://github.com/widgrensit/asobi.git",
+      "base_commit": "b1cf4e97a7e5650c5e68e3b459f1046a8648af86",
+      "statement": "statements/widgrensit__asobi-259.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/widgrensit__asobi-259@sha256:719ef917483a6e3a9f60c4a3e3d3f222e65dac62fe2cefbc260ae5621d2938d7",
+        "workdir": "/asobi",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "6fbdf0b7b728fe3b99b677eaae621db2a27723dc429d99243fc9cb1962524dc8",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "ohdsi__cohortconstructor-696",
+      "language": "R",
+      "repo": "https://github.com/ohdsi/cohortconstructor.git",
+      "base_commit": "805d34a60915a24d55db94bdc0fb77b2f701d8dd",
+      "statement": "statements/ohdsi__cohortconstructor-696.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/ohdsi__cohortconstructor-696@sha256:55d61423a876103376f2601c89825f2ffdcaed82ea2ea17f2e1307ecfad97c4e",
+        "workdir": "/CohortConstructor",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "3359a7cc69950b69df0f16f55113847730cd3b9578ba7cedce9a04130cbea860",
+        "needs_portable_python": true,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "penelopeysm__flexichains.jl-229",
+      "language": "Julia",
+      "repo": "https://github.com/penelopeysm/flexichains.jl.git",
+      "base_commit": "3df31976b36f0fcc2a0302a2a3a0f0d5f88285a0",
+      "statement": "statements/penelopeysm__flexichains.jl-229.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/penelopeysm__flexichains.jl-229@sha256:2397146044e85fdbcfce303673832b9bd8ca342d7f8ed0125ed00f39df708331",
+        "workdir": "/FlexiChains.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "1eec79e427c8a1affa44f42cd9d3cbce64eb7ec738d93a871232373a3b660448",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "fsprojects__fsharp.control.taskseq-380",
+      "language": "F#",
+      "repo": "https://github.com/fsprojects/fsharp.control.taskseq.git",
+      "base_commit": "ec731b39c866431dcddc220869ed5c0a29ce33c9",
+      "statement": "statements/fsprojects__fsharp.control.taskseq-380.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/fsprojects__fsharp.control.taskseq-380@sha256:cbbc2eeb41534fb03fad49dc924ae196db9a90cb1c6d0d5cfd68138824914979",
+        "workdir": "/FSharp.Control.TaskSeq",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "038487c724f70ad428588cb72adb4706b3cd8b11fc112c817952f48ea053eb7d",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "jvoegele__bond-48",
+      "language": "Elixir",
+      "repo": "https://github.com/jvoegele/bond.git",
+      "base_commit": "838b8a92da104f5a2c933c4f2ed9b28acd8dfbdb",
+      "statement": "statements/jvoegele__bond-48.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/jvoegele__bond-48@sha256:a5b35f89f3e4b7b43a9544892a47efc54269d63bc1cab3c4be254884f152faba",
+        "workdir": "/bond",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "1430d8a443da4c7c70356b55a238a3dee6f564bd7511678a8fc158f1ac9b2fbc",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "neftedollar__fslangmcp-202",
+      "language": "F#",
+      "repo": "https://github.com/neftedollar/fslangmcp.git",
+      "base_commit": "7e12f5a6fda068e2ea228d567a5a02aca1b43946",
+      "statement": "statements/neftedollar__fslangmcp-202.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/neftedollar__fslangmcp-202@sha256:d8a4dde61e69de548e994c24712f03853858d27c0eceb2010a426adda3369edc",
+        "workdir": "/FsLangMCP",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "9bbaef5d4507ea950724756c32acf8f790f231e25a052603f994c373ff2d0599",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "pharmaverse__admiraldev-548",
+      "language": "R",
+      "repo": "https://github.com/pharmaverse/admiraldev.git",
+      "base_commit": "9a2c4a8da6dbe41ceb5a89af4c232ce071a670ea",
+      "statement": "statements/pharmaverse__admiraldev-548.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/pharmaverse__admiraldev-548@sha256:e6c046bb9161f175613738cd6c110bbd2c65ffa0846f696e71e4778f834ee95d",
+        "workdir": "/admiraldev",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "57a73aad4d2c18cee6cdd233ef918e344d083ae4c31abcf7bd70805f2b54e43d",
+        "needs_portable_python": true,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "agentjido__req_llm-543",
+      "language": "Elixir",
+      "repo": "https://github.com/agentjido/req_llm.git",
+      "base_commit": "fa2791930623be6c50224c713fccf1eb2ddb3fa5",
+      "statement": "statements/agentjido__req_llm-543.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/agentjido__req_llm-543@sha256:17cac8cc077b973eb3710ce6efed821c0aa55f52a1cf91d149ce988ac2d6f289",
+        "workdir": "/req_llm",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "2f048d6ee4e4960ec9f1c0986459914ae668bb4d147aa5eee93ec2b3c47fad13",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "agentjido__req_llm-898",
+      "language": "Elixir",
+      "repo": "https://github.com/agentjido/req_llm.git",
+      "base_commit": "d1f6c0c9ee01d4ef4d497e20e05773221ec5a6ab",
+      "statement": "statements/agentjido__req_llm-898.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/agentjido__req_llm-898@sha256:08ccfc33447e5ced13742fe688c62d3c36fad82988ad86b9e74cb129c0e33ef7",
+        "workdir": "/req_llm",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "113285380bd219bba6beecdf76c96897ee77526a2e9a321a261469c3e8cae678",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "garrekstemo__transfermatrix.jl-111",
+      "language": "Julia",
+      "repo": "https://github.com/garrekstemo/transfermatrix.jl.git",
+      "base_commit": "20a6ab71ea0305661f1316e6b3c8442b727e5fc1",
+      "statement": "statements/garrekstemo__transfermatrix.jl-111.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/garrekstemo__transfermatrix.jl-111@sha256:dc93cc4d14611b7ef532430f54f1dd24b31e8da3316710c1b90b00af895602f4",
+        "workdir": "/TransferMatrix.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "eb1351ab7464a591c09de2dee67e934407b7d988c67cca675199bfacdbb6d42d",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "razzmatazz__csharp-language-server-346",
+      "language": "F#",
+      "repo": "https://github.com/razzmatazz/csharp-language-server.git",
+      "base_commit": "9dbfe11f518ef1a5768d51f559fbca44e95a9a30",
+      "statement": "statements/razzmatazz__csharp-language-server-346.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/razzmatazz__csharp-language-server-346@sha256:fb7c84fd82f16cad7f518b6be2951a895619a69a77abda0fed83dff3d621510b",
+        "workdir": "/csharp-language-server",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "ca476aa7e5349f5f61bf9ca63b75e9eaa91db45c852abe4e11a78f14264e8a2f",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "tw0po1nt__fshttp.studio-111",
+      "language": "F#",
+      "repo": "https://github.com/tw0po1nt/fshttp.studio.git",
+      "base_commit": "4f616e5e67d9182efd6226e097cc2aeea6bacea7",
+      "statement": "statements/tw0po1nt__fshttp.studio-111.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/tw0po1nt__fshttp.studio-111@sha256:70034f375cd59b77c3d6f1199d7aa919208f811ab17cefe7161694e9123bc05a",
+        "workdir": "/FsHttp.Studio",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "42f214329aa94b6257416370c0b33c515a001eb3b277dd0f685728a81955e5e2",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "scottarbeit__grace-136",
+      "language": "F#",
+      "repo": "https://github.com/scottarbeit/grace.git",
+      "base_commit": "a1bad42178fd2a09e354a7e0e145d866dde2d009",
+      "statement": "statements/scottarbeit__grace-136.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/scottarbeit__grace-136@sha256:5b6c16d0f295adeb05019b7a8ce1737c5f6765eca8154680032cfd1df56557cc",
+        "workdir": "/Grace",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "f39c4582d76dd0627336cc75541066494b52867be426910c896b6d624ad11256",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    },
+    {
+      "id": "ark-ecs__ark.jl-625",
+      "language": "Julia",
+      "repo": "https://github.com/ark-ecs/ark.jl.git",
+      "base_commit": "c7ab14faddb3460c4e943ec9b4c1da49c9681bbf",
+      "statement": "statements/ark-ecs__ark.jl-625.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/ark-ecs__ark.jl-625@sha256:b9019b137e65e4149d1bebd4912db3e18df07135d8797201526c3d43e511125d",
+        "workdir": "/Ark.jl",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "3516daeaa0feeffacc641fbd7640072c2f5d12aebce579d9bd5eff52ce845d2a",
+        "needs_portable_python": false,
+        "source_license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "scottarbeit__grace-800",
+      "language": "F#",
+      "repo": "https://github.com/scottarbeit/grace.git",
+      "base_commit": "e6bea21e54842d348bddff2c4b03809b7f553761",
+      "statement": "statements/scottarbeit__grace-800.md",
+      "bash_allow": [
+        "git status",
+        "git diff",
+        "ls",
+        "find",
+        "grep"
+      ],
+      "checks": [
+        {
+          "name": "longtail-verifier",
+          "required": true
+        }
+      ],
+      "grader": {
+        "suite": "longtail-swe",
+        "image": "docker.io/swerebenchv2/scottarbeit__grace-800@sha256:4314775d69d7439a290cafbd64449b73a660f55eaf3e560e25fb058a1932e72c",
+        "workdir": "/Grace",
+        "harbor_task_revision": 1,
+        "instruction_sha256": "f0b631908e4096b2864243910746a8ffa96b06d9fb2259b026eeb83993a6e2e7",
+        "needs_portable_python": false,
+        "source_license": "MIT"
+      }
+    }
+  ]
+}

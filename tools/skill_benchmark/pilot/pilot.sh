@@ -9,21 +9,36 @@
 #   pilot.sh isolation-check  probe a stub-mode agent container for credentials and egress (no spend)
 #   pilot.sh grade-empty      grade an empty patch per task on the host; every one must score 0 (no spend)
 #   pilot.sh grade-reference  grade the published reference patch; every one must score 1 (no spend)
+#   pilot.sh grade-admit      both controls per task, one image at a time; admits the roster (no spend)
+#   pilot.sh admitted         print every admitted task id in this run's record, ignoring PILOT_TASKS
 #   pilot.sh run              USES THE SUBSCRIPTION: every arm through the proxy, then grade and score
 #   pilot.sh join             join the arms' rows into $PILOT_OUT/agent/results.jsonl (run does it)
 #   pilot.sh grade            grade $PILOT_OUT/agent/results.jsonl into $PILOT_OUT/results.graded.jsonl
 #   pilot.sh score            solve rate / median cost / median time per arm
 #
-# Env: PILOT_PROVIDER: opencode-go (default; DeepSeek V4.1 Flash on the OpenCode Go subscription,
+# Every run is named: PILOT_RUN scopes the output dir, the internal network and the relay
+# container, so shards and arms can run side by side. Shard a long run by giving each its own
+# name and task list, for example PILOT_RUN=s1 PILOT_TASKS="$(...)" pilot.sh run.
+#
+# Env: PILOT_RUN (default "default"; [A-Za-z0-9][A-Za-z0-9_.-]{0,39}),
+#      PILOT_TASKS (default: the 3 pilot task ids; "all" for every task in tasks.json),
+#      PILOT_JOBS (patches graded at a time, default 4), PILOT_RESUME=1 (grade-admit: keep the
+#        verdicts already recorded and grade only the rest),
+#      PILOT_BACKEND: the host's amd64 emulation backend (rosetta, qemu, native) stored with every
+#        verdict; a record never mixes two. PILOT_ASSUME_BACKEND declares what an older record's
+#        unlabelled verdicts were measured on. Neither is guessed: a wrong label is worse than none.
+#      PILOT_PROVIDER: opencode-go (default; DeepSeek V4.1 Flash on the OpenCode Go subscription,
 #        an API key) or openai (Sol through Sign in with ChatGPT, an OAuth login),
 #      PILOT_MODEL (default deepseek-v4.1-flash, or gpt-6.2-sol for openai), PILOT_THINKING (high),
 #      PILOT_UPSTREAM: the endpoint the host proxy forwards to (default: from the model's entry in
 #        the image's Pi catalog, which also picks the API; openai-completions or openai-responses),
 #      PILOT_PI_LOGIN: the dedicated Pi agent dir the proxy takes the key from (default
 #        ~/skill-benchmark-pilot-login; never the working ~/.pi/agent profile),
-#      PILOT_OUT (default ~/skill-benchmark-pilot; must be under $HOME for the Docker VM to mount it),
+#      PILOT_OUT (default ~/skill-benchmark-pilot/$PILOT_RUN; must be under $HOME for the Docker VM),
 #      PILOT_ARMS (default "none head"; add baseline for the skill at BASELINE_REF),
-#      BASELINE_REF (default the plan's baseline 4fae61d), PILOT_MAX_REQUESTS (per arm, default 900).
+#      BASELINE_REF (default the plan's baseline 4fae61d),
+#      PILOT_MAX_REQUESTS (per arm; default 300 x the number of tasks the run selects, which is the
+#        pilot's 900 for its 3 tasks — the pilot spent ~29 requests per run).
 # Pi has no spend cap flag: each agent run stops at run.py's 60-minute deadline, and the proxy
 # refuses requests past PILOT_MAX_REQUESTS per arm.
 set -euo pipefail
@@ -31,7 +46,14 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH="$(cd "$HERE/.." && pwd)"
 REPO="$(cd "$BENCH/../.." && pwd)"
-OUT="${PILOT_OUT:-$HOME/skill-benchmark-pilot}"
+RUN="${PILOT_RUN:-default}"
+case "$RUN" in
+  [A-Za-z0-9]*) [ "${#RUN}" -le 40 ] && [ -z "${RUN//[A-Za-z0-9_.-]/}" ] || RUN="" ;;
+  *) RUN="" ;;
+esac
+[ -n "$RUN" ] || { echo "pilot.sh: PILOT_RUN must match [A-Za-z0-9][A-Za-z0-9_.-]{0,39}" >&2; exit 2; }
+export PILOT_RUN="$RUN"   # the `grade`/`score` subprocesses must resolve the same run
+OUT="${PILOT_OUT:-$HOME/skill-benchmark-pilot/$RUN}"
 PROVIDER="${PILOT_PROVIDER:-opencode-go}"
 case "$PROVIDER" in openai) DEFAULT_MODEL=gpt-6.2-sol ;; *) DEFAULT_MODEL=deepseek-v4.1-flash ;; esac
 MODEL="${PILOT_MODEL:-$DEFAULT_MODEL}"
@@ -39,14 +61,45 @@ THINKING="${PILOT_THINKING:-high}"
 LOGIN="${PILOT_PI_LOGIN:-$HOME/skill-benchmark-pilot-login}"
 BASELINE_REF="${BASELINE_REF:-4fae61d018f0064534d87e66eedf94158a40aaa4}"
 ARMS="${PILOT_ARMS:-none head}"
-MAX_REQUESTS="${PILOT_MAX_REQUESTS:-900}"
+MAX_REQUESTS="${PILOT_MAX_REQUESTS:-}"   # empty: sized from the task count in stack_up
 IMAGE="mb-skill-bench-pilot:layout-b"
-NET="mb-skill-bench-int"
-RELAY="mb-skill-bench-relay-$$"
+NET="mb-skill-bench-int-$RUN"
+RELAY="mb-skill-bench-relay-$RUN"
 PROXY_URL="http://model-proxy:8080/v1"
-TASKS=/opt/bench/pilot/tasks.json
+TASKS=/opt/bench/tasks.json            # in the image; statements resolve next to it
+HOST_TASKS="$BENCH/tasks.json"
+JOBS="${PILOT_JOBS:-4}"
+BACKEND=(${PILOT_BACKEND:+--backend "$PILOT_BACKEND"}
+         ${PILOT_ASSUME_BACKEND:+--assume-backend "$PILOT_ASSUME_BACKEND"})
+PILOT_SUBSET="coder__claudecode.nvim-290,ark-ecs__ark.jl-625,kuhumcst__dannet-199"
+case "${PILOT_TASKS-}" in
+  all) ONLY=() ;;
+  "") ONLY=(--only "$PILOT_SUBSET") ;;
+  *) ONLY=(--only "$(echo "$PILOT_TASKS" | tr -s " ," ",,")") ;;
+esac
 PROXY_PID=""
 STUB_PID=""
+
+# How many tasks this run selects, through run.py's own selector so the cap cannot drift from it.
+selected_tasks() {
+  python3 -c '
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from run import select_tasks
+doc = json.load(open(sys.argv[2], encoding="utf-8"))
+print(len(select_tasks(doc["tasks"], sys.argv[3] or None, sys.argv[4] or None)))
+' "$BENCH" "$HOST_TASKS" "${ONLY[1]-}" "${PILOT_SHARD-}"
+}
+
+# The proxy cap must grow with the task count: the pilot spent ~29 requests per run, and a cap
+# sized for 3 tasks would cut a 30-task arm short instead of failing it loudly.
+request_cap() {
+  local count
+  if [ -z "$MAX_REQUESTS" ]; then
+    count="$(selected_tasks)" || { echo "pilot.sh: cannot count the selected tasks" >&2; return 2; }
+    MAX_REQUESTS=$(( 300 * count ))
+  fi
+}
 
 build() {
   local ctx
@@ -70,7 +123,8 @@ with tarfile.open(sys.argv[1], "w") as tar:
 ' "$ctx/skill-head.tar")
   cp "$BENCH/run.py" "$BENCH/agents.py" "$BENCH/scoring.py" "$REPO/scripts/mb_team_ext_usage.py" "$ctx/"
   mkdir -p "$ctx/pilot"
-  cp -R "$HERE/tasks.json" "$HERE/statements" "$HERE/relay.py" "$HERE/probe.py" "$ctx/pilot/"
+  cp -R "$BENCH/tasks.json" "$BENCH/statements" "$ctx/"
+  cp -R "$HERE/relay.py" "$HERE/probe.py" "$ctx/pilot/"
   docker build -q -f "$HERE/Dockerfile" --build-arg "BASELINE_REF=$BASELINE_REF" \
     ${PI_VERSION:+--build-arg "PI_VERSION=$PI_VERSION"} -t "$IMAGE" "$ctx"
 }
@@ -147,7 +201,8 @@ sys.exit(f"pilot.sh: Pi has no model {sys.argv[2]!r} for provider {sys.argv[1]!r
 arm_args() {  # sets the global array ARGS (bash 3.2 has no mapfile)
   ARGS=(run --tasks "$TASKS" --arm "$1" --backend pi --provider "$PROVIDER" --model "$MODEL"
     --thinking "$THINKING" --out /out/rows/results.jsonl --work-root /out/work
-    --skill-repo /opt/skill-repo --baseline-ref baseline --head-ref head --model-proxy "$PROXY_URL")
+    --skill-repo /opt/skill-repo --baseline-ref baseline --head-ref head --model-proxy "$PROXY_URL"
+    ${ONLY[@]+"${ONLY[@]}"} ${PILOT_SHARD:+--shard "$PILOT_SHARD"})
 }
 
 stack_down() {
@@ -181,6 +236,7 @@ wait_port() {  # wait_port <ready file> <pid>: prints the port once the server l
 # provider is the ChatGPT sign-in, whose rejected fields the proxy strips.
 stack_up() {
   local login="$1" upstream="$2" port auth_type token_args proxy_flags=()
+  request_cap
   auth_type="$(PI_OFFLINE=1 pi --agent-dir "$login" auth check --provider "$PROVIDER" --json \
     | python3 -c 'import json, sys; print(json.load(sys.stdin).get("authType", ""))')"
   case "$auth_type" in
@@ -271,10 +327,13 @@ case "$cmd" in
       > "$OUT/isolation/probe.json"
     docker inspect "$RELAY-probe" > "$OUT/isolation/inspect.json"
     echo "isolation report: $OUT/isolation/probe.json, $OUT/isolation/inspect.json" ;;
-  grade-empty) python3 "$HERE/grade.py" empty --tasks "$HERE/tasks.json" --out "$OUT" ;;
-  grade-reference) python3 "$HERE/grade.py" reference --tasks "$HERE/tasks.json" --out "$OUT" ;;
+  grade-empty) python3 "$HERE/grade.py" empty --tasks "$HOST_TASKS" --out "$OUT" --jobs "$JOBS" ${BACKEND[@]+"${BACKEND[@]}"} ${ONLY[@]+"${ONLY[@]}"} ;;
+  admitted) python3 "$HERE/grade.py" ids --tasks "$HOST_TASKS" --out "$OUT" ;;  # the whole record, never narrowed
+  grade-admit) python3 "$HERE/grade.py" admit --tasks "$HOST_TASKS" --out "$OUT" --jobs "$JOBS" ${BACKEND[@]+"${BACKEND[@]}"} \
+      ${PILOT_RESUME:+--resume} ${ONLY[@]+"${ONLY[@]}"} ;;
+  grade-reference) python3 "$HERE/grade.py" reference --tasks "$HOST_TASKS" --out "$OUT" --jobs "$JOBS" ${BACKEND[@]+"${BACKEND[@]}"} ${ONLY[@]+"${ONLY[@]}"} ;;
   join) join_rows ;;
-  grade) python3 "$HERE/grade.py" results --tasks "$HERE/tasks.json" --out "$OUT" ;;
+  grade) python3 "$HERE/grade.py" results --tasks "$HOST_TASKS" --out "$OUT" --jobs "$JOBS" ${ONLY[@]+"${ONLY[@]}"} ;;
   score) python3 "$BENCH/run.py" score "$OUT/results.graded.jsonl" ;;
   login)
     case "$(cd "$LOGIN" 2>/dev/null && pwd)" in "$HOME/.pi/agent"|"$HOME/.pi") echo "refusing: use a dedicated dir, not the working Pi profile" >&2; exit 2 ;; esac
@@ -297,5 +356,5 @@ case "$cmd" in
     run_arms "$LOGIN" "$UPSTREAM"
     "$0" grade || echo "pilot.sh: some result rows were refused; see REFUSED lines above" >&2
     "$0" score ;;
-  *) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

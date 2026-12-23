@@ -5,6 +5,7 @@
     run.py run --tasks tasks.json --arm none --model <id> --out r.jsonl --dry-run
     run.py run ... --sandbox container --yes                                # paid, inside a sandbox
     run.py run ... --phase prepare|agent                                    # split: seed online, agent offline
+    run.py run ... --only a,b | --shard 2/4                                 # a subset of the task file
     run.py score r.jsonl [--json]
 
 Arms (none / baseline / head) share model and prompt, each with its own HOME and
@@ -41,6 +42,22 @@ PROMPT_SUFFIX = (
     "\n\nResolve the task above in this repository. Work without asking questions and stop"
     " when the change is complete and its tests pass."
 )
+
+
+def select_tasks(tasks: list[dict], only: str | None, shard: str | None) -> list[dict]:
+    """The subset this run owns: named ids, or every Nth task so shards cover the file exactly."""
+    if only:
+        wanted = {name for name in only.split(",") if name}
+        missing = sorted(wanted - {task["id"] for task in tasks})
+        if missing:
+            raise SystemExit(f"--only: no such task in the task file: {', '.join(missing)}")
+        tasks = [task for task in tasks if task["id"] in wanted]
+    if shard:
+        index, _, count = shard.partition("/")
+        if not index.isdigit() or not count.isdigit() or not 1 <= int(index) <= int(count):
+            raise SystemExit(f"--shard wants I/N with 1 <= I <= N, got {shard!r}")
+        tasks = tasks[int(index) - 1 :: int(count)]
+    return tasks
 
 
 def is_solved(task: dict, results: list[dict]) -> bool:
@@ -117,7 +134,12 @@ def _workdir(args, task: dict, draw: int) -> Path:
 
 
 def prepare_arm(args, tasks: list[dict], tasks_dir: Path) -> dict:
-    """Install the arm and seed every checkout; no model call. Returns {"<task>-d<draw>": seed}."""
+    """Install the arm and seed every checkout; no model call. Returns {"<task>-d<draw>": seed}.
+
+    A task whose repository has gone is reported and left out rather than ending the run: one
+    dead link used to cost a full restart of every arm. The agent phase skips what has no seed,
+    so every arm skips the same tasks and the comparison stays on the ones that ran.
+    """
     ref = {"baseline": args.baseline_ref, "head": args.head_ref}.get(args.arm, "")
     env = install_arm(args.arm, Path(args.work_root), Path(args.skill_repo), ref, args.backend)
     home = Path(env["HOME"])
@@ -133,7 +155,14 @@ def prepare_arm(args, tasks: list[dict], tasks_dir: Path) -> dict:
     seeds = {}
     for draw in range(1, args.draws + 1):
         for task in tasks:
-            seeds[f"{task['id']}-d{draw}"] = _checkout(task, tasks_dir, _workdir(args, task, draw), tool_env)
+            workdir = _workdir(args, task, draw)
+            try:
+                seeds[f"{task['id']}-d{draw}"] = _checkout(task, tasks_dir, workdir, tool_env)
+            except subprocess.CalledProcessError as exc:
+                shutil.rmtree(workdir, ignore_errors=True)  # a half-made clone blocks a retry
+                why = (exc.stderr or exc.stdout or "").strip().splitlines()
+                print(f"UNSEEDABLE {task['id']} d{draw} from {task['repo']}: "
+                      f"{why[-1][:200] if why else 'git failed'}", file=sys.stderr)  # fmt: skip
     (Path(args.work_root) / args.arm / "prepared.json").write_text(json.dumps(seeds, indent=2))
     return seeds
 
@@ -178,7 +207,9 @@ def agent_invocation(args, task: dict, home: Path, prompt: str) -> tuple[list[st
 
 def _cmd_run(args) -> int:
     tasks_path = Path(args.tasks)
-    tasks = json.loads(tasks_path.read_text(encoding="utf-8"))["tasks"]
+    tasks = select_tasks(
+        json.loads(tasks_path.read_text(encoding="utf-8"))["tasks"], args.only, args.shard
+    )
     if args.dry_run:
         return _dry_run(args, tasks)
     if args.sandbox not in SANDBOXES:
@@ -197,6 +228,10 @@ def _cmd_run(args) -> int:
             print("the baseline arm needs --baseline-ref", file=sys.stderr)
             return 2
         seeds = prepare_arm(args, tasks, tasks_path.parent)
+        if not seeds:
+            print("no task could be seeded: every repository failed, see UNSEEDABLE above",
+                  file=sys.stderr)  # fmt: skip
+            return 2
         if args.phase == "prepare":
             return 0
     else:
@@ -209,7 +244,10 @@ def _cmd_run(args) -> int:
     with open(args.out, "a", encoding="utf-8") as out:
         for draw in range(1, args.draws + 1):
             for task in tasks:
-                seed = seeds[f"{task['id']}-d{draw}"]
+                seed = seeds.get(f"{task['id']}-d{draw}")
+                if seed is None:  # prepare could not fetch its base tree; no row, loudly skipped
+                    print(f"{args.arm} d{draw} {task['id']}: SKIPPED, never seeded", file=sys.stderr)
+                    continue
                 row = run_task(task, args, env, tasks_path.parent, draw, seed)
                 out.write(json.dumps(row) + "\n")
                 out.flush()
@@ -278,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
                      help="prepare: install and seed (no model call); agent: run the prepared arm")
     run.add_argument("--out", required=True)
     run.add_argument("--draws", type=int, default=1)
+    run.add_argument("--only", help="comma-separated task ids (default: every task in the file)")
+    run.add_argument("--shard", help="I/N: this run takes every Nth task starting at I")
     run.add_argument("--work-root", default="bench-work")
     run.add_argument("--skill-repo", default=str(Path(__file__).resolve().parents[2]))
     run.add_argument("--baseline-ref", default="")

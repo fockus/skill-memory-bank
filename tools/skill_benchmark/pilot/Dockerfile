@@ -1,5 +1,5 @@
 # Disposable agent container for the skill-benchmark pilot (tools/skill_benchmark/README.md § Pilot).
-# Holds Pi (pinned), python and git, the runner, the pilot tasks and the skill at two refs.
+# Holds Pi (pinned), python and git, the runner, the ported task roster and the skill at two refs.
 # Built by pilot.sh from a staging context. At run time only /out is mounted and no host variable
 # is passed in; no credential ever enters it. The agent phase runs on an internal network whose
 # only peer is the relay to the host model proxy. Task code is graded elsewhere (pilot/grade.py).
@@ -29,7 +29,8 @@ RUN set -e; git config --system --add safe.directory '*'; \
 # Pi resolves the pinned @tintinweb/pi-subagents peers (typebox, pi-ai, pi-tui) from its own install.
 ENV NODE_PATH=/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/node_modules:/usr/local/lib/node_modules
 
-COPY run.py agents.py scoring.py mb_team_ext_usage.py /opt/bench/
+COPY run.py agents.py scoring.py mb_team_ext_usage.py tasks.json /opt/bench/
+COPY statements/ /opt/bench/statements/
 COPY pilot/ /opt/bench/pilot/
 
 USER node
