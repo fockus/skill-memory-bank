@@ -217,45 +217,36 @@ def ask(page: Page, model: str, prompt: str) -> str:
 
 
 def refresh(page: Page, model: str) -> bool:
-    page.seen_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(page.seen_path.parent / ".lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            print(f"{page.topic}: another update is running")
-            return True
-        rows = page.lines()
-        new = [r for r in rows if r[4] not in page.seen]
-        if not new and not problems(page, page.body):
-            print(f"{page.topic}: nothing new")
-            return True
-        wrong: list[str] = []
-        body = page.body
-        for _ in range(2):
-            fix = (
-                "\nThe last version failed the check, fix exactly this:\n- "
-                + "\n- ".join(wrong)
-                + "\n"
-                if wrong
-                else ""
-            )
-            prompt = PROMPT.format(max=MAX_PAGE - 500, title=page.head.get("title", page.topic), problems=fix,
-                                   page=body.strip() or "(empty)", pack=pack(new))  # fmt: skip
-            try:
-                body = ask(page, model, prompt)
-            except (OSError, RuntimeError, subprocess.TimeoutExpired) as why:
-                print(f"{page.topic}: not updated: {why}", file=sys.stderr)
-                return False
-            wrong = problems(page, body)
-            if not wrong:
-                page.write(body, {r[4] for r in rows})
-                print(f"{page.topic}: updated from {len(new)} new lines, {len(body)} characters")
-                return True
-        print(
-            f"{page.topic}: not updated, the page fails the check:\n- " + "\n- ".join(wrong),
-            file=sys.stderr,
+    rows = page.lines()
+    new = [r for r in rows if r[4] not in page.seen]
+    if not new and not problems(page, page.body):
+        print(f"{page.topic}: nothing new")
+        return True
+    wrong: list[str] = []
+    body = page.body
+    for _ in range(2):
+        fix = (
+            "\nThe last version failed the check, fix exactly this:\n- " + "\n- ".join(wrong) + "\n"
+            if wrong
+            else ""
         )
-        return False
+        prompt = PROMPT.format(max=MAX_PAGE - 500, title=page.head.get("title", page.topic), problems=fix,
+                               page=body.strip() or "(empty)", pack=pack(new))  # fmt: skip
+        try:
+            body = ask(page, model, prompt)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as why:
+            print(f"{page.topic}: not updated: {why}", file=sys.stderr)
+            return False
+        wrong = problems(page, body)
+        if not wrong:
+            page.write(body, {r[4] for r in rows})
+            print(f"{page.topic}: updated from {len(new)} new lines, {len(body)} characters")
+            return True
+    print(
+        f"{page.topic}: not updated, the page fails the check:\n- " + "\n- ".join(wrong),
+        file=sys.stderr,
+    )
+    return False
 
 
 def bank_of(given: str | None) -> Path:
@@ -314,6 +305,14 @@ def main(argv: list[str]) -> int:
         and re.search(r"^topic_wiki=off\s*$", config.read_text(), re.M)
     ):
         return 0
+    if args.verb == "refresh":
+        seen = bank / "wiki" / ".seen"
+        seen.mkdir(parents=True, exist_ok=True)
+        try:  # the folder itself is the lock, held until the process ends: a lock file would end up in a commit
+            fcntl.flock(os.open(seen, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("another update is running")
+            return 0
     for page in (Page(bank, t) for t in topics):
         if args.verb == "pack":
             print(pack(page.new_lines()))

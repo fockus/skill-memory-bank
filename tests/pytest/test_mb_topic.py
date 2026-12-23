@@ -125,6 +125,16 @@ def test_due_waits_for_enough_new_lines_and_for_the_next_day(bank: Path) -> None
     assert "updated from" in _run(bank, "refresh", "--due", answers=(GOOD,)).stdout
 
 
+def test_one_run_updates_every_page_that_is_due(bank: Path) -> None:
+    _new(bank)
+    assert _run(bank, "new", "webhooks", "--title", "Webhooks", "--match", "billing").returncode == 0
+    with (bank / "agreements.md").open("a") as fh:
+        fh.writelines(f"- AGR-{n} (2026-01-03): billing rule {n}\n" for n in range(3, 14))
+    done = _run(bank, "refresh", "--due", answers=(GOOD, GOOD))
+    assert done.stdout.count("updated from") == 2, done.stdout
+    assert not list((bank / "wiki" / ".seen").glob(".*"))
+
+
 def test_topic_page_comes_first_in_recall(bank: Path) -> None:
     _new(bank)
     _run(bank, "refresh", "billing", answers=(GOOD,))
