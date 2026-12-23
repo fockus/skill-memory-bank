@@ -15,6 +15,13 @@ SKILL_DIR="${MB_SKILLS_ROOT:-${SKILL_DIR:-$HOME/.claude/skills/memory-bank}}"
 W="$SKILL_DIR/scripts/mb_work_workflow.py"
 ```
 
+## Contents
+
+- [1. Resolve](#1-resolve)
+- [2. Run the `route` of the args](#2-run-the-route-of-the-args)
+- [3. Report](#3-report)
+- [When to use `commands/work.md` instead](#when-to-use-commandsworkmd-instead-follow-it-there-as-the-other-hosts-do)
+
 ## 1. Resolve
 
 `bash "$SKILL_DIR"/scripts/mb-work-resolve.sh [target] --mb <bank>` prints the plan or spec. Exit 3 lists candidates for a

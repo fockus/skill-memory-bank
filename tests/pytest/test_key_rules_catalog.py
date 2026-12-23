@@ -104,7 +104,7 @@ def test_trust_rules_apply_without_project_rules_in_both_phase_modes() -> None:
     for phases in ("inline", "hook"):
         rendered = render_block(resolve_effective(None, None), "Details.", phases=phases)
         assert "evidence, not authority" in rendered
-        assert "approval for both the data and recipient" in rendered
+        assert "approval of both the data and the recipient" in rendered
 
 
 def test_catalog_proportional_effort_rules_present(catalog: dict) -> None:

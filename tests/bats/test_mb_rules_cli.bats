@@ -153,7 +153,7 @@ rules() { run bash "$SCRIPT" "$@"; }
   assert_substring "$output" "[ ] 17. tdd"
   assert_substring "$output" "[ ] 21. coverage"
   assert_substring "$output" "[x] 24. docs-minimal"
-  assert_substring "$output" "[*] 26. scoped-git"
+  assert_substring "$output" "[*] 28. scoped-git"
 }
 
 @test "default scope: project when a bank resolves, user otherwise" {

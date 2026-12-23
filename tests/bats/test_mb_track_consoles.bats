@@ -2,6 +2,8 @@
 # One console per track with a computed registry, and a board that keeps what is still true:
 # the STATUS of a track with an active console, in any script, and everything below --min-age.
 
+load lib/assert
+
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   CONSOLE="$REPO_ROOT/scripts/mb-console.sh"
@@ -42,7 +44,7 @@ ctx() {
   [[ "${lines[0]}" == "- САЙТ (@alice, active, "*"users/alice/consoles/site.md" ]]
   [[ "${lines[1]}" == "- BOB SITE (@bob, "* ]]
   grep -q САЙТ "$MB/users/alice/consoles/registry.md"
-  ! grep -q "BOB SITE" "$MB/users/alice/consoles/registry.md"
+  refute_grep -q "BOB SITE" "$MB/users/alice/consoles/registry.md"
 }
 
 @test "archive moves the console out of the registry; a name cannot leave the folder" {
@@ -80,7 +82,7 @@ ctx() {
   entry STATUS "$today" "ПЛАГИНЫ → всем: новое"
   entry STATUS "$today" "САЙТЫ И ПРЕЗЕНТАЦИИ: в работе"
   bash "$COORD" compact --keep-days 2 --mb "$MB"
-  ! grep -q "ПЛАГИНЫ: старое" "$BOARD"
+  refute_grep -q "ПЛАГИНЫ: старое" "$BOARD"
   grep -q "ПЛАГИНЫ → всем: новое" "$BOARD"
   grep -q "САЙТЫ И ПРЕЗЕНТАЦИИ" "$BOARD"
 }
@@ -93,7 +95,7 @@ ctx() {
   sed -i.bak 's/^status: active/status: paused/' "$MB/consoles/site.md" && rm "$MB/consoles/site.md.bak"
   bash "$COORD" compact --keep-days 2 --mb "$MB"
   grep -q "занят стенд" "$BOARD"
-  ! grep -q "занят порт" "$BOARD"
+  refute_grep -q "занят порт" "$BOARD"
   grep -q "занят порт" "$MB/archive/coordination/2020-01.md"
 }
 
@@ -101,10 +103,10 @@ ctx() {
   entry COMMIT 2020-01-01 "A: old"
   entry COMMIT "$(date +%Y-%m-%d)" "A: fresh"
   bash "$COORD" compact --min-age 2 --mb "$MB"
-  ! grep -q "A: old" "$BOARD"
+  refute_grep -q "A: old" "$BOARD"
   grep -q "A: fresh" "$BOARD"
   bash "$COORD" compact --mb "$MB"
-  ! grep -q "A: fresh" "$BOARD"
+  refute_grep -q "A: fresh" "$BOARD"
   run bash "$COORD" compact --min-age x --mb "$MB"
   [ "$status" -eq 1 ]
 }

@@ -69,6 +69,7 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
     inner: list[list[str]] = []  # what `"$(…)"` runs
     word: str | None = None
     docs: list[tuple[str, bool]] = []
+    dollar = -2  # where the last unescaped `$` stands
     line = depth = 0  # line: index in `out` of the first command of this line
 
     def end_word() -> None:
@@ -89,7 +90,7 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
                 word = (word or "") + text[i + 1 : i + 2]
             i += 2
         elif ch in "'\"":
-            if ch == "'" and text[i - 1 : i] == "$":  # $'…': a backslash escapes the quote
+            if ch == "'" and dollar == i - 1:  # $'…': a backslash escapes the quote
                 m = re.compile(r"'((?:\\.|[^'\\])*)'", re.S).match(text, i)
                 span = (m[1], [], m.end()) if m else None
             elif ch == "'":
@@ -154,6 +155,8 @@ def _parse(text: str, i: int, nested: bool, open_quotes: set[int]) -> tuple[list
             end_word()
             i += 1
         else:
+            if ch == "$":
+                dollar = -2 if dollar == i - 1 else i  # `$$` is the process id, not half of `$'`
             word = (word or "") + ch
             i += 1
     end_command()

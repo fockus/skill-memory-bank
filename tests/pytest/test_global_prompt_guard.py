@@ -192,11 +192,12 @@ def test_global_host_files_keep_one_kb_headroom(installed_global_prompts: dict[s
     assert max(sizes.values()) <= GLOBAL_FILE_LIMIT - GLOBAL_FILE_HEADROOM, sizes
 
 
-def test_claude_global_file_fits_two_and_a_half_kb(installed_global_prompts: dict[str, Path]) -> None:
+def test_claude_global_file_fits_2_75_kb(installed_global_prompts: dict[str, Path]) -> None:
     # performance-simplification Stage 3 set 3 KB; Stage 9: 2.5 KB, the build-phase rules (code
     # criteria, AGR-133) arrive with the first file edit (hooks/mb-phase-context.sh) instead.
     claude = installed_global_prompts[".claude/CLAUDE.md"]
-    assert claude.stat().st_size <= 2560
+    # 2.75 KB: two always-on safety rules came with AGR-166 (content-trust, outbound-data).
+    assert claude.stat().st_size <= 2816
     text = claude.read_text(encoding="utf-8")
     assert "Testing Trophy:" not in text and "DDD folders:" not in text
     assert "the method is yours" in text

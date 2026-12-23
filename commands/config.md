@@ -1,5 +1,5 @@
 ---
-description: "Manages the execution pipeline.yaml — init / show / validate / path / adopt-defaults. Use when setting up or checking /mb work roles, models, workflows or gates — «настрой пайплайн»."
+description: "Manages execution pipeline.yaml — init / show / validate / path / adopt-defaults. Use when setting up /mb work roles, models, workflows or gates — «настрой пайплайн»."
 allowed-tools: [Bash, Read]
 ---
 
